@@ -1,0 +1,455 @@
+// BIZmaster OS — Prisma schema (BUILD_PROMPT.md Section 6).
+//
+// Models are added milestone by milestone (M1: identity & governance first).
+// Conventions for every model added here:
+//   • money       → Decimal @db.Decimal(14, 2) plus currency + fxRate (rule 17.3)
+//   • timestamps  → stored UTC, displayed Asia/Colombo (rule 17.4)
+//   • actionable  → ownerId, nextAction, nextActionDueAt NOT NULL while open (P-2, 5.2) — DB check constraint
+//   • editable    → version Int for optimistic locking; deletedAt for soft delete (3.3)
+//   • migrations  → write new ones, never edit applied ones (rule 17.10)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Identity & governance (M1) ──────────────────────────────────────────────
+
+enum UserStatus {
+  active
+  deactivated
+}
+
+enum ThemePreference {
+  light
+  dark
+}
+
+/// One email = one user — no shared accounts (11.4).
+model User {
+  id                 String          @id @default(cuid())
+  email              String          @unique /// stored lower-case
+  name               String
+  passwordHash       String? /// Argon2id; null = Google SSO only
+  mustChangePassword Boolean         @default(false)
+  googleSub          String?         @unique
+  status             UserStatus      @default(active)
+  theme              ThemePreference @default(light) /// 4.2 — persisted per user
+  quietHoursStart    String? /// "HH:mm" Asia/Colombo (5.7)
+  quietHoursEnd      String?
+  failedLoginCount   Int             @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  lastLoginIp        String?
+  deactivatedAt      DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  version            Int             @default(1)
+
+  roles                   RoleAssignment[]        @relation("RoleAssignmentUser")
+  rolesGranted            RoleAssignment[]        @relation("RoleAssignmentGrantedBy")
+  sessions                Session[]
+  twoFactor               TwoFactorSecret?
+  backupCodes             BackupCode[]
+  delegationsFrom         Delegation[]            @relation("DelegationFrom")
+  delegationsTo           Delegation[]            @relation("DelegationTo")
+  approvalsRequested      ApprovalRequest[]       @relation("ApprovalRequestedBy")
+  approvalsOwned          ApprovalRequest[]       @relation("ApprovalOwner")
+  approvalsDecided        ApprovalRequest[]       @relation("ApprovalDecidedBy")
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+}
+
+/// The six blueprint roles (11.1). Keys are stable; names are display labels.
+model Role {
+  id          String   @id @default(cuid())
+  key         String   @unique /// owner | admin_ops | sales | finance | hr | project_team
+  name        String
+  description String
+  /// Counts toward the "two admins, no single point of failure" rule (11.4).
+  isAdmin     Boolean  @default(false)
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  version     Int      @default(1)
+
+  permissions Permission[]
+  assignments RoleAssignment[]
+}
+
+enum AccessLevel {
+  full
+  limited
+  none
+}
+
+/// One cell of the access matrix: role × area → level (11.1). Editable by the Owner in /admin/roles.
+model Permission {
+  id        String      @id @default(cuid())
+  roleId    String
+  area      String /// see src/server/policies/areas.ts
+  level     AccessLevel
+  updatedAt DateTime    @updatedAt
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, area])
+}
+
+model RoleAssignment {
+  id          String   @id @default(cuid())
+  userId      String
+  roleId      String
+  grantedById String?
+  grantedAt   DateTime @default(now())
+
+  user      User  @relation("RoleAssignmentUser", fields: [userId], references: [id], onDelete: Cascade)
+  role      Role  @relation(fields: [roleId], references: [id])
+  grantedBy User? @relation("RoleAssignmentGrantedBy", fields: [grantedById], references: [id])
+
+  @@unique([userId, roleId])
+}
+
+/// Server-side session (11.4): 8 h absolute, 60 min idle, 2FA + step-up state, revocable.
+model Session {
+  id                  String    @id @default(cuid())
+  userId              String
+  createdAt           DateTime  @default(now())
+  lastSeenAt          DateTime  @default(now())
+  expiresAt           DateTime
+  twoFactorVerifiedAt DateTime?
+  stepUpAt            DateTime?
+  ip                  String?
+  userAgent           String?
+  revokedAt           DateTime?
+  revokedReason       String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}
+
+/// TOTP secret, AES-256-GCM encrypted at rest. `confirmedAt` null = enrolment in progress.
+model TwoFactorSecret {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  secretEncrypted String
+  confirmedAt     DateTime?
+  /// Highest TOTP time-step accepted — blocks code replay.
+  lastUsedStep    BigInt    @default(0)
+  createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model BackupCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String /// Argon2id
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum LoginAttemptKind {
+  password
+  google
+  totp
+}
+
+/// Rate limiting and lockout evidence (11.4: lockout after 5 failures for 15 min).
+model LoginAttempt {
+  id        String           @id @default(cuid())
+  email     String
+  ip        String?
+  kind      LoginAttemptKind
+  success   Boolean
+  reason    String?
+  createdAt DateTime         @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+}
+
+/// Approver on leave → delegate (5.6).
+model Delegation {
+  id          String   @id @default(cuid())
+  fromUserId  String
+  toUserId    String
+  startsAt    DateTime
+  endsAt      DateTime
+  reason      String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  from User @relation("DelegationFrom", fields: [fromUserId], references: [id])
+  to   User @relation("DelegationTo", fields: [toUserId], references: [id])
+
+  @@index([fromUserId, startsAt, endsAt])
+}
+
+enum AuditOutcome {
+  success
+  denied
+}
+
+enum AuditSensitivity {
+  normal
+  /// HR / payroll — visible to the Owner only (5.8).
+  hr
+}
+
+/// Immutable: a DB trigger rejects UPDATE and DELETE (5.8). Sensitive fields are masked before insert.
+model AuditLog {
+  id          String           @id @default(cuid())
+  seq         BigInt           @unique @default(autoincrement())
+  actorId     String?
+  action      String
+  entityType  String
+  entityId    String?
+  outcome     AuditOutcome     @default(success)
+  sensitivity AuditSensitivity @default(normal)
+  diff        Json?
+  ip          String?
+  userAgent   String?
+  at          DateTime         @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, at])
+  @@index([at])
+}
+
+/// Typed key/value settings; each key has a Zod schema in src/server/services/settings.ts.
+model Setting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  version     Int      @default(1)
+}
+
+model BusinessUnit {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  name      String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+enum HolidayKind {
+  public
+  bank
+  poya
+  mercantile
+}
+
+/// Sri Lankan public, bank & Poya holidays (5.4). Admin maintained, yearly CSV import.
+model Holiday {
+  id        String      @id @default(cuid())
+  date      DateTime    @db.Date
+  name      String
+  kind      HolidayKind
+  /// false = placeholder from the seed, to be verified against the gazette.
+  verified  Boolean     @default(false)
+  createdAt DateTime    @default(now())
+
+  @@unique([date, name])
+  @@index([date])
+}
+
+/// Numbering (5.5). One row per key per year; incremented inside the caller's transaction,
+/// so a rolled-back record never consumes a number (gap-free for INV and CN).
+model NumberSequence {
+  id        String   @id @default(cuid())
+  key       String /// LEAD, OPP, QUO, DEAL, PRJ, INV, CN, RCPT, EXP, REN, AST, EMP, VEN, TKT
+  year      Int
+  nextValue Int      @default(1)
+  updatedAt DateTime @updatedAt
+
+  @@unique([key, year])
+}
+
+// ─── Approvals engine (5.6) ──────────────────────────────────────────────────
+
+enum ApprovalType {
+  expense_recurring
+  expense_one_off
+  new_vendor
+  salary_change
+  contract
+  pricing_discount_exception
+  payment
+  refund
+  payroll_run
+  tool_request
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  withdrawn
+  expired
+}
+
+/// Approval rules table (Settings → Approval rules). First matching active rule by priority wins.
+model ApprovalRule {
+  id              String       @id @default(cuid())
+  name            String
+  type            ApprovalType
+  priority        Int          @default(100)
+  /// Zod-validated: { minAmount?, maxAmount?, newVendor?, withinBudget?, categoryKeys? } — amounts in LKR.
+  conditions      Json         @default("{}")
+  approverRoleKey String?
+  approverUserId  String?
+  active          Boolean      @default(true)
+  isSystem        Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  version         Int          @default(1)
+
+  requests ApprovalRequest[]
+
+  @@index([type, active, priority])
+}
+
+/// An approval is an actionable record: owner (current approver) · next action · due date (P-2).
+model ApprovalRequest {
+  id              String         @id @default(cuid())
+  type            ApprovalType
+  subjectType     String
+  subjectId       String
+  title           String
+  amount          Decimal?       @db.Decimal(14, 2)
+  currency        String?
+  fxRate          Decimal?       @db.Decimal(14, 6)
+  context         Json           @default("{}")
+  reason          String
+  status          ApprovalStatus @default(pending)
+  ruleId          String?
+  approverRoleKey String?
+  /// Current approver — the record's owner while pending (P-2).
+  ownerId         String?
+  /// When routed to a delegate, the approver the request was originally for.
+  delegatedFromId String?
+  nextAction      String?        @db.VarChar(200)
+  nextActionDueAt DateTime?
+  priority        String         @default("normal")
+  requestedById   String
+  decidedById     String?
+  decidedAt       DateTime?
+  comment         String?
+  remindedAt      DateTime?
+  escalatedAt     DateTime?
+  businessUnitId  String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  version         Int            @default(1)
+
+  rule        ApprovalRule? @relation(fields: [ruleId], references: [id])
+  requestedBy User          @relation("ApprovalRequestedBy", fields: [requestedById], references: [id])
+  owner       User?         @relation("ApprovalOwner", fields: [ownerId], references: [id])
+  decidedBy   User?         @relation("ApprovalDecidedBy", fields: [decidedById], references: [id])
+
+  @@index([status, ownerId])
+  @@index([requestedById, status])
+  @@index([subjectType, subjectId])
+}
+
+// ─── Domain events (outbox, 3.3) ─────────────────────────────────────────────
+
+model DomainEvent {
+  id          String    @id @default(cuid())
+  seq         BigInt    @unique @default(autoincrement())
+  type        String /// e.g. approval.requested, user.role_changed
+  entityType  String
+  entityId    String
+  actorId     String?
+  payload     Json      @default("{}")
+  occurredAt  DateTime  @default(now())
+  /// Not before this instant — pushed back after each failed attempt.
+  availableAt DateTime  @default(now())
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  lastError   String?
+  /// Set after the final failed attempt; the event stays for replay.
+  deadAt      DateTime?
+
+  @@index([processedAt, deadAt, availableAt, seq])
+  @@index([entityType, entityId])
+}
+
+// ─── Notifications (5.7) ─────────────────────────────────────────────────────
+
+enum NotificationPriority {
+  low
+  normal
+  high
+  urgent
+}
+
+model Notification {
+  id        String               @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  link      String?
+  priority  NotificationPriority @default(normal)
+  eventId   String?
+  readAt    DateTime?
+  createdAt DateTime             @default(now())
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([userId, readAt, createdAt])
+}
+
+enum DeliveryChannel {
+  email
+}
+
+enum DeliveryStatus {
+  pending
+  sent
+  failed
+  skipped
+}
+
+/// Outbound copy of a notification on another channel; held back during quiet hours (5.7).
+model NotificationDelivery {
+  id             String          @id @default(cuid())
+  notificationId String
+  channel        DeliveryChannel
+  status         DeliveryStatus  @default(pending)
+  scheduledFor   DateTime
+  sentAt         DateTime?
+  attempts       Int             @default(0)
+  error          String?
+  createdAt      DateTime        @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
+}
+
+model NotificationPreference {
+  id     String  @id @default(cuid())
+  userId String
+  type   String
+  inApp  Boolean @default(true)
+  email  Boolean @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+}

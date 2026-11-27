@@ -1,0 +1,50 @@
+/**
+ * Domain events — outbox pattern (BUILD_PROMPT 3.3). Events are inserted in
+ * the same transaction as the state change, then delivered by the worker
+ * (src/server/events/dispatcher.ts). Replayable: events are never deleted.
+ */
+import { Prisma } from "@prisma/client";
+import type { Db } from "@/server/db";
+import { sanitize } from "@/server/audit/logger";
+import type { Actor } from "@/server/policies/actor";
+
+/** Every event type in the system. New modules extend this union. */
+export type DomainEventType =
+  | "approval.requested"
+  | "approval.approved"
+  | "approval.rejected"
+  | "approval.withdrawn"
+  | "approval.reminder_due"
+  | "approval.escalated"
+  | "approval.rerouted"
+  | "user.created"
+  | "user.role_changed"
+  | "user.deactivated"
+  | "user.reactivated"
+  | "user.two_factor_reset"
+  | "security.concurrent_login"
+  | "security.account_locked"
+  | "access_matrix.changed"
+  | "settings.changed";
+
+export interface EmitInput {
+  type: DomainEventType;
+  entityType: string;
+  entityId: string;
+  actor: Actor | null;
+  payload?: Record<string, unknown>;
+}
+
+export async function emitEvent(db: Db, input: EmitInput): Promise<string> {
+  const event = await db.domainEvent.create({
+    data: {
+      type: input.type,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      actorId: input.actor?.kind === "user" ? input.actor.userId : null,
+      payload: (sanitize(input.payload ?? {}) ?? {}) as Prisma.InputJsonValue,
+    },
+    select: { id: true },
+  });
+  return event.id;
+}

@@ -1,0 +1,11 @@
+/**
+ * Runs in each integration worker before test files import the app, so the
+ * Prisma client connects to the throwaway test database.
+ */
+import { inject } from "vitest";
+
+process.env.DATABASE_URL = inject("databaseUrl");
+// Test-only key (32 zero bytes is fine here; real keys come from env/KMS).
+process.env.FIELD_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
+process.env.GOOGLE_WORKSPACE_DOMAIN = "bizmastersolutions.lk";
+delete process.env.SMTP_URL;

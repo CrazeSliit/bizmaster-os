@@ -1,0 +1,201 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Class-based dark mode (next-themes sets `.dark` on <html>). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ───────────────────────────────────────────────────────────────────────────
+   BIZmaster OS design tokens — Section 4.1 of BUILD_PROMPT.md.
+   Taken from bizmastersolutions.lk (shadcn token names) + blueprint module
+   accents. Components must use these tokens only — never raw hex (rule 17.8).
+   ─────────────────────────────────────────────────────────────────────────── */
+:root {
+  /* — taken from bizmastersolutions.lk — */
+  --background: #ffffff;
+  --foreground: #000000;
+  --card: #f8f9fa;
+  --card-foreground: #000000;
+  --popover: #ffffff;
+  --popover-foreground: #000000;
+  --primary: #5d0e8b; /* BIZ Purple */
+  --primary-hover: #4a0b70; /* site hover/pressed state */
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #000000;
+  --muted: #f5f5f5;
+  --muted-foreground: #666666;
+  --accent: #5d0e8b;
+  --accent-foreground: #ffffff;
+  --accent-soft: #f3e8ff; /* selected nav, chips, highlights */
+  --highlight: #ffdd00; /* secondary CTA yellow (used at 10–15% alpha) */
+  --highlight-soft: rgba(255, 221, 0, 0.1);
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e5e5e5;
+  --input: #f9f9f9;
+  --ring: #5d0e8b;
+  --radius: 1rem;
+  --sidebar: #f8f9fa;
+  --sidebar-foreground: #000000;
+  --sidebar-primary: #5d0e8b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f3e8ff;
+  --sidebar-accent-foreground: #5d0e8b;
+  --sidebar-border: #e5e5e5;
+  --chart-1: #5d0e8b;
+  --chart-2: #000000;
+  --chart-3: #666666;
+  --chart-4: #333333;
+  --chart-5: #999999;
+  --font-sans: "Inter Variable", "Inter", "Open Sans", sans-serif;
+  --font-serif: "Merriweather", serif;
+  --font-mono: Menlo, monospace;
+
+  /* — module accents (blueprint PDF; icons / 4px left borders / badges only) — */
+  --module-management: #6a32cf;
+  --module-crm: #2f6bde;
+  --module-finance: #249c51;
+  --module-operations: #1e9e95;
+  --module-hr: #e7a01e;
+  --module-renewals: #e0452b;
+
+  /* — status — */
+  --status-success: #16a34a;
+  --status-warning: #d97706;
+  --status-danger: #dc2626;
+  --status-info: #2563eb;
+
+  /* — hero band (Section 4.2): dark gradient + purple glow, same in both themes — */
+  --hero-from: #000000;
+  --hero-via: #05020a;
+  --hero-to: #0d0614;
+  --hero-glow: rgba(93, 14, 139, 0.3);
+  --hero-foreground: #ffffff;
+  --hero-muted: #cfc4d8;
+}
+
+.dark {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #1a1a1a;
+  --card-foreground: #ffffff;
+  --popover: #1a1a1a;
+  --popover-foreground: #ffffff;
+  --primary: #5d0e8b;
+  --primary-foreground: #ffffff;
+  --secondary: #333333;
+  --secondary-foreground: #ffffff;
+  --muted: #333333;
+  --muted-foreground: #cccccc;
+  --accent: #5d0e8b;
+  --accent-foreground: #ffffff;
+  --accent-soft: #2a0a3f;
+  --highlight-soft: rgba(255, 221, 0, 0.15);
+  --border: #333333;
+  --input: #1a1a1a;
+  --sidebar: #1a1a1a;
+  --sidebar-foreground: #ffffff;
+  --sidebar-accent: #333333;
+  --sidebar-accent-foreground: #c89bea; /* lighter purple so text passes contrast on dark */
+  --sidebar-border: #333333;
+  --chart-2: #ffffff;
+  --chart-3: #cccccc;
+  --chart-4: #666666;
+}
+
+/* Expose tokens as Tailwind utilities: bg-primary, text-muted-foreground, border-module-crm … */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-highlight: var(--highlight);
+  --color-highlight-soft: var(--highlight-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-module-management: var(--module-management);
+  --color-module-crm: var(--module-crm);
+  --color-module-finance: var(--module-finance);
+  --color-module-operations: var(--module-operations);
+  --color-module-hr: var(--module-hr);
+  --color-module-renewals: var(--module-renewals);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+  --color-status-info: var(--status-info);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Visible focus ring in --ring for keyboard users (Section 12, WCAG 2.2 AA). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .dark :focus-visible {
+    outline-color: var(--sidebar-accent-foreground);
+  }
+}
+
+@layer components {
+  /* Hero/header band — Section 4.2. */
+  .hero-band {
+    color: var(--hero-foreground);
+    background:
+      radial-gradient(60% 120% at 85% 0%, var(--hero-glow), transparent 70%),
+      radial-gradient(40% 90% at 10% 100%, var(--hero-glow), transparent 75%),
+      linear-gradient(135deg, var(--hero-from), var(--hero-via) 45%, var(--hero-to));
+  }
+}

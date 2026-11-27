@@ -1,0 +1,65 @@
+# Local and single-server deployment (Section 3.1): postgres, migrate (one-shot), app, worker.
+#   pnpm db:up      → postgres only (development)
+#   make deploy     → everything (docker compose --profile app up -d --build)
+x-app-env: &app-env
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:-bizmaster}:${POSTGRES_PASSWORD:-bizmaster}@postgres:5432/${POSTGRES_DB:-bizmaster}?schema=public
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bizmaster}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bizmaster}
+      POSTGRES_DB: ${POSTGRES_DB:-bizmaster}
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-bizmaster}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Applies migrations (never edits applied ones, rule 17.10) and the idempotent reference seed.
+  migrate:
+    <<: *app-env
+    build: { context: ., target: tools }
+    command:
+      [
+        "sh",
+        "-c",
+        "node node_modules/prisma/build/index.js migrate deploy && node node_modules/tsx/dist/cli.mjs prisma/seed.ts",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["app"]
+
+  app:
+    <<: *app-env
+    build: { context: ., target: runner }
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    profiles: ["app"]
+
+  # Outbox dispatcher + pg-boss schedules (Asia/Colombo). Safe to scale: events are claimed with SKIP LOCKED.
+  worker:
+    <<: *app-env
+    build: { context: ., target: tools }
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    profiles: ["app"]
+
+volumes:
+  pgdata:
