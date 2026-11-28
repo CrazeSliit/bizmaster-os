@@ -89,32 +89,41 @@ export async function dashboard(actor: Actor, domain: Domain, periodKey: string 
   const p = resolvePeriod(periodKey, now);
   const limitedFinance = domain === "finance" && user.access.finance !== "full";
   const scoped = domain === "sales" && (scope.ownerId || scope.businessUnitId);
-  let tiles: { key: string; label: string; unit: string; value: string | null; target?: { value: number; direction: string }; ok: boolean | null; drill: boolean }[] = [];
-  if (!limitedFinance) {
-    const values = scoped ? await salesScoped(p, scope) : await Promise.all(def.kpis.map(async (key) => ({ key, value: await kpiValue(key, p, now) })));
-    tiles = values.map((v) => {
-      const k = KPI_BY_KEY.get(v.key)!;
-      return { key: k.key, label: k.label, unit: k.unit, value: v.value === null ? null : v.value.toString(), target: k.target, ok: meetsTarget(k, v.value), drill: !scoped && !!DRILLS[k.key] };
-    });
-  }
-  return { domain, label: def.label, period: p, tiles, limitedFinance, widgets: await widgets(user, domain, p, limitedFinance, now) };
+  // Tiles and widgets load together.
+  const [values, widgetData] = await Promise.all([
+    limitedFinance ? Promise.resolve([]) : scoped ? salesScoped(p, scope) : Promise.all(def.kpis.map(async (key) => ({ key, value: await kpiValue(key, p, now) }))),
+    widgets(user, domain, p, limitedFinance, now),
+  ]);
+  const tiles: { key: string; label: string; unit: string; value: string | null; target?: { value: number; direction: string }; ok: boolean | null; drill: boolean }[] = values.map((v) => {
+    const k = KPI_BY_KEY.get(v.key)!;
+    return { key: k.key, label: k.label, unit: k.unit, value: v.value === null ? null : v.value.toString(), target: k.target, ok: meetsTarget(k, v.value), drill: !scoped && !!DRILLS[k.key] };
+  });
+  return { domain, label: def.label, period: p, tiles, limitedFinance, widgets: widgetData };
 }
 
 async function widgets(user: UserActor, domain: Domain, p: Period, limitedFinance: boolean, now: Date) {
   const today = toDateKey(now, TIME_ZONE);
   switch (domain) {
     case "sales": {
-      const leads = await prisma.lead.groupBy({ by: ["sourceId"], where: { createdAt: { gte: p.from, lt: p.to } }, _count: { _all: true } });
-      const sources = new Map((await prisma.leadSource.findMany()).map((s) => [s.id, s.label]));
-      return { pipeline: await pipelineByStage(now), leadsBySource: leads.map((l) => ({ label: l.sourceId ? sources.get(l.sourceId) ?? "Other" : "Not set", count: l._count._all })).sort((a, b) => b.count - a.count) };
+      const [leads, sourceRows, pipeline] = await Promise.all([
+        prisma.lead.groupBy({ by: ["sourceId"], where: { createdAt: { gte: p.from, lt: p.to } }, _count: { _all: true } }),
+        prisma.leadSource.findMany(),
+        pipelineByStage(now),
+      ]);
+      const sources = new Map(sourceRows.map((s) => [s.id, s.label]));
+      return { pipeline, leadsBySource: leads.map((l) => ({ label: l.sourceId ? sources.get(l.sourceId) ?? "Other" : "Not set", count: l._count._all })).sort((a, b) => b.count - a.count) };
     }
     case "finance": {
-      const recurring = await prisma.recurringExpense.findMany({ where: { active: true }, include: { vendor: { select: { name: true } } }, orderBy: { nextDueDate: "asc" }, take: 10 });
-      const renewals = await prisma.renewalItem.findMany({ where: { deletedAt: null, status: { notIn: ["cancelled", "draft"] }, renewalDate: { lte: dateOnly(addDaysToKey(today, 60)) } }, orderBy: { renewalDate: "asc" }, take: 10 });
+      // Limited Finance sees only the first two (DSH-S2) — the others are not even queried for them.
+      const [recurring, renewals, upcoming, aging] = await Promise.all([
+        prisma.recurringExpense.findMany({ where: { active: true }, include: { vendor: { select: { name: true } } }, orderBy: { nextDueDate: "asc" }, take: 10 }),
+        prisma.renewalItem.findMany({ where: { deletedAt: null, status: { notIn: ["cancelled", "draft"] }, renewalDate: { lte: dateOnly(addDaysToKey(today, 60)) } }, orderBy: { renewalDate: "asc" }, take: 10 }),
+        limitedFinance ? Promise.resolve([]) : prisma.expense.findMany({ where: { deletedAt: null, status: { in: ["approved", "pending_approval"] } }, orderBy: { date: "asc" }, take: 10 }),
+        limitedFinance ? Promise.resolve(null) : receivables(user, now),
+      ]);
       const base = { recurring: recurring.map((r) => ({ id: r.id, label: `${r.name} — ${r.vendor.name}`, amount: roundMoney(r.amount.times(r.fxRate)).toFixed(2), due: r.nextDueDate.toISOString().slice(0, 10), cycle: r.cycle })), renewals: renewals.map((r) => ({ id: r.id, label: r.name, amount: roundMoney(r.cost.times(r.fxRate)).toFixed(2), due: r.renewalDate.toISOString().slice(0, 10) })) };
-      if (limitedFinance) return base;
-      const upcoming = await prisma.expense.findMany({ where: { deletedAt: null, status: { in: ["approved", "pending_approval"] } }, orderBy: { date: "asc" }, take: 10 });
-      return { ...base, aging: (await receivables(user, now)).buckets, upcoming: upcoming.map((e) => ({ id: e.id, label: `${e.number} ${e.payeeName}`, amount: e.baseAmount.toFixed(2), due: (e.nextActionDueAt ?? e.date).toISOString().slice(0, 10) })) };
+      if (limitedFinance || !aging) return base;
+      return { ...base, aging: aging.buckets, upcoming: upcoming.map((e) => ({ id: e.id, label: `${e.number} ${e.payeeName}`, amount: e.baseAmount.toFixed(2), due: (e.nextActionDueAt ?? e.date).toISOString().slice(0, 10) })) };
     }
     case "operations": {
       const [byStage, milestones] = await Promise.all([

@@ -14,7 +14,8 @@ import { writeAudit } from "@/server/audit/logger";
 import { emitEvent } from "@/server/events/outbox";
 import { RateLimitedError, UnauthenticatedError, ValidationError } from "@/server/errors";
 import { requireHuman, requireStepUp } from "@/server/policies/access";
-import { loadActor, type Actor, type UserActor } from "@/server/policies/actor";
+import { ACTOR_INCLUDE, actorFromUser, type Actor, type UserActor } from "@/server/policies/actor";
+import { logger } from "@/server/logger";
 import { decryptField, encryptField } from "@/server/security/crypto";
 import {
   generateBackupCodes,
@@ -273,11 +274,10 @@ export async function validateSession(
   now: Date = new Date(),
 ): Promise<SessionResult> {
   if (!sessionId) return { ok: false, problem: "missing" };
+  // Session, user, roles, permissions and 2FA state in one round trip — this runs on every request.
   const session = await prisma.session.findUnique({
     where: { id: sessionId },
-    include: {
-      user: { select: { status: true, mustChangePassword: true, twoFactor: { select: { confirmedAt: true } } } },
-    },
+    include: { user: { include: { ...ACTOR_INCLUDE, twoFactor: { select: { confirmedAt: true } } } } },
   });
   if (!session) return { ok: false, problem: "missing" };
   if (session.revokedAt) return { ok: false, problem: "revoked" };
@@ -290,9 +290,11 @@ export async function validateSession(
   if (now.getTime() - session.lastSeenAt.getTime() > SESSION_IDLE_MS) return revoke("idle");
 
   if (now.getTime() - session.lastSeenAt.getTime() > TOUCH_EVERY_MS) {
-    await prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
+    // Idle-timeout bookkeeping only (at most once a minute): the request doesn't wait for it, and a
+    // lost touch just means the next request touches again.
+    prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } }).catch((err: unknown) => logger.warn({ err }, "session touch failed"));
   }
-  const actor = await loadActor(prisma, session.userId, {
+  const actor = actorFromUser(session.user, {
     sessionId: session.id,
     twoFactorVerifiedAt: session.twoFactorVerifiedAt,
     stepUpAt: session.stepUpAt,

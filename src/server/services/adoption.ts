@@ -18,7 +18,7 @@ import { hasArea, requireArea, requireHuman, requireOwner } from "@/server/polic
 import type { Actor } from "@/server/policies/actor";
 import { requestApproval } from "@/server/services/approvals";
 import { loadCalendar } from "@/server/services/calendar";
-import { ceoDashboard } from "@/server/services/command";
+import { lastCeoDashboardLoad } from "@/server/services/command";
 import { getSetting } from "@/server/services/settings";
 import { createSystemTask } from "@/server/services/tasks";
 import { getKpi } from "@/server/kpi/definitions";
@@ -53,24 +53,28 @@ async function manager(actor: Actor, action: string, entityId?: string) {
 
 /** System health for a period: value, target, pass. */
 export async function systemHealth(now: Date = new Date(), periodKind: "month" | "quarter" = "month") {
-  const targets = await getSetting(prisma, "health.targets");
   const p = periodContaining(periodKind, now);
-  const rows = [];
-  for (const h of HEALTH_KPIS) {
+  // The five KPIs, the targets and the trend are independent: one round of queries.
+  const [targets, values, trend] = await Promise.all([
+    getSetting(prisma, "health.targets"),
+    Promise.all(HEALTH_KPIS.map((h) => kpiValue(h.key, p, now))),
+    weeklyTrend("health.overdue_tasks_7d", 12, now),
+  ]);
+  const rows = HEALTH_KPIS.map((h, i) => {
     const k = getKpi(h.key);
-    const value = await kpiValue(h.key, p, now);
+    const value = values[i];
     const target = targets[h.target];
     const ok = value === null ? null : h.direction === "up" ? value.gte(target) : value.lte(target);
-    rows.push({ key: h.key, label: k.label, formula: k.formula, unit: k.unit, value: value?.toString() ?? null, target, direction: h.direction, ok });
-  }
-  return { period: p, rows, trend: await weeklyTrend("health.overdue_tasks_7d", 12, now) };
+    return { key: h.key, label: k.label, formula: k.formula, unit: k.unit, value: value?.toString() ?? null, target, direction: h.direction, ok };
+  });
+  return { period: p, rows, trend };
 }
 
 /** ADP-01: the level the business has actually reached. */
 export async function maturity(now: Date = new Date()) {
   const [users, records, renewals, sops, openOpps, completeOpps, rules, oldestRun, packs] = await Promise.all([
     prisma.user.count({ where: { status: "active" } }),
-    prisma.task.count().then(async (t) => t + (await prisma.lead.count()) + (await prisma.renewalItem.count())),
+    Promise.all([prisma.task.count(), prisma.lead.count(), prisma.renewalItem.count()]).then(([t, l, r]) => t + l + r),
     prisma.renewalItem.count({ where: { deletedAt: null } }),
     prisma.sop.count({ where: { status: "published" } }),
     prisma.opportunity.count({ where: { deletedAt: null, stage: { notIn: ["WON", "LOST"] } } }),
@@ -103,24 +107,28 @@ export async function maturity(now: Date = new Date()) {
 
 export async function adoptionOverview(actor: Actor, now: Date = new Date()) {
   const user = await viewer(actor, "adoption.view");
-  const [items, owners, m, tools, feedback] = await Promise.all([
+  // Checklist, maturity, inventory, detection and the 90-day measures are independent: one round of queries.
+  const [[items, owners, m, tools, feedback], [allTwoFactor, renewals, sops, pipelineOk, importedTasks], measures] = await Promise.all([
+    Promise.all([
     prisma.adoptionChecklistItem.findMany({ orderBy: [{ group: "asc" }, { sortOrder: "asc" }] }),
     prisma.user.findMany({ where: { status: "active" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     maturity(now),
     prisma.toolInventory.findMany({ include: { owner: { select: { name: true } } }, orderBy: [{ status: "asc" }, { name: "asc" }] }),
     hasArea(user, "adoption", "full") ? prisma.adoptionFeedback.findMany({ orderBy: { createdAt: "desc" }, take: 30 }) : Promise.resolve([]),
-  ]);
-  // Some checklist items can be detected from the data.
-  const [allTwoFactor, renewals, sops, pipelineOk, importedTasks] = await Promise.all([
+    ]),
+    // Some checklist items can be detected from the data.
+    Promise.all([
     prisma.user.count({ where: { status: "active", twoFactor: null } }).then((n) => n === 0),
     prisma.renewalItem.count({ where: { deletedAt: null, kind: "domain" } }).then((n) => n > 0),
     prisma.sop.count({ where: { status: "published" } }).then((n) => n >= 3),
     prisma.opportunity.count().then((n) => n > 0),
     prisma.task.count({ where: { source: "import" } }).then((n) => n > 0),
+    ]),
+    ninetyDayMeasures(user, now),
   ]);
   const detected: Record<string, boolean> = { w1_2fa: allTwoFactor, w1_renewals_register: renewals, w1_tool_inventory: tools.length > 0, w3_first_sops: sops, w3_crm_import: pipelineOk, w3_move_tasks: importedTasks };
   const names = new Map(owners.map((o) => [o.id, o.name]));
-  return { items: items.map((i) => ({ ...i, owner: i.ownerId ? names.get(i.ownerId) ?? null : null, detected: detected[i.key] ?? null })), owners, maturity: m, tools, feedback, measures: await ninetyDayMeasures(user, now) };
+  return { items: items.map((i) => ({ ...i, owner: i.ownerId ? names.get(i.ownerId) ?? null : null, detected: detected[i.key] ?? null })), owners, maturity: m, tools, feedback, measures };
 }
 
 /** ADP-08 */
@@ -134,18 +142,15 @@ async function ninetyDayMeasures(user: Awaited<ReturnType<typeof viewer>>, now: 
     prisma.documentLink.count({ where: { docType: { not: "folder" } } }),
     prisma.documentLink.count({ where: { docType: { not: "folder" }, namingCompliant: true } }),
   ]);
-  let dashboardMs: number | null = null;
-  if (user.isOwner) {
-    const t0 = Date.now();
-    await ceoDashboard(user, now);
-    dashboardMs = Date.now() - t0;
-  }
+  // The CEO dashboard's last real load (this process) — measured where it happens, not by running it again here.
+  const last = user.isOwner ? lastCeoDashboardLoad() : null;
+  const dashboardMs = last?.ms ?? null;
   return [
     { label: "Missed renewals (90 days)", value: String(lapsed), ok: lapsed === 0, goal: "0" },
     { label: "Overdue tasks and deadlines now", value: String(lateTasks), ok: lateTasks === 0, goal: "0" },
     { label: "Open deals with a next action", value: openOpps ? `${Math.round((completeOpps / openOpps) * 100)}%` : "—", ok: openOpps === 0 || completeOpps === openOpps, goal: "100%" },
     { label: "Documents found in one place (correctly named)", value: docs ? `${compliant} of ${docs}` : "—", ok: docs > 0 && compliant === docs, goal: "all" },
-    { label: "Time for the owner to see today's priorities", value: dashboardMs === null ? "—" : `${(dashboardMs / 1000).toFixed(1)} s to load`, ok: dashboardMs === null ? null : dashboardMs < 2000, goal: "≤ 5 min (loads < 2 s)" },
+    { label: "Time for the owner to see today's priorities", value: dashboardMs === null ? "— open the CEO dashboard to measure" : `${(dashboardMs / 1000).toFixed(1)} s to load`, ok: dashboardMs === null ? null : dashboardMs < 2000, goal: "≤ 5 min (loads < 2 s)" },
   ];
 }
 

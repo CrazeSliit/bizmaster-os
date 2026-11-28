@@ -5,7 +5,7 @@
  * (and only if) the transaction commits.
  */
 import type { Db } from "@/server/db";
-import { changeBus, publish, type BusEvent, type BusMessage } from "@/server/cache/bus";
+import { busReachable, changeBus, publish, type BusEvent, type BusMessage } from "@/server/cache/bus";
 import { TAG } from "@/server/cache/keys";
 import { invalidateAll, invalidateLocal } from "@/server/cache/memory";
 
@@ -18,6 +18,8 @@ function isTransaction(db: Db): boolean {
 }
 
 async function send(db: Db, msg: BusMessage): Promise<void> {
+  // Nobody can LISTEN (pooled URL, no DATABASE_DIRECT_URL): don't spend a round trip per write on it.
+  if (!busReachable()) return;
   if (isTransaction(db)) {
     const key = JSON.stringify(msg);
     let sent = sentInTx.get(db);

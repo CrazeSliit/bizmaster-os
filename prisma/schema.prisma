@@ -9,7 +9,10 @@
 //   • migrations  → write new ones, never edit applied ones (rule 17.10)
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Load `include`d relations with one joined query instead of one query per level: on a distant
+  // database each level was a full round trip (DECISIONS.md E-53).
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

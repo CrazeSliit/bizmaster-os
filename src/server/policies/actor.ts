@@ -3,7 +3,7 @@
  * every request — so a role change applies to the very next request with no
  * stale cache (SEC-S3).
  */
-import type { ThemePreference } from "@prisma/client";
+import type { Prisma, ThemePreference } from "@prisma/client";
 import type { Db } from "@/server/db";
 import { AREAS, isRoleKey, mergeLevels, type AccessLevel, type Area, type RoleKey } from "@/server/policies/matrix";
 
@@ -58,17 +58,23 @@ export function emptyAccess(): Record<Area, AccessLevel> {
   return Object.fromEntries(AREAS.map((a) => [a, "none"])) as Record<Area, AccessLevel>;
 }
 
+/** What an actor is built from — one joined query (relationJoins). */
+export const ACTOR_INCLUDE = { roles: { include: { role: { include: { permissions: true } } } } } as const satisfies Prisma.UserInclude;
+export type ActorUser = Prisma.UserGetPayload<{ include: typeof ACTOR_INCLUDE }>;
+
 /** Load an active user's actor; null if missing or deactivated. */
 export async function loadActor(
   db: Db,
   userId: string,
   session: SessionContext = NO_SESSION,
 ): Promise<UserActor | null> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    include: { roles: { include: { role: { include: { permissions: true } } } } },
-  });
-  if (!user || user.status !== "active") return null;
+  const user = await db.user.findUnique({ where: { id: userId }, include: ACTOR_INCLUDE });
+  return user ? actorFromUser(user, session) : null;
+}
+
+/** Build the actor from an already loaded user row (e.g. together with the session); null if deactivated. */
+export function actorFromUser(user: ActorUser, session: SessionContext = NO_SESSION): UserActor | null {
+  if (user.status !== "active") return null;
 
   const roleKeys = user.roles.map((r) => r.role.key).filter(isRoleKey);
   const access = emptyAccess();

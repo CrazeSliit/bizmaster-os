@@ -80,6 +80,22 @@ export function isPooledUrl(url: string): boolean {
   }
 }
 
+let reachable: boolean | null = null;
+
+/**
+ * Can any process be listening? Only with a session-pinned URL (DATABASE_DIRECT_URL, or a
+ * DATABASE_URL that is not pooled). If not, publishing would only add a round trip to every
+ * write transaction for nobody to hear, so it is skipped.
+ */
+export function busReachable(): boolean {
+  if (reachable === null) {
+    const direct = process.env.DATABASE_DIRECT_URL;
+    const url = process.env.DATABASE_URL;
+    reachable = !!direct || (!!url && !isPooledUrl(url));
+  }
+  return reachable;
+}
+
 type Handler = (e: BusEvent) => void;
 
 export class ChangeBus {

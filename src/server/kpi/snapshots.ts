@@ -48,13 +48,9 @@ export async function readKpi(actor: Actor, key: string, period: Period, now: Da
 /** KPIs this person may see, computed for one period (dashboards). */
 export async function readKpis(actor: Actor, keys: string[], period: Period, now: Date = new Date()): Promise<{ kpi: KpiDef; value: Prisma.Decimal | null }[]> {
   const user = await requireHuman(actor, { action: "kpi.read", entityType: "Kpi" });
-  const out: { kpi: KpiDef; value: Prisma.Decimal | null }[] = [];
-  for (const key of keys) {
-    const k = getKpi(key);
-    if (!hasArea(user, k.area, "limited")) continue;
-    out.push({ kpi: k, value: await kpiValue(key, period, now) });
-  }
-  return out;
+  // Access first, then every visible KPI at once (each is its own small set of queries).
+  const visible = keys.map(getKpi).filter((k) => hasArea(user, k.area, "limited"));
+  return Promise.all(visible.map(async (k) => ({ kpi: k, value: await kpiValue(k.key, period, now) })));
 }
 
 /** The last `weeks` weekly snapshots of a stock KPI, oldest first (missing weeks are null). */

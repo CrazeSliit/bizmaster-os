@@ -17,3 +17,15 @@ export type Tx = Prisma.TransactionClient;
 
 /** Either the root client or a transaction client. */
 export type Db = PrismaClient | Tx;
+
+/**
+ * Run independent reads together on the shared client — on a distant database every sequential
+ * query costs a full round trip — and one after another inside a transaction, which has a single
+ * connection anyway (Prisma advises against parallel queries in an interactive transaction).
+ */
+export async function together<T extends unknown[]>(db: Db, ...reads: { [K in keyof T]: () => Promise<T[K]> }): Promise<T> {
+  if (db === prisma) return (await Promise.all(reads.map((r) => r()))) as T;
+  const out: unknown[] = [];
+  for (const r of reads) out.push(await r());
+  return out as T;
+}
