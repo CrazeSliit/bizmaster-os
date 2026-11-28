@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -51,4 +52,15 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function config(phase: string): NextConfig {
+  // `next build` with NODE_ENV=development (e.g. `.env.example` copied into a host's environment variables)
+  // mixes React's development build into the production bundle, and every page then fails to prerender with
+  // "Cannot read properties of null (reading 'useContext')". Stop with the cause instead (DECISIONS.md E-57).
+  if (phase === PHASE_PRODUCTION_BUILD && process.env.NODE_ENV !== "production") {
+    throw new Error(
+      `NODE_ENV is "${process.env.NODE_ENV}" during \`next build\`. Remove NODE_ENV from the host's environment ` +
+        "variables (Netlify: Site configuration → Environment variables) — Next.js sets it to production itself.",
+    );
+  }
+  return nextConfig;
+}
