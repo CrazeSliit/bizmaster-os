@@ -5,7 +5,7 @@ The internal business operating system for **BIZmaster Solutions** (Sri Lanka). 
 
 ## Milestone in progress
 
-**M1–M10 built, awaiting review** (uncommitted working tree on `main`). Every route in `src/config/modules.ts` is a real
+**M1–M10 built, awaiting review** (on `main`). Every route in `src/config/modules.ts` is a real
 screen. Open: the Google Workspace integrations (Drive sync, Gmail, Calendar — DOC-S3 depends on them) and the
 `in-progress` rows in docs/TRACEABILITY.md (code cites the ID, no test name does yet). Decisions: docs/DECISIONS.md E-32..E-50.
 

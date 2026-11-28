@@ -24,8 +24,6 @@ test.describe("sign-in", () => {
   });
 
   test("SEC-S1: a user without 2FA is forced to set it up and can reach nothing else", async ({ page }, info) => {
-    // Ten navigations end to end; under the parallel access-matrix sweeps 30 s is too tight.
-    test.setTimeout(60_000);
     const u = user(info.project.name === "mobile" ? "no2fa_mobile" : "no2fa_desktop");
     await signInWithPassword(page, u);
     await expect(page).toHaveURL(/\/two-factor\/setup/);

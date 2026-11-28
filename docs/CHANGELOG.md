@@ -1,5 +1,47 @@
 # Changelog
 
+## M2–M10 — every module (2026-11-28)
+
+On `main`. Requirement status per ID: docs/TRACEABILITY.md (`pnpm docs:trace`);
+engineering decisions E-32..E-50 in docs/DECISIONS.md.
+
+**What was built**
+
+- **M2 Renewals + task core** — renewal register and wizard (domains first), 90/60/30/7-day reminders, reviewing →
+  approved → payment prepared → paid (Finance, human only), linked expense draft, receipts, quarterly audit,
+  critical-asset warnings (company account, login / 2FA holder, vault reference — C-6). Tasks with reminders,
+  recurrence, checklists and Google Takeout import as drafts.
+- **M3 Command Centre + CRM** — CEO dashboard and My Day, goals that follow their KPI, decision log with review dates;
+  leads (speed standard, round-robin or by-source assignment, HMAC website webhook), companies, contacts, opportunities
+  through the 8 stages with exit criteria, activities, proposals with revisions, discount approval and DOC-02 PDFs.
+- **M4 Finance** — pricing, invoices (gap-free numbers, approval with step-up, PDFs, reminders), payments and
+  allocations (cross-currency, bounced cheques, refunds via the Owner), expenses and recurring costs, bank statement
+  import, cash-flow forecast, management P&L, month close with period lock, accounting export.
+- **M5 Operations** — deal won → client, project from template, folders and invoice drafts; projects and milestones,
+  clients and lifecycle, support tickets with working-hour SLAs, health checks.
+- **M6 Automation** — rule registry with a global kill switch; whitelisted actions only (never pay, approve, change
+  salary, sign — P-4); run log.
+- **M7 People, assets, vendors** — employees with encrypted sensitive fields, salary changes via the Owner, leave,
+  attendance import, payroll with EPF/ETF and in-app payslips, recruitment, offboarding (leads, deals, tasks, renewals
+  and their logins reassigned before exit; access revoked at 17:30); assets with warranties as renewals and write-offs
+  via the Owner with step-up; vendors.
+- **M8 Documents** — the 12-folder structure, DOC-02 naming with suggestions, nightly naming scan, SOPs with review
+  dates; generated documents filed in their folder with a client-folder shortcut (queued for Drive).
+- **M9 Dashboards and reviews** — six domain dashboards behind their module's access, every KPI drilling into the
+  records that add up to it, daily / weekly / monthly / quarterly review packs (monthly final only after month close).
+- **M10 Adoption** — maturity level computed from the data, first-30-days checklist with detection, 16-week rollout
+  tracker, risk register with review tasks, tool inventory with Owner approval, feedback (anonymous allowed), usage per
+  person, 90-day measures, system health against editable targets, restore tests.
+- **Settings** — module rules (speed standards, assignment, invoicing, collection, reminders, EPF/ETF, payroll,
+  SLAs) editable on /settings.
+- **Deploy** — `files` volume for stored documents (app + worker), `FILE_STORAGE_DIR`, PDF fonts traced into the
+  standalone image.
+
+**Not built yet**
+
+- Google Workspace integrations (Drive sync, Gmail, Calendar): folders and files stay queued and are shown as such.
+  DOC-S3 (sharing scan) depends on it.
+
 ## M1 — Foundation (2026-11-27)
 
 Branch `m1-foundation`. Requirement IDs: 5.1, 5.4, 5.5, 5.6, 5.7, 5.8, 11.1, SEC-S1..S5 (done); P-1, P-2, P-4, P-5,

@@ -8,6 +8,8 @@ export default defineConfig({
   fullyParallel: true,
   // One local production server serves every browser; the access-matrix sweeps load it heavily.
   workers: process.env.CI ? 2 : 4,
+  // While the sweeps run, a multi-step flow on the shared server can need more than the 30 s default.
+  timeout: 60_000,
   expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
