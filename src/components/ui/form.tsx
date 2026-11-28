@@ -60,3 +60,59 @@ export function Field({
     </div>
   );
 }
+
+/**
+ * Tick one or more options, shown as chips. Posts one `name` value per ticked option, in the
+ * order the options are listed — so "the first ticked" is well defined (E-54).
+ */
+export function CheckboxGroup({
+  id,
+  legend,
+  name,
+  options,
+  defaultValue = [],
+  hint,
+  error,
+  className,
+}: {
+  id: string;
+  legend: string;
+  name: string;
+  options: { value: string; label: string }[];
+  defaultValue?: string[];
+  hint?: string;
+  error?: string;
+  className?: string;
+}) {
+  return (
+    <fieldset
+      id={id}
+      className={cn("flex min-w-0 flex-col gap-1.5", className)}
+      aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+    >
+      <legend className="mb-1.5 text-sm font-medium text-foreground">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border px-3 text-sm has-checked:border-primary has-checked:bg-accent-soft"
+          >
+            <Checkbox name={name} value={o.value} defaultChecked={defaultValue.includes(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      {hint && !error && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="flex items-center gap-1.5 text-xs text-foreground">
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-status-danger" />
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}

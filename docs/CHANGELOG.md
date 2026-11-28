@@ -1,5 +1,40 @@
 # Changelog
 
+## Several sources and business units on a lead (2026-11-28)
+
+DECISIONS.md E-54.
+
+- The New lead form ticks any number of **sources** and **business units**; the opportunity form any number of units.
+  The first ticked (top of the list) is the main one: auto-assignment, leads by source and revenue by unit use only it.
+- New columns `Lead.extraSourceIds`, `Opportunity.extraUnitIds` (`text[]`, default empty). Unknown or inactive
+  sources / units are rejected.
+- The leads table lists every source; the opportunity page shows its business units.
+- Sales dashboard unit filter: counts match any ticked unit, money stays with the main unit. **Fixed** a crash of that
+  filter (the lead count used a relation that does not exist).
+- Tests: `tests/integration/crm-multi.test.ts` (5). Full run: Vitest 856/856, Playwright 173 passed (2 skipped by
+  design).
+
+## Faster pages on a distant database (2026-11-28)
+
+DECISIONS.md E-53. Measured against the Neon database (~310 ms per round trip from the dev machine):
+
+| Page (cold cache)  | Before | After                   |
+| ------------------ | ------ | ----------------------- |
+| `/command`         | 22.2 s | 2.7 s (1.1 s warm)      |
+| `/adoption`        | 22.1 s | 1.1 s                   |
+| Finance dashboard  | 7.9 s  | 1.1 s (0.8 s warm)      |
+| `/adoption/health` | 4.7 s  | 1.1 s (0.5 s warm)      |
+| Auth, every page   | 1.35 s | one round trip (~0.3 s) |
+
+- Prisma `relationJoins`: every `include` chain is one joined query.
+- Independent reads run together (CEO dashboard, attention list, KPI loops, system health, maturity, dashboard tiles
+  and widgets, P&L); `together(db, …)` keeps transactions sequential.
+- Session, user, roles and permissions in one query; the `lastSeenAt` touch no longer blocks the request.
+- `/adoption` shows the CEO page's last real load time instead of recomputing the whole dashboard.
+- No change signals are published when no process can listen (pooled URL without `DATABASE_DIRECT_URL`).
+- `pnpm dev:turbo` added to try Turbopack for faster dev compiles.
+- Full run: Vitest 851/851, Playwright 173 passed (2 skipped by design).
+
 ## Cache-first reads and event-driven updates (2026-11-28)
 
 DECISIONS.md E-51, E-52. No new service: an in-process cache plus Postgres LISTEN/NOTIFY.

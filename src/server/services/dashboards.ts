@@ -53,14 +53,27 @@ export function resolvePeriod(key: string | undefined, now: Date): Period {
   }
 }
 
+/** Leads created in the period, for one owner and/or unit. A lead keeps only its opportunity's id (no relation), so a unit filter finds that unit's opportunities first. */
+async function leadsIn(p: Period, scope: { ownerId?: string; businessUnitId?: string }, unit: object): Promise<number> {
+  const where = { createdAt: { gte: p.from, lt: p.to }, ...(scope.ownerId ? { ownerId: scope.ownerId } : {}) };
+  if (!scope.businessUnitId) return prisma.lead.count({ where });
+  const ids = (await prisma.opportunity.findMany({ where: { deletedAt: null, ...unit }, select: { id: true } })).map((o) => o.id);
+  return prisma.lead.count({ where: { ...where, opportunityId: { in: ids } } });
+}
+
 /** Sales figures for one owner and/or business unit (the registry KPIs are company-wide). */
 async function salesScoped(p: Period, scope: { ownerId?: string; businessUnitId?: string }) {
-  const opp = { deletedAt: null, ...(scope.ownerId ? { ownerId: scope.ownerId } : {}), ...(scope.businessUnitId ? { businessUnitId: scope.businessUnitId } : {}) };
+  // E-54: counts match the main unit or any extra unit ticked; money (pipeline value, closed revenue)
+  // stays with the main unit only, as in the P&L — so unit totals never exceed the company total.
+  const unit = scope.businessUnitId ? { OR: [{ businessUnitId: scope.businessUnitId }, { extraUnitIds: { has: scope.businessUnitId } }] } : {};
+  const owner = scope.ownerId ? { ownerId: scope.ownerId } : {};
+  const opp = { deletedAt: null, ...owner, ...unit };
+  const oppMoney = { deletedAt: null, ...owner, ...(scope.businessUnitId ? { businessUnitId: scope.businessUnitId } : {}) };
   const [leads, open, closed, deals, proposals] = await Promise.all([
-    prisma.lead.count({ where: { createdAt: { gte: p.from, lt: p.to }, ...(scope.ownerId ? { ownerId: scope.ownerId } : {}), ...(scope.businessUnitId ? { opportunity: { businessUnitId: scope.businessUnitId } } : {}) } }),
-    prisma.opportunity.findMany({ where: { ...opp, stage: { in: OPEN_STAGES } }, select: { stage: true, potentialValue: true, fxRate: true, probability: true } }),
+    leadsIn(p, scope, unit),
+    prisma.opportunity.findMany({ where: { ...oppMoney, stage: { in: OPEN_STAGES } }, select: { stage: true, potentialValue: true, fxRate: true, probability: true } }),
     prisma.opportunity.findMany({ where: { ...opp, stage: { in: ["WON", "LOST"] }, closedAt: { gte: p.from, lt: p.to } }, select: { stage: true } }),
-    prisma.deal.findMany({ where: { wonAt: { gte: p.from, lt: p.to }, cancelledAt: null, opportunity: opp }, select: { finalValue: true, fxRate: true } }),
+    prisma.deal.findMany({ where: { wonAt: { gte: p.from, lt: p.to }, cancelledAt: null, opportunity: oppMoney }, select: { finalValue: true, fxRate: true } }),
     prisma.proposal.count({ where: { sentAt: { gte: p.from, lt: p.to }, opportunity: opp } }),
   ]);
   const value = open.filter((o) => o.potentialValue).reduce((t, o) => t.plus(o.potentialValue!.times(o.fxRate)), dec(0));

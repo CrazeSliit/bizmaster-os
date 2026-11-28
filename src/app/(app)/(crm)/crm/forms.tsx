@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ActionForm, SubmitButton, fieldError } from "@/components/shared/action-form";
 import { LineEditor, type LineCatalogItem } from "@/components/shared/line-editor";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
+import { Checkbox, CheckboxGroup, Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Callout } from "@/components/ui/status";
 import type { ActionState } from "@/lib/action-state";
 import {
@@ -70,29 +70,28 @@ export function LeadForm({ users, sources, units }: { users: Option[]; sources: 
               <Field label="Industry" htmlFor="lead-industry" error={fieldError(state, "industry")}>
                 <Input id="lead-industry" name="industry" required maxLength={120} />
               </Field>
-              <Field label="Source" htmlFor="lead-source" error={fieldError(state, "sourceKey")}>
-                <Select id="lead-source" name="sourceKey" required defaultValue="">
-                  <option value="" disabled>
-                    Choose
-                  </option>
-                  {sources.map((s) => (
-                    <option key={s.key} value={s.key}>
-                      {s.label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
               <Field label="Owner" htmlFor="lead-owner" hint="Empty = auto-assign (round-robin)">
                 <Select id="lead-owner" name="ownerId" defaultValue="">
                   <Options items={users} empty="Auto-assign" />
                 </Select>
               </Field>
-              <Field label="Business unit" htmlFor="lead-unit">
-                <Select id="lead-unit" name="businessUnitId" defaultValue="">
-                  <Options items={units} empty="—" />
-                </Select>
-              </Field>
             </div>
+            <CheckboxGroup
+              id="lead-source"
+              legend="Source"
+              name="sourceKey"
+              options={sources.map((s) => ({ value: s.key, label: s.label }))}
+              hint="Tick every source that applies. The first one ticked (top of the list) is the main source — it decides auto-assignment and the reports."
+              error={fieldError(state, "sourceKey")}
+            />
+            <CheckboxGroup
+              id="lead-unit"
+              legend="Business unit"
+              name="businessUnitId"
+              options={units.map((u) => ({ value: u.id, label: u.name }))}
+              hint="Optional — tick one or more. The first one ticked gets the revenue in reports; the others show on the deal and in unit filters."
+              error={fieldError(state, "businessUnitId")}
+            />
             <Field label="What do they need?" htmlFor="lead-req">
               <Textarea id="lead-req" name="requirement" maxLength={5000} />
             </Field>
@@ -259,7 +258,7 @@ export function OpportunityFieldsForm({
 }: {
   id: string;
   version: number;
-  values: { title: string; requirement: string; potentialValue: string; currency: string; fxRate: string; expectedCloseDate: string; ownerId: string; nextAction: string; nextActionDueAt: string; type: string; businessUnitId: string; primaryContactId: string };
+  values: { title: string; requirement: string; potentialValue: string; currency: string; fxRate: string; expectedCloseDate: string; ownerId: string; nextAction: string; nextActionDueAt: string; type: string; businessUnitId: string; extraUnitIds: string[]; primaryContactId: string };
   users: Option[];
   units: Option[];
   contacts: Option[];
@@ -301,11 +300,16 @@ export function OpportunityFieldsForm({
                 <option value="renewal">Renewal</option>
               </Select>
             </Field>
-            <Field label="Business unit" htmlFor="o-unit">
-              <Select id="o-unit" name="businessUnitId" defaultValue={values.businessUnitId}>
-                <Options items={units} empty="—" />
-              </Select>
-            </Field>
+            <input type="hidden" name="businessUnits" value="1" />
+            <CheckboxGroup
+              id="o-unit"
+              legend="Business units"
+              name="businessUnitId"
+              className="sm:col-span-2 lg:col-span-4"
+              options={units.map((u) => ({ value: u.id, label: u.name }))}
+              defaultValue={[values.businessUnitId, ...values.extraUnitIds].filter(Boolean)}
+              hint="The first one ticked (top of the list) gets the revenue in reports."
+            />
             <Field label="Main contact" htmlFor="o-contact">
               <Select id="o-contact" name="primaryContactId" defaultValue={values.primaryContactId}>
                 <Options items={contacts} empty="—" />

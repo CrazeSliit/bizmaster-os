@@ -898,7 +898,10 @@ model Lead {
   phone             String?
   email             String?
   industry          String?
+  /// Primary source: auto-assignment (CRM-10) and the leads-by-source figures use only this one (E-54).
   sourceId          String?
+  /// Further sources ticked on the lead — shown on it, not counted in reports.
+  extraSourceIds    String[]  @default([])
   /// manual | webhook | whatsapp | csv
   channel           String    @default("manual")
   ownerId           String
@@ -956,7 +959,10 @@ model Opportunity {
   reengageAt         DateTime?        @db.Date
   reopenedFromId     String?
   sourceId           String?
+  /// Primary business unit: revenue by unit counts the deal here only (E-54).
   businessUnitId     String?
+  /// Further business units ticked — shown on the opportunity and matched by unit filters.
+  extraUnitIds       String[]         @default([])
   stageChangedAt     DateTime         @default(now())
   closedAt           DateTime?
   createdById        String?

@@ -93,6 +93,15 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 <dd>{opp.owner.name}</dd>
               </div>
               <div>
+                <dt className="text-xs text-muted-foreground">Business units</dt>
+                <dd>
+                  {[opp.businessUnitId, ...opp.extraUnitIds]
+                    .map((id) => units.find((u) => u.id === id)?.name)
+                    .filter(Boolean)
+                    .join(", ") || "—"}
+                </dd>
+              </div>
+              <div>
                 <dt className="text-xs text-muted-foreground">Next action</dt>
                 <dd>
                   {opp.nextAction ?? "—"}
@@ -216,6 +225,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                   nextActionDueAt: toLocalInput(opp.nextActionDueAt),
                   type: opp.type,
                   businessUnitId: opp.businessUnitId ?? "",
+                  extraUnitIds: opp.extraUnitIds,
                   primaryContactId: opp.primaryContactId ?? "",
                 }}
               />

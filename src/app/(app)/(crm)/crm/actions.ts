@@ -20,6 +20,11 @@ import {
 import { createProposal, decideProposal, requestDiscountApproval, reviseProposal, sendProposal, updateDraft } from "@/server/services/crm/proposals";
 import type { ActionState } from "@/lib/action-state";
 
+/** Every ticked value of a checkbox group, in the order the options appear on screen. */
+function ticked(fd: FormData, key: string): string[] {
+  return fd.getAll(key).filter((v): v is string => typeof v === "string" && v.trim() !== "").map((v) => v.trim());
+}
+
 const ROUTE = { routeKey: "crm.pipeline" };
 
 function refresh(...paths: string[]) {
@@ -38,10 +43,13 @@ export async function createLeadAction(_: ActionState | null, fd: FormData): Pro
         phone: opt(fd, "phone"),
         email: opt(fd, "email"),
         industry: opt(fd, "industry"),
-        sourceKey: opt(fd, "sourceKey"),
+        // Several may be ticked (E-54): the first, in list order, is the primary one.
+        sourceKey: ticked(fd, "sourceKey")[0],
+        extraSourceKeys: ticked(fd, "sourceKey").slice(1),
         requirement: opt(fd, "requirement"),
         ownerId: opt(fd, "ownerId"),
-        businessUnitId: opt(fd, "businessUnitId"),
+        businessUnitId: ticked(fd, "businessUnitId")[0],
+        extraUnitIds: ticked(fd, "businessUnitId").slice(1),
         linkCompanyId: opt(fd, "linkCompanyId"),
         linkContactId: opt(fd, "linkContactId"),
       });
@@ -98,7 +106,8 @@ export async function updateOpportunityAction(_: ActionState | null, fd: FormDat
         nextAction: opt(fd, "nextAction"),
         nextActionDueAt: localDateTime(fd, "nextActionDueAt"),
         priority: opt(fd, "priority") as "normal" | undefined,
-        businessUnitId: has("businessUnitId") ? str(fd, "businessUnitId") : undefined,
+        // The unit boxes post nothing when all are unticked, so the form marks that it sent them.
+        ...(has("businessUnits") ? { businessUnitId: ticked(fd, "businessUnitId")[0] ?? "", extraUnitIds: ticked(fd, "businessUnitId").slice(1) } : {}),
         primaryContactId: opt(fd, "primaryContactId"),
         ...(has("qualification")
           ? {

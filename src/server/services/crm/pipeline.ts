@@ -89,6 +89,15 @@ export async function assignOwner(tx: Tx, sourceKey: string | null, now: Date): 
 
 // ─── Leads ───────────────────────────────────────────────────────────────────
 
+const unique = <T>(xs: T[]): T[] => [...new Set(xs)];
+
+/** Every ticked business unit must exist and be active (P-6). */
+async function assertUnits(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const n = await prisma.businessUnit.count({ where: { id: { in: ids }, active: true } });
+  if (n !== new Set(ids).size) throw new ValidationError("Choose business units from the list.", { businessUnitId: "Unknown unit" });
+}
+
 export const leadInput = z
   .object({
     companyName: z.string().trim().min(2, "Company name").max(200),
@@ -97,10 +106,16 @@ export const leadInput = z
     phone: z.string().trim().max(40).optional(),
     email: z.string().trim().max(200).optional(),
     industry: z.string().trim().max(120).optional(),
+    /** Primary source (auto-assignment, reports). */
     sourceKey: z.string().trim().max(60).optional(),
+    /** Further sources ticked — stored and shown, not counted (E-54). */
+    extraSourceKeys: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
     requirement: z.string().trim().max(5000).optional(),
     ownerId: z.string().optional(),
+    /** Primary business unit (revenue by unit). */
     businessUnitId: z.string().optional(),
+    /** Further business units ticked — shown and matched by unit filters (E-54). */
+    extraUnitIds: z.array(z.string().min(1)).max(20).optional(),
     /** Link to an existing record instead of creating one (CRM-S10). */
     linkCompanyId: z.string().optional(),
     linkContactId: z.string().optional(),
@@ -154,8 +169,18 @@ export async function createLead(
     }
   }
 
-  const [cal, rules] = await Promise.all([loadCalendar(), getSetting(prisma, "crm.rules")]);
-  const source = input.sourceKey ? await prisma.leadSource.findUnique({ where: { key: input.sourceKey } }) : null;
+  // E-54: several sources / units may be ticked; the first is the primary one.
+  const extraKeys = unique(input.extraSourceKeys ?? []).filter((k) => k !== input.sourceKey);
+  const unitIds = unique([input.businessUnitId, ...(input.extraUnitIds ?? [])].filter((x): x is string => !!x));
+  const [cal, rules, source, extraSources] = await Promise.all([
+    loadCalendar(),
+    getSetting(prisma, "crm.rules"),
+    input.sourceKey ? prisma.leadSource.findUnique({ where: { key: input.sourceKey } }) : null,
+    extraKeys.length ? prisma.leadSource.findMany({ where: { key: { in: extraKeys }, active: true }, select: { id: true, key: true } }) : [],
+    assertUnits(unitIds),
+  ]);
+  if (extraSources.length !== extraKeys.length) throw new ValidationError("Choose sources from the list.", { sourceKey: "Unknown source" });
+  const extraSourceIds = extraKeys.map((k) => extraSources.find((x) => x.key === k)!.id);
 
   const result = await prisma.$transaction(async (tx) => {
     let companyId = linkCompanyId;
@@ -202,13 +227,15 @@ export async function createLead(
         nextAction: `First contact: ${contact.name}`.slice(0, 200),
         nextActionDueAt: firstContactDueAt,
         sourceId: source?.id ?? null,
-        businessUnitId: input.businessUnitId || null,
+        businessUnitId: unitIds[0] ?? null,
+        extraUnitIds: unitIds.slice(1),
         createdById: actor.kind === "user" ? actor.userId : null,
         stageChanges: { create: { toStage: "NEW_LEAD", actorId: actor.kind === "user" ? actor.userId : null, note: `Lead (${channel})` } },
       },
     });
     const lead = await tx.lead.create({
       data: {
+        extraSourceIds,
         number: await allocateNumber(tx, "LEAD", now),
         companyName: input.companyName,
         contactName: input.contactName,
@@ -412,6 +439,8 @@ export const opportunityUpdate = z.object({
   nextActionDueAt: z.coerce.date().optional(),
   priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
   businessUnitId: z.string().optional(),
+  /** Further business units (E-54); sent together with businessUnitId by the edit form. */
+  extraUnitIds: z.array(z.string().min(1)).max(20).optional(),
   primaryContactId: z.string().optional(),
   needKnown: z.boolean().optional(),
   needText: z.string().trim().max(1000).optional(),
@@ -441,6 +470,9 @@ export async function updateOpportunity(actor: Actor, id: string, raw: z.input<t
     const u = await prisma.user.findUnique({ where: { id: c.ownerId }, select: { status: true } });
     if (u?.status !== "active") throw new ValidationError("The owner must be an active user.");
   }
+  const primaryUnit = c.businessUnitId === undefined ? before.businessUnitId : c.businessUnitId || null;
+  const extraUnits = c.extraUnitIds === undefined ? undefined : unique(c.extraUnitIds).filter((x) => x !== primaryUnit);
+  if (c.businessUnitId || extraUnits?.length) await assertUnits([...(c.businessUnitId ? [c.businessUnitId] : []), ...(extraUnits ?? [])]);
   return prisma.$transaction(async (tx) => {
     const res = await tx.opportunity.updateMany({
       where: { id, version },
@@ -451,6 +483,7 @@ export async function updateOpportunity(actor: Actor, id: string, raw: z.input<t
         currency,
         fxRate: dec(fxRate),
         businessUnitId: c.businessUnitId === undefined ? undefined : c.businessUnitId || null,
+        extraUnitIds: extraUnits,
         version: { increment: 1 },
       },
     });
@@ -676,6 +709,7 @@ export async function reopenOpportunity(actor: Actor, id: string, now: Date = ne
         reopenedFromId: old.id,
         sourceId: old.sourceId,
         businessUnitId: old.businessUnitId,
+        extraUnitIds: old.extraUnitIds,
         createdById: user.userId,
         stageChanges: { create: { toStage: "NEW_LEAD", actorId: user.userId, note: `Reopened from ${old.number}` } },
       },

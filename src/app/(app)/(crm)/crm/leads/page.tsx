@@ -78,7 +78,7 @@ export default async function LeadsPage() {
                         {l.contactName}
                         <span className="block text-xs text-muted-foreground">{[formatPhone(l.phone), l.email].filter(Boolean).join(" · ")}</span>
                       </td>
-                      <td className={td}>{l.sourceId ? sourceLabel.get(l.sourceId) : "—"}</td>
+                      <td className={td}>{[l.sourceId, ...l.extraSourceIds].map((id) => (id ? sourceLabel.get(id) : null)).filter(Boolean).join(", ") || "—"}</td>
                       <td className={td}>{l.owner.name}</td>
                       <td className={td}>
                         {l.firstContactedAt ? (
