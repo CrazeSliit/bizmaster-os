@@ -11,7 +11,7 @@
  */
 import type { ActivityType, Opportunity, OpportunityStage, OpportunityType, Prisma } from "@prisma/client";
 import { z } from "zod";
-import { prisma, type Tx } from "@/server/db";
+import { prisma, type Db, type Tx } from "@/server/db";
 import { writeAudit } from "@/server/audit/logger";
 import { emitEvent } from "@/server/events/outbox";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
@@ -62,19 +62,20 @@ async function requireCrmEdit(actor: Actor, ctx: { action: string; entityId?: st
 // ─── Assignment (CRM-10) ─────────────────────────────────────────────────────
 
 /** Round-robin: the active Sales user with the fewest leads in the last 30 days (by-source rules first). */
-export async function assignOwner(tx: Tx, sourceKey: string | null, now: Date): Promise<string> {
-  const rules = await getSetting(tx, "crm.assignment");
+/** CRM-10 owner for a new lead: by source if mapped, else the least-loaded Sales user. Read-only — runs before the lead's transaction. */
+export async function assignOwner(db: Db, sourceKey: string | null, now: Date): Promise<string> {
+  const rules = await getSetting(prisma, "crm.assignment");
   if (rules.mode === "by_source" && sourceKey && rules.bySource[sourceKey]) {
-    const u = await tx.user.findFirst({ where: { id: rules.bySource[sourceKey], status: "active" }, select: { id: true } });
+    const u = await db.user.findFirst({ where: { id: rules.bySource[sourceKey], status: "active" }, select: { id: true } });
     if (u) return u.id;
   }
-  const sales = await tx.user.findMany({
+  const sales = await db.user.findMany({
     where: { status: "active", roles: { some: { role: { key: "sales" } } } },
     select: { id: true, createdAt: true },
     orderBy: { createdAt: "asc" },
   });
   if (sales.length) {
-    const counts = await tx.lead.groupBy({
+    const counts = await db.lead.groupBy({
       by: ["ownerId"],
       where: { ownerId: { in: sales.map((s) => s.id) }, createdAt: { gte: new Date(now.getTime() - 30 * 86400_000) } },
       _count: { _all: true },
@@ -82,7 +83,7 @@ export async function assignOwner(tx: Tx, sourceKey: string | null, now: Date): 
     const load = new Map(counts.map((c) => [c.ownerId, c._count._all]));
     return [...sales].sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0))[0].id;
   }
-  const owner = await tx.user.findFirst({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, orderBy: { createdAt: "asc" } });
+  const owner = await db.user.findFirst({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, orderBy: { createdAt: "asc" } });
   if (!owner) throw new ValidationError("No active Sales user or Owner to assign the lead to.");
   return owner.id;
 }
@@ -172,12 +173,20 @@ export async function createLead(
   // E-54: several sources / units may be ticked; the first is the primary one.
   const extraKeys = unique(input.extraSourceKeys ?? []).filter((k) => k !== input.sourceKey);
   const unitIds = unique([input.businessUnitId, ...(input.extraUnitIds ?? [])].filter((x): x is string => !!x));
-  const [cal, rules, source, extraSources] = await Promise.all([
+  // The owner is resolved with the other lookups, outside the transaction (each statement inside one is a round trip).
+  const resolveOwner = async () => {
+    if (!input.ownerId) return assignOwner(prisma, input.sourceKey ?? null, now);
+    const u = await prisma.user.findUnique({ where: { id: input.ownerId }, select: { status: true } });
+    if (u?.status !== "active") throw new ValidationError("The owner must be an active user.", { ownerId: "Not active" });
+    return input.ownerId;
+  };
+  const [cal, rules, source, extraSources, , ownerId] = await Promise.all([
     loadCalendar(),
     getSetting(prisma, "crm.rules"),
     input.sourceKey ? prisma.leadSource.findUnique({ where: { key: input.sourceKey } }) : null,
     extraKeys.length ? prisma.leadSource.findMany({ where: { key: { in: extraKeys }, active: true }, select: { id: true, key: true } }) : [],
     assertUnits(unitIds),
+    resolveOwner(),
   ]);
   if (extraSources.length !== extraKeys.length) throw new ValidationError("Choose sources from the list.", { sourceKey: "Unknown source" });
   const extraSourceIds = extraKeys.map((k) => extraSources.find((x) => x.key === k)!.id);
@@ -206,9 +215,6 @@ export async function createLead(
       ? await tx.contact.findUniqueOrThrow({ where: { id: linkContactId } })
       : await tx.contact.create({ data: { companyId: company.id, name: input.contactName, position: input.position || null, phone, email, whatsapp: channel === "whatsapp" ? phone : null } });
 
-    const ownerId = input.ownerId ?? (await assignOwner(tx, input.sourceKey ?? null, now));
-    const owner = await tx.user.findUnique({ where: { id: ownerId }, select: { status: true } });
-    if (owner?.status !== "active") throw new ValidationError("The owner must be an active user.", { ownerId: "Not active" });
     const firstContactDueAt = addWorkingDays(now, rules.leadFirstContactWorkingDays, cal);
     // CRM-S11: a lead from an existing client is an upsell.
     const type: OpportunityType = company.isClient ? "upsell" : "new_business";

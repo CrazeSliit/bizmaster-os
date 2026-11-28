@@ -8,7 +8,13 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 export const prisma: PrismaClient =
   globalForPrisma.prisma ??
-  new PrismaClient({ log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"] });
+  new PrismaClient({
+    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    // Each statement inside an interactive transaction is a round trip. Prisma's 5 s default is too
+    // tight for a database far from the app (~0.3 s per statement measured to Neon us-east-1), so a
+    // save with 15+ statements failed; 20 s still ends a stuck transaction (E-55).
+    transactionOptions: { maxWait: 10_000, timeout: 20_000 },
+  });
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 

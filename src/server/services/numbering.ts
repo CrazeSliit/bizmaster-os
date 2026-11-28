@@ -13,6 +13,8 @@ import { SEQUENCES, SEQUENCE_KEYS, formatNumber, type SequenceKey } from "@/lib/
 
 export async function allocateNumber(tx: Tx, key: SequenceKey, at: Date = new Date()): Promise<string> {
   const year = localYear(at);
+  // Read through the caller's transaction, never the shared client: a transaction that waits for a
+  // second pool connection can deadlock the pool under load (E-55).
   const prefixes = await getSetting(tx, "numbering.prefixes");
   const rows = await tx.$queryRaw<{ value: number }[]>`
     INSERT INTO "NumberSequence" ("id", "key", "year", "nextValue", "updatedAt")
