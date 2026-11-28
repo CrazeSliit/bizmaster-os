@@ -13,6 +13,9 @@ import { ConflictError, ValidationError } from "@/server/errors";
 import { requireArea, requireOwner } from "@/server/policies/access";
 import type { Actor } from "@/server/policies/actor";
 import { SEQUENCE_KEYS, isValidPrefix, type SequenceKey } from "@/lib/numbering";
+import { KEY, POLICY, TAG } from "@/server/cache/keys";
+import { cached } from "@/server/cache/memory";
+import { ensureCacheSync, signalConfigChanged } from "@/server/cache/signals";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:mm (24-hour)");
 
@@ -210,8 +213,15 @@ export async function readSetting<K extends SettingKey>(db: Db, key: K): Promise
   return { key, value: parsed.data as SettingValue<K>, version: row.version, invalid: false, isDefault: false };
 }
 
+/**
+ * A setting's value. On the shared client it is cache-first (E-51) — settings are read on almost
+ * every request and change rarely; inside a transaction it is read from the database.
+ * `readSetting` (with its version, for editing) always reads the database.
+ */
 export async function getSetting<K extends SettingKey>(db: Db, key: K): Promise<SettingValue<K>> {
-  return (await readSetting(db, key)).value;
+  if (db !== prisma) return (await readSetting(db, key)).value;
+  ensureCacheSync();
+  return cached(KEY.setting(key), POLICY.setting, async () => (await readSetting(prisma, key)).value);
 }
 
 /** Settings page view (admin area). */
@@ -283,6 +293,8 @@ export async function updateSetting<K extends SettingKey>(
       after: value,
     });
     await emitEvent(tx, { type: "settings.changed", entityType: "Setting", entityId: key, actor, payload: { key } });
+    // The working week feeds the calendar too.
+    await signalConfigChanged(tx, [TAG.settings, TAG.calendar]);
     return value;
   });
 }

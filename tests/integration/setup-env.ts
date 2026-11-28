@@ -13,3 +13,6 @@ process.env.GOOGLE_WORKSPACE_DOMAIN = "bizmastersolutions.lk";
 delete process.env.SMTP_URL;
 // Uploaded files (receipts …) go to a throwaway directory.
 process.env.FILE_STORAGE_DIR ??= join(tmpdir(), "bizmaster-test-files");
+// The process-wide change bus stays off (no listener connection per worker); tests/integration/cache.test.ts
+// exercises LISTEN/NOTIFY with its own bus instances. Local invalidation still runs.
+process.env.CHANGE_BUS = "off";

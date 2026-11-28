@@ -6,6 +6,7 @@
  * Call inside the same transaction as the mutation (rule 17.5).
  */
 import { Prisma } from "@prisma/client";
+import { signalDataChanged } from "@/server/cache/signals";
 import type { Db } from "@/server/db";
 import type { Actor } from "@/server/policies/actor";
 
@@ -90,4 +91,7 @@ export async function writeAudit(db: Db, entry: AuditEntry): Promise<void> {
       userAgent: entry.userAgent ?? user?.userAgent ?? null,
     },
   });
+  // Every successful mutation is audited (rule 5), so this is where cached aggregates learn that
+  // data changed — in this process now, in the others when the transaction commits (E-51).
+  if ((entry.outcome ?? "success") === "success") await signalDataChanged(db);
 }

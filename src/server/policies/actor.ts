@@ -3,6 +3,7 @@
  * every request — so a role change applies to the very next request with no
  * stale cache (SEC-S3).
  */
+import type { ThemePreference } from "@prisma/client";
 import type { Db } from "@/server/db";
 import { AREAS, isRoleKey, mergeLevels, type AccessLevel, type Area, type RoleKey } from "@/server/policies/matrix";
 
@@ -21,6 +22,8 @@ export interface UserActor {
   stepUpAt: Date | null;
   ip: string | null;
   userAgent: string | null;
+  /** 4.2 per-user theme — read with the user row, so the layout needs no extra query. */
+  theme?: ThemePreference;
 }
 
 /** Scheduled jobs and the event dispatcher. Never allowed to approve, pay or change salary (P-4). */
@@ -84,6 +87,7 @@ export async function loadActor(
     access,
     isOwner: roleKeys.includes("owner"),
     isAdmin: user.roles.some((r) => r.role.isAdmin),
+    theme: user.theme,
     ...session,
   };
 }

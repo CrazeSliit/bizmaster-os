@@ -22,6 +22,7 @@ import { ceoDashboard } from "@/server/services/command";
 import { getSetting } from "@/server/services/settings";
 import { createSystemTask } from "@/server/services/tasks";
 import { getKpi } from "@/server/kpi/definitions";
+import { kpiValue } from "@/server/kpi/cached";
 import { weeklyTrend } from "@/server/kpi/snapshots";
 import { TIME_ZONE } from "@/config/brand";
 import { dateOnly, periodContaining, shiftPeriod } from "@/lib/periods";
@@ -57,7 +58,7 @@ export async function systemHealth(now: Date = new Date(), periodKind: "month" |
   const rows = [];
   for (const h of HEALTH_KPIS) {
     const k = getKpi(h.key);
-    const value = await k.compute(prisma, p, now);
+    const value = await kpiValue(h.key, p, now);
     const target = targets[h.target];
     const ok = value === null ? null : h.direction === "up" ? value.gte(target) : value.lte(target);
     rows.push({ key: h.key, label: k.label, formula: k.formula, unit: k.unit, value: value?.toString() ?? null, target, direction: h.direction, ok });

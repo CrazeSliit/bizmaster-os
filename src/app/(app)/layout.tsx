@@ -2,7 +2,6 @@ import { AppShell } from "@/components/shell/app-shell";
 import { requireAppRoute } from "@/server/auth/next";
 import { openableHrefs } from "@/server/policies/routes";
 import { unreadCount } from "@/server/services/notifications";
-import { prisma } from "@/server/db";
 import { signOutAction } from "../(auth)/actions";
 
 /**
@@ -12,17 +11,15 @@ import { signOutAction } from "../(auth)/actions";
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireAppRoute();
-  const [unread, me] = await Promise.all([
-    unreadCount(actor),
-    prisma.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { theme: true } }),
-  ]);
+  // Cached per user (E-51); the theme comes with the actor's user row.
+  const unread = await unreadCount(actor);
 
   return (
     <AppShell
       user={{ name: actor.name, email: actor.email }}
       allowedHrefs={openableHrefs(actor)}
       unread={unread}
-      theme={me.theme}
+      theme={actor.theme ?? "light"}
       signOut={signOutAction}
     >
       {children}

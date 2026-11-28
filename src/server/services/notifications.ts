@@ -17,6 +17,9 @@ import { localTime } from "@/lib/dates";
 import { isWorkingDay, toDateKey } from "@/lib/workdays";
 import { loadCalendar } from "@/server/services/calendar";
 import { getSetting } from "@/server/services/settings";
+import { KEY, POLICY } from "@/server/cache/keys";
+import { cached } from "@/server/cache/memory";
+import { ensureCacheSync, signalUserNotifications } from "@/server/cache/signals";
 
 export interface NotifyInput {
   userId: string;
@@ -58,6 +61,8 @@ export async function notify(db: Db, input: NotifyInput, now: Date = new Date())
       readAt: inApp ? null : now,
     },
   });
+  // The bell and open notification streams update when this commits (E-51).
+  if (inApp) await signalUserNotifications(db, input.userId);
 
   if (email) {
     const quietEnd =
@@ -82,9 +87,12 @@ export async function listMyNotifications(actor: Actor, opts: { unreadOnly?: boo
   });
 }
 
+/** Shown on every page and pushed to open streams: cached per user, invalidated by every change to their notifications. */
 export async function unreadCount(actor: Actor): Promise<number> {
   const user = await requireHuman(actor, { ...OWN, action: "notification.count" });
-  return prisma.notification.count({ where: { userId: user.userId, readAt: null } });
+  ensureCacheSync();
+  // The key is scoped to the signed-in user — one user's count can never answer another's request.
+  return cached(KEY.unread(user.userId), POLICY.unread(user.userId), () => prisma.notification.count({ where: { userId: user.userId, readAt: null } }));
 }
 
 export async function markRead(actor: Actor, id: string, now: Date = new Date()) {
@@ -96,12 +104,15 @@ export async function markRead(actor: Actor, id: string, now: Date = new Date())
   if (res.count === 0) {
     const exists = await prisma.notification.findFirst({ where: { id, userId: user.userId }, select: { id: true } });
     if (!exists) throw new NotFoundError("Notification not found.");
+    return;
   }
+  await signalUserNotifications(prisma, user.userId);
 }
 
 export async function markAllRead(actor: Actor, now: Date = new Date()) {
   const user = await requireHuman(actor, { ...OWN, action: "notification.read_all" });
-  await prisma.notification.updateMany({ where: { userId: user.userId, readAt: null }, data: { readAt: now } });
+  const res = await prisma.notification.updateMany({ where: { userId: user.userId, readAt: null }, data: { readAt: now } });
+  if (res.count) await signalUserNotifications(prisma, user.userId);
 }
 
 // ─── Preferences ─────────────────────────────────────────────────────────────

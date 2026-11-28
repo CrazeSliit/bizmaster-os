@@ -8,6 +8,7 @@ import type { RoleKey } from "@/server/policies/matrix";
 import { encryptField } from "@/server/security/crypto";
 import { generateTotpSecret } from "@/server/security/totp";
 import { seedReference } from "../../prisma/seed";
+import { resetCache } from "@/server/cache/memory";
 
 let tables: string[] | null = null;
 
@@ -22,6 +23,8 @@ export async function resetDb(): Promise<void> {
     prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`),
   ]);
   await seedReference(prisma);
+  // Truncation bypasses the services, so nothing invalidated the in-process cache.
+  resetCache();
 }
 
 let counter = 0;

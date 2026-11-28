@@ -13,8 +13,22 @@ import type { Actor } from "@/server/policies/actor";
 import { getSetting } from "@/server/services/settings";
 import { TIME_ZONE } from "@/config/brand";
 import type { WorkCalendar } from "@/lib/workdays";
+import { KEY, POLICY, TAG } from "@/server/cache/keys";
+import { cached } from "@/server/cache/memory";
+import { ensureCacheSync, signalConfigChanged } from "@/server/cache/signals";
 
+/**
+ * The working calendar. Read by most services and every job, so on the shared client it is
+ * cache-first (E-51) and invalidated by holiday and working-week changes; inside a transaction it
+ * is read from the database. Callers must treat the result as read-only.
+ */
 export async function loadCalendar(db: Db = prisma): Promise<WorkCalendar> {
+  if (db !== prisma) return readCalendar(db);
+  ensureCacheSync();
+  return cached(KEY.calendar(), POLICY.calendar, () => readCalendar(prisma));
+}
+
+async function readCalendar(db: Db): Promise<WorkCalendar> {
   const [week, holidays] = await Promise.all([
     getSetting(db, "calendar.workingWeek"),
     db.holiday.findMany({ select: { date: true } }),
@@ -66,6 +80,7 @@ export async function addHoliday(actor: Actor, input: HolidayInput) {
     try {
       const h = await tx.holiday.create({ data });
       await writeAudit(tx, { actor, action: "holiday.create", entityType: "Holiday", entityId: h.id, after: h });
+      await signalConfigChanged(tx, [TAG.calendar]);
       return h;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -83,6 +98,7 @@ export async function deleteHoliday(actor: Actor, id: string) {
     if (!h) throw new NotFoundError("Holiday not found.");
     await tx.holiday.delete({ where: { id } });
     await writeAudit(tx, { actor, action: "holiday.delete", entityType: "Holiday", entityId: id, before: h });
+    await signalConfigChanged(tx, [TAG.calendar]);
   });
 }
 
@@ -173,6 +189,7 @@ export async function importHolidaysCsv(actor: Actor, csv: string): Promise<Impo
       entityType: "Holiday",
       meta: { created: report.created, updated: report.updated, rows: rows.length },
     });
+    await signalConfigChanged(tx, [TAG.calendar]);
   });
   return report;
 }

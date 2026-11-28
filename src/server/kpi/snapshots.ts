@@ -11,6 +11,7 @@ import type { Actor } from "@/server/policies/actor";
 import { ForbiddenError } from "@/server/errors";
 import { KPIS, getKpi, type KpiDef } from "@/server/kpi/definitions";
 import { periodContaining, shiftPeriod, type Period } from "@/lib/periods";
+import { kpiValue } from "@/server/kpi/cached";
 
 async function upsert(db: Db, key: string, period: string, value: Prisma.Decimal, now: Date) {
   await db.kpiSnapshot.upsert({ where: { key_period: { key, period } }, create: { key, period, value, computedAt: now }, update: { value, computedAt: now } });
@@ -41,7 +42,7 @@ export async function readKpi(actor: Actor, key: string, period: Period, now: Da
   const user = await requireHuman(actor, { action: "kpi.read", entityType: "Kpi", entityId: key });
   const k = getKpi(key);
   if (!hasArea(user, k.area, "limited")) throw new ForbiddenError();
-  return { kpi: k, value: await k.compute(prisma, period, now) };
+  return { kpi: k, value: await kpiValue(key, period, now) };
 }
 
 /** KPIs this person may see, computed for one period (dashboards). */
@@ -51,7 +52,7 @@ export async function readKpis(actor: Actor, keys: string[], period: Period, now
   for (const key of keys) {
     const k = getKpi(key);
     if (!hasArea(user, k.area, "limited")) continue;
-    out.push({ kpi: k, value: await k.compute(prisma, period, now) });
+    out.push({ kpi: k, value: await kpiValue(key, period, now) });
   }
   return out;
 }

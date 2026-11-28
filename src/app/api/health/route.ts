@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/server/db";
+import { changeBus } from "@/server/cache/bus";
+import { cacheStats } from "@/server/cache/memory";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,8 @@ export async function GET() {
         database: { status: "ok", latencyMs: Date.now() - started },
         worker: { status: workerOk ? "ok" : "stale", oldestPendingEventAt: oldest?.occurredAt ?? null },
         outbox: { status: dead === 0 ? "ok" : "attention", deadEvents: dead },
+        // "up" = cross-process invalidation and pushed notifications; otherwise TTL / slow-poll fallback (E-51).
+        cache: { bus: changeBus().state, ...cacheStats() },
       },
     });
   } catch {

@@ -7,6 +7,7 @@ import { Prisma } from "@prisma/client";
 import type { Db } from "@/server/db";
 import { sanitize } from "@/server/audit/logger";
 import type { Actor } from "@/server/policies/actor";
+import { signalOutbox } from "@/server/cache/signals";
 
 /** Every event type in the system. New modules extend this union. */
 export type DomainEventType =
@@ -76,5 +77,7 @@ export async function emitEvent(db: Db, input: EmitInput): Promise<string> {
     },
     select: { id: true },
   });
+  // Wakes the dispatcher the moment the transaction commits; its slow poll is only a backstop (E-51).
+  await signalOutbox(db);
   return event.id;
 }

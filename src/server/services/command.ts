@@ -10,7 +10,7 @@ import type { OpportunityStage, Priority } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { hasArea, requireHuman, requireOwner } from "@/server/policies/access";
 import type { Actor, UserActor } from "@/server/policies/actor";
-import { getKpi } from "@/server/kpi/definitions";
+import { kpiValue } from "@/server/kpi/cached";
 import { readKpis } from "@/server/kpi/snapshots";
 import { CHART_GROUPS, OPEN_STAGES } from "@/lib/crm";
 import { dec } from "@/lib/money";
@@ -176,7 +176,7 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
       orderBy: { occurredAt: "asc" },
     }),
     prisma.approvalRequest.findMany({ where: { status: "pending" }, include: { requestedBy: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
-    getKpi("renewals.due_30").compute(prisma, day, now),
+    kpiValue("renewals.due_30", day, now),
     pipelineByStage(now),
     attentionFor(user, now, "all"),
     prisma.renewalItem.findMany({ where: { deletedAt: null, status: "lapsed" }, select: { id: true, name: true, renewalDate: true } }),

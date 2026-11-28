@@ -4,6 +4,7 @@ import { prisma } from "@/server/db";
 import { POST } from "@/app/api/webhooks/leads/route";
 import { DELIVERY_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, signPayload, verifySignature } from "@/server/integrations/webhooks/hmac";
 import { badgeFor, paymentBadgeForDeal } from "@/server/services/finance/payment-badge";
+import { updateSetting } from "@/server/services/settings";
 import { resetDb, userWithActor } from "./helpers";
 
 const SECRET = "test-lead-webhook-secret-0123456789";
@@ -121,7 +122,9 @@ describe("C-5 / FIN-S13 sales payment badge", () => {
     expect(await paymentBadgeForDeal(seller.actor, deal.id, now)).toBe("Invoiced");
     expect(await paymentBadgeForDeal(other.actor, deal.id, now)).toBeNull();
     expect(await paymentBadgeForDeal(finance.actor, deal.id, now)).toBe("Invoiced");
-    await prisma.setting.create({ data: { key: "finance.salesPaymentBadge", value: { enabled: false } } });
+    // Through the service, as the Owner does it on /settings — the cached setting is invalidated at once (E-51).
+    await expect(updateSetting(finance.actor, "finance.salesPaymentBadge", { enabled: false }, 0)).rejects.toThrow();
+    await updateSetting(owner.actor, "finance.salesPaymentBadge", { enabled: false }, 0);
     expect(await paymentBadgeForDeal(seller.actor, deal.id, now)).toBeNull();
     expect(await paymentBadgeForDeal(owner.actor, deal.id, now)).toBe("Invoiced");
   });

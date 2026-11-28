@@ -14,8 +14,9 @@ import { ForbiddenError, ValidationError } from "@/server/errors";
 import { hasArea, requireArea, requireHuman } from "@/server/policies/access";
 import type { Actor, UserActor } from "@/server/policies/actor";
 import type { Area } from "@/server/policies/matrix";
-import { KPI_BY_KEY, getKpi, meetsTarget } from "@/server/kpi/definitions";
+import { KPI_BY_KEY, meetsTarget } from "@/server/kpi/definitions";
 import { DRILLS, drillTotal } from "@/server/kpi/drill";
+import { kpiValue } from "@/server/kpi/cached";
 import { pipelineByStage } from "@/server/services/command";
 import { receivables } from "@/server/services/finance/invoices";
 import { DEFAULT_PROBABILITY, OPEN_STAGES } from "@/lib/crm";
@@ -90,7 +91,7 @@ export async function dashboard(actor: Actor, domain: Domain, periodKey: string 
   const scoped = domain === "sales" && (scope.ownerId || scope.businessUnitId);
   let tiles: { key: string; label: string; unit: string; value: string | null; target?: { value: number; direction: string }; ok: boolean | null; drill: boolean }[] = [];
   if (!limitedFinance) {
-    const values = scoped ? await salesScoped(p, scope) : await Promise.all(def.kpis.map(async (key) => ({ key, value: await getKpi(key).compute(prisma, p, now) })));
+    const values = scoped ? await salesScoped(p, scope) : await Promise.all(def.kpis.map(async (key) => ({ key, value: await kpiValue(key, p, now) })));
     tiles = values.map((v) => {
       const k = KPI_BY_KEY.get(v.key)!;
       return { key: k.key, label: k.label, unit: k.unit, value: v.value === null ? null : v.value.toString(), target: k.target, ok: meetsTarget(k, v.value), drill: !scoped && !!DRILLS[k.key] };
