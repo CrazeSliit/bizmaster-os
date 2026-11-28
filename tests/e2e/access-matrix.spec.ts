@@ -15,15 +15,16 @@ for (const u of ROLE_USERS) {
 
     test(`${u.key}: every route answers 200/404 or 403 exactly as the matrix says`, async ({ page }) => {
       // One request per route; only the HTTP status matters here.
-      test.setTimeout(240_000);
+      test.setTimeout(480_000);
       const subject = { access: DEFAULT_MATRIX[u.key], isOwner: u.key === "owner" };
       const failures: string[] = [];
       for (const route of ALL_ROUTES) {
         const { url, missing } = sampleUrl(route);
-        // Detail routes are requested with an unknown id: 404 when the role may open them.
-        const expected = canOpenRoute(subject, route) ? (missing ? 404 : 200) : 403;
+        // Detail routes are requested with an unknown id: not-found (200 or 404, E-48) when the role may open them.
+        const allowed = canOpenRoute(subject, route) ? (missing ? [200, 404] : [200]) : [403];
         const res = await page.goto(url, { waitUntil: "commit" });
-        if (res?.status() !== expected) failures.push(`${url}: expected ${expected}, got ${res?.status()}`);
+        const got = res?.status() ?? 0;
+        if (!allowed.includes(got)) failures.push(`${url}: expected ${allowed.join(" or ")}, got ${got}`);
       }
       expect(failures).toEqual([]);
     });

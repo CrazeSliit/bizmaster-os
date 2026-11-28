@@ -16,10 +16,16 @@ test.describe("app shell (signed in as Owner)", () => {
 
   for (const route of ALL_ROUTES) {
     const { url, missing } = sampleUrl(route);
-    test(`${route.href} ${missing ? "answers 404 for an unknown record" : "renders"}`, async ({ page }) => {
+    test(`${route.href} ${missing ? "shows not-found for an unknown record" : "renders"}`, async ({ page }) => {
       const res = await page.goto(url);
-      expect(res?.status()).toBe(missing ? 404 : 200);
-      if (!missing) await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      if (missing) {
+        // The (app) loading boundary streams the shell first, so the status may already be 200 (E-48).
+        expect([200, 404]).toContain(res?.status());
+        await expect(page.getByRole("heading", { name: "This page has no home in BIZmaster OS" })).toBeVisible();
+      } else {
+        expect(res?.status()).toBe(200);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      }
     });
   }
 
