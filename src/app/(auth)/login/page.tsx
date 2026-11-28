@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { ShieldCheck } from "lucide-react";
 import { googleEnabled } from "@/auth";
 import { currentSession } from "@/server/auth/next";
 import { safeNext, sessionGate } from "@/server/auth/gate";
@@ -33,10 +34,12 @@ export default async function LoginPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
-        <p className="text-sm text-muted-foreground">
-          Individual accounts only. Two-factor authentication is required.
+      <div className="flex flex-col gap-2">
+        <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
+        <p className="text-sm text-muted-foreground">Sign in to BIZmaster OS with your own account.</p>
+        <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-foreground">
+          <ShieldCheck aria-hidden="true" className="size-3.5" />
+          Two-factor authentication is required
         </p>
       </div>
       {error && (
@@ -60,6 +63,10 @@ export default async function LoginPage({
         </>
       )}
       <LoginForm next={destination} />
+      <p className="border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
+        Accounts are by invitation only. Forgot your password or need access? Ask an admin — they can invite you or reset
+        your password.
+      </p>
     </div>
   );
 }
