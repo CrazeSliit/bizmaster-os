@@ -42,6 +42,15 @@ engineering decisions E-32..E-50 in docs/DECISIONS.md.
 - Google Workspace integrations (Drive sync, Gmail, Calendar): folders and files stay queued and are shown as such.
   DOC-S3 (sharing scan) depends on it.
 
+**Verification (2026-11-28)**
+
+- `pnpm lint` ✓ · `pnpm typecheck` ✓
+- `pnpm test` — 29 files, 808 tests passed (unit 565 + integration, real Postgres)
+- `pnpm build:e2e && PW_CHANNEL=chrome pnpm test:e2e` — 173 passed, 2 skipped by design (desktop + 360 px mobile;
+  every route × every role answers as the access matrix says)
+- docs/TRACEABILITY.md: 79 requirement rows done, 55 in progress (cited in code, not yet named in a test), 2 todo;
+  every acceptance scenario is named in a passing test except DOC-S3 (needs Drive)
+
 ## M1 — Foundation (2026-11-27)
 
 Branch `m1-foundation`. Requirement IDs: 5.1, 5.4, 5.5, 5.6, 5.7, 5.8, 11.1, SEC-S1..S5 (done); P-1, P-2, P-4, P-5,
