@@ -1,5 +1,15 @@
 # Changelog
 
+## Branded documents (2026-11-29)
+
+DECISIONS.md E-56. Every generated PDF — invoices, credit notes, proposals, payslips, review packs — now carries the
+BIZmaster letterhead (`public/Picture2.png`), the watermark (`public/Picture1.png`), a large purple title, purple-header
+tables, the Biz-units footer and page numbers. Proposals use the approved bill layout. Verified by rendering every
+document type (including a three-page invoice) and the PDF-producing integration suites.
+
+**Also fixed:** a connection-pool deadlock under concurrent number allocation (E-55) — read through the transaction,
+never the shared client, inside a transaction.
+
 ## Several sources and business units on a lead (2026-11-28)
 
 DECISIONS.md E-54.

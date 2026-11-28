@@ -1,5 +1,5 @@
 import { Text, View, renderToBuffer } from "@react-pdf/renderer";
-import { BrandedDocument, s } from "@/pdf/brand";
+import { BrandedDocument, ItemsTable, Party, ThankYou, Totals, longDate, s } from "@/pdf/brand";
 
 export interface InvoicePdfData {
   /** "Invoice" or "Credit note". */
@@ -22,75 +22,54 @@ export interface InvoicePdfData {
   notes?: string | null;
 }
 
-const money = (currency: string, v: string) => `${currency} ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const amount = (v: string) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const qty = (v: string) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 function InvoicePdf({ d }: { d: InvoicePdfData }) {
+  const money = (v: string) => `${d.currency} ${amount(v)}`;
+  const credit = d.docTitle === "Credit note";
   return (
-    <BrandedDocument title={d.docTitle} number={d.number} meta={[`Issued ${d.issueDate}`, ...(d.dueDate ? [`Due ${d.dueDate}`] : [])]}>
-      <View style={s.row}>
-        <View style={{ flex: 1 }}>
-          <Text style={[s.muted, { fontSize: 8 }]}>BILL TO</Text>
-          <Text style={{ fontSize: 11, fontWeight: 600, marginTop: 2 }}>{d.billTo}</Text>
-          {d.billToLines.map((l) => (
-            <Text key={l} style={s.muted}>
-              {l}
-            </Text>
-          ))}
-        </View>
-        {d.reference && (
-          <View style={{ width: 200 }}>
-            <Text style={[s.muted, { fontSize: 8 }]}>REFERENCE</Text>
-            <Text style={{ marginTop: 2 }}>{d.reference}</Text>
-          </View>
-        )}
-      </View>
+    <BrandedDocument
+      title={d.docTitle}
+      number={d.number}
+      details={[
+        { label: "Date", value: longDate(d.issueDate) },
+        { label: credit ? "Credit note No" : "Invoice No", value: d.number },
+        ...(d.dueDate ? [{ label: "Due date", value: longDate(d.dueDate) }] : []),
+        ...(d.reference ? [{ label: "Reference", value: d.reference }] : []),
+      ]}
+    >
+      <Party label="Bill To:" name={d.billTo} lines={d.billToLines} />
 
-      <View style={[s.row, { marginTop: 18 }]}>
-        <Text style={[s.th, { flex: 5 }]}>Description</Text>
-        <Text style={[s.th, { flex: 1, textAlign: "right" }]}>Qty</Text>
-        <Text style={[s.th, { flex: 2, textAlign: "right" }]}>Unit price</Text>
-        <Text style={[s.th, { flex: 2, textAlign: "right" }]}>Tax</Text>
-        <Text style={[s.th, { flex: 2, textAlign: "right" }]}>Amount</Text>
-      </View>
-      {d.lines.map((l, i) => (
-        <View key={i} style={s.row} wrap={false}>
-          <Text style={[s.td, { flex: 5 }]}>{l.description}</Text>
-          <Text style={[s.td, { flex: 1, textAlign: "right" }]}>{l.quantity}</Text>
-          <Text style={[s.td, { flex: 2, textAlign: "right" }]}>{money(d.currency, l.unitPrice)}</Text>
-          <Text style={[s.td, { flex: 2, textAlign: "right" }]}>{Number(l.tax) > 0 ? money(d.currency, l.tax) : "—"}</Text>
-          <Text style={[s.td, { flex: 2, textAlign: "right" }]}>{money(d.currency, l.lineTotal)}</Text>
-        </View>
-      ))}
-      <View style={s.totals}>
-        <View style={s.totalRow}>
-          <Text>Subtotal</Text>
-          <Text>{money(d.currency, d.subtotal)}</Text>
-        </View>
-        {Number(d.discountAmount) > 0 && (
-          <View style={s.totalRow}>
-            <Text>Discount</Text>
-            <Text>− {money(d.currency, d.discountAmount)}</Text>
-          </View>
-        )}
-        {Number(d.taxTotal) > 0 && (
-          <View style={s.totalRow}>
-            <Text>Taxes</Text>
-            <Text>{money(d.currency, d.taxTotal)}</Text>
-          </View>
-        )}
-        <View style={s.grand}>
-          <Text>{d.docTitle === "Credit note" ? "Credit" : "Total due"}</Text>
-          <Text>{money(d.currency, d.total)}</Text>
-        </View>
-      </View>
+      <ItemsTable
+        columns={[
+          { label: "Description", flex: 7 },
+          { label: "Qty", flex: 1, align: "right" },
+          { label: "Unit price", flex: 2.2, align: "right" },
+          { label: "Tax", flex: 1.8, align: "right" },
+          { label: `Amount (${d.currency})`, flex: 2.6, align: "right" },
+        ]}
+        rows={d.lines.map((l) => [l.description, qty(l.quantity), amount(l.unitPrice), Number(l.tax) > 0 ? amount(l.tax) : "—", amount(l.lineTotal)])}
+      />
+
+      <Totals
+        rows={[
+          { label: "Subtotal", value: money(d.subtotal) },
+          ...(Number(d.discountAmount) > 0 ? [{ label: "Discount", value: `− ${money(d.discountAmount)}` }] : []),
+          ...(Number(d.taxTotal) > 0 ? [{ label: "Taxes", value: money(d.taxTotal) }] : []),
+        ]}
+        total={{ label: credit ? "Credit" : "Total Due", value: money(d.total) }}
+      />
       {d.fxNote && <Text style={[s.muted, { marginTop: 6, textAlign: "right" }]}>{d.fxNote}</Text>}
+
       {d.paymentInstructions && (
         <View style={s.box} wrap={false}>
           <Text style={{ fontWeight: 600, marginBottom: 4 }}>How to pay</Text>
           <Text>{d.paymentInstructions}</Text>
         </View>
       )}
-      {d.notes && <Text style={[s.muted, { marginTop: 10 }]}>{d.notes}</Text>}
+      {d.notes && <Text style={{ marginTop: 10 }}>{d.notes}</Text>}
+      <ThankYou>Thank you for your business.</ThankYou>
     </BrandedDocument>
   );
 }

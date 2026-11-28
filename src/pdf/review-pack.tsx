@@ -10,7 +10,14 @@ export interface ReviewPackPdfData {
 
 function ReviewPackPdf({ d }: { d: ReviewPackPdfData }) {
   return (
-    <BrandedDocument title={d.title} number={d.period} meta={[d.status === "provisional" ? "PROVISIONAL — month not closed" : "Final"]}>
+    <BrandedDocument
+      title={d.title}
+      number={d.period}
+      details={[
+        { label: "Period", value: d.period },
+        { label: "Status", value: d.status === "provisional" ? "PROVISIONAL — month not closed" : "Final" },
+      ]}
+    >
       {d.sections.map((sec) => (
         <View key={sec.title} wrap={false}>
           <Text style={s.h2}>{sec.title}</Text>

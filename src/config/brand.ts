@@ -8,3 +8,6 @@ export const COMPANY = "BIZmaster Solutions";
 export const PRODUCT = "BIZmaster OS";
 export const TIME_ZONE = "Asia/Colombo";
 export const BASE_CURRENCY = "LKR";
+
+/** Printed along the bottom of every generated document (letterhead footer). */
+export const DOCUMENT_FOOTER = ["Biz Tech Hub", "Biz Advisor", "Biz Investor", "Biz Creative Forge", "Biz Strategic Center", "Biz Academy & Forum"] as const;

@@ -33,7 +33,7 @@ const nextConfig: NextConfig = {
   experimental: { authInterrupts: true },
   serverExternalPackages: ["@node-rs/argon2", "pg-boss"],
   // src/pdf/brand.tsx reads the Inter .woff files by path at runtime, which file tracing can't see (E-34).
-  outputFileTracingIncludes: { "/**/*": ["./node_modules/@fontsource/inter/files/inter-latin-{400,600,700}-normal.woff"] },
+  outputFileTracingIncludes: { "/**/*": ["./node_modules/@fontsource/inter/files/inter-latin-{400,600,700}-normal.woff", "./node_modules/@fontsource/inter/files/inter-latin-400-italic.woff"] },
   async headers() {
     return [
       {

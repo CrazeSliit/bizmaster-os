@@ -15,7 +15,15 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 
 function PayslipPdf({ d }: { d: PayslipData }) {
   return (
-    <BrandedDocument title="Payslip" number={`${d.empNo} · ${d.period}`} meta={[d.name]}>
+    <BrandedDocument
+      title="Payslip"
+      number={`${d.empNo} · ${d.period}`}
+      details={[
+        { label: "Employee", value: d.name },
+        { label: "Employee No", value: d.empNo },
+        { label: "Pay period", value: d.period },
+      ]}
+    >
       <Text style={s.h2}>Earnings</Text>
       <Row label="Basic salary" value={money(d.basic)} />
       <Row label="Allowances" value={money(d.allowance)} />
