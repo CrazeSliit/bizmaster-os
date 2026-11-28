@@ -1,5 +1,23 @@
 # Changelog
 
+## Cache-first reads and event-driven updates (2026-11-28)
+
+DECISIONS.md E-51, E-52. No new service: an in-process cache plus Postgres LISTEN/NOTIFY.
+
+- **New** `src/server/cache/` — `memory.ts` (TTL, stale-while-revalidate, single-flight, stale-on-error, tag
+  invalidation that in-flight loads can't undo), `keys.ts` (every key, tag and TTL with the reasoning), `bus.ts`
+  (LISTEN/NOTIFY with reconnect, resync and pooled-URL detection), `signals.ts` (what services call on change).
+- **Cached**: settings and the working calendar (101 / 69 call sites, 2 queries each), company-wide KPI values on the
+  dashboards, CEO page and system health, and each user's unread count (every page and the bell).
+- **Invalidation**: every successful audited write raises the `data` tag; settings, holidays and notifications signal
+  their own tags — in this process at once, in the others on commit.
+- **No more polling**: the bell stream pushes on change (was a count every 15 s per open tab), the outbox dispatcher
+  wakes on commit (was every 2 s, now a 30 s backstop), pg-boss jobs use NOTIFY with a 60 s fallback poll.
+- The app layout no longer queries the theme separately (it comes with the actor's user row).
+- `/api/health` reports the bus state and cache counters. New optional env: `DATABASE_DIRECT_URL`, `CHANGE_BUS`.
+- Tests: `tests/unit/cache.test.ts` (20), `tests/unit/notification-stream.test.ts` (12),
+  `tests/integration/cache.test.ts` (11, real LISTEN/NOTIFY).
+
 ## M2–M10 — every module (2026-11-28)
 
 On `main`. Requirement status per ID: docs/TRACEABILITY.md (`pnpm docs:trace`);
