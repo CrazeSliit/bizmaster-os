@@ -341,6 +341,16 @@ describe("1.4 / 5.4 settings and calendar", () => {
     expect((await listSettings(admin.actor)).length).toBe(Object.keys(SETTING_SCHEMAS).length);
   });
 
+  it("CRM-10 routes a lead source only to an active Sales user or an Owner", async () => {
+    const admin = await userWithActor(["admin_ops"]);
+    const sales = await userWithActor(["sales"]);
+    await expect(
+      updateSetting(admin.actor, "crm.assignment", { mode: "by_source", bySource: { website: admin.user.id } }, 0),
+    ).rejects.toThrow(/active Sales users/);
+    await updateSetting(admin.actor, "crm.assignment", { mode: "by_source", bySource: { website: sales.user.id } }, 0);
+    expect((await readSetting(prisma, "crm.assignment")).value.bySource).toEqual({ website: sales.user.id });
+  });
+
   it("maintains holidays and imports the yearly CSV all-or-nothing", async () => {
     const admin = await userWithActor(["admin_ops"]);
     const h = await addHoliday(admin.actor, { date: "2027-01-14", name: "Tamil Thai Pongal Day", kind: "public" });

@@ -104,6 +104,16 @@ export const SETTING_SCHEMAS = {
   }),
   /** HR-07: the day of the month salaries are paid (moved to the previous working day). */
   "hr.payroll": z.object({ payDay: z.number().int().min(1).max(28), lateAfterMinutes: z.number().int().min(0).max(240) }),
+  /** ADP-04: the date week 1 of the 16-week rollout started. */
+  "adoption.rollout": z.object({ startDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/) }),
+  /** Ch.10 system-health targets — calibrate after the first 90 days. */
+  "health.targets": z.object({
+    openOppsComplete: z.number().min(0).max(100),
+    leadsContacted: z.number().min(0).max(100),
+    renewalsOnTime: z.number().min(0).max(100),
+    expensesComplete: z.number().min(0).max(100),
+    overdueTasks7d: z.number().min(0).max(10000),
+  }),
   /** AUT-E5: the global automation kill switch (Owner). */
   "automation.global": z.object({ enabled: z.boolean() }),
   /** OPS-08 support SLAs in working hours by priority. */
@@ -139,6 +149,8 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "finance.invoicing": { defaultDueDays: 14, paymentInstructions: "" },
   "finance.collection": { notDue: 90, late1to30: 70, late31to60: 50, late61to90: 30, lateOver90: 10 },
   "automation.global": { enabled: true },
+  "adoption.rollout": { startDate: "" },
+  "health.targets": { openOppsComplete: 100, leadsContacted: 90, renewalsOnTime: 100, expensesComplete: 100, overdueTasks7d: 0 },
   "hr.statutory": { epfEmployeePct: 8, epfEmployerPct: 12, etfPct: 3, verifiedWithAccountant: false },
   "hr.payroll": { payDay: 25, lateAfterMinutes: 15 },
   // urgent 4 working hours · high 1 working day · normal 3 · low 5 (9-hour days).
@@ -156,6 +168,7 @@ const OWNER_ONLY: ReadonlySet<SettingKey> = new Set([
   "finance.collection",
   "automation.global",
   "hr.statutory",
+  "health.targets",
 ]);
 
 export const SETTING_LABELS: Record<SettingKey, string> = {
@@ -171,6 +184,8 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   "finance.invoicing": "Invoice terms and payment instructions",
   "finance.collection": "Collection probability (cash-flow forecast)",
   "automation.global": "Automations (global switch)",
+  "adoption.rollout": "Rollout start date",
+  "health.targets": "System-health targets",
   "hr.statutory": "EPF / ETF rates (verify with the accountant)",
   "hr.payroll": "Pay day and lateness",
   "ops.slaHours": "Support SLAs",
@@ -233,6 +248,12 @@ export async function updateSetting<K extends SettingKey>(
     throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid setting", fieldErrors);
   }
   const value = parsed.data as SettingValue<K>;
+  if (key === "crm.assignment") {
+    // CRM-10: a source can only be routed to an active Sales person (or an Owner).
+    const ids = [...new Set(Object.values((value as SettingValue<"crm.assignment">).bySource))];
+    const ok = await prisma.user.count({ where: { id: { in: ids }, status: "active", roles: { some: { role: { key: { in: ["sales", "owner"] } } } } } });
+    if (ok !== ids.length) throw new ValidationError("Leads can only be assigned to active Sales users or an Owner.", { bySource: "Invalid user" });
+  }
   const json = value as unknown as Prisma.InputJsonValue;
   const userId = actor.kind === "user" ? actor.userId : null;
 

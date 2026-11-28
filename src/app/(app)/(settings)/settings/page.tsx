@@ -28,10 +28,76 @@ import {
   DigestForm,
   DueDateShiftForm,
   ImportHolidaysForm,
+  ModuleSettingForm,
   PrefixesForm,
   RuleForm,
   WorkingWeekForm,
+  type SettingField,
 } from "./forms";
+
+const pct = (name: string, label: string): SettingField => ({ name, label, kind: "number", hint: "%" });
+
+/** Module rules editable here; the automation switch, rollout date and health targets live on their own pages. */
+const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField[] }[] = [
+  {
+    key: "crm.rules",
+    description: "CRM-07 speed standards (working days / hours) and the CRM-09 discount that needs Owner approval.",
+    fields: [
+      { name: "leadFirstContactWorkingDays", label: "First contact within (working days)", kind: "number", step: "0.5" },
+      { name: "leadEscalateAfterWorkingHours", label: "Escalate an uncontacted lead after (working hours)", kind: "number" },
+      { name: "proposalFollowUpWorkingDays", label: "Proposal follow-up after (working days)", kind: "number" },
+      { name: "proposalEscalateAfterWorkingDays", label: "Escalate a silent proposal after (working days)", kind: "number" },
+      pct("discountApprovalPct", "Discount above this needs the Owner"),
+      { name: "defaultProposalValidityDays", label: "Proposals valid for (days)", kind: "number" },
+    ],
+  },
+  {
+    key: "finance.invoicing",
+    description: "FIN-03: default payment terms and the payment instructions printed on every invoice.",
+    fields: [
+      { name: "defaultDueDays", label: "Payment due after (days)", kind: "number" },
+      { name: "paymentInstructions", label: "Payment instructions", kind: "text", hint: "Bank, account name and number, branch" },
+    ],
+  },
+  {
+    key: "finance.collection",
+    description: "FIN-10: expected receipts in the cash-flow forecast = outstanding × this probability.",
+    fields: [pct("notDue", "Not yet due"), pct("late1to30", "1–30 days late"), pct("late31to60", "31–60 days late"), pct("late61to90", "61–90 days late"), pct("lateOver90", "Over 90 days late")],
+  },
+  {
+    key: "finance.reminders",
+    description: "FIN-04: reminders are drafted for Finance; the first one may go out by itself.",
+    fields: [{ name: "autoSendFirstReminder", label: "Email the first reminder automatically", kind: "switch" }],
+  },
+  {
+    key: "finance.salesPaymentBadge",
+    description: "C-5: Sales sees a read-only paid / part-paid / unpaid badge on their own deals.",
+    fields: [{ name: "enabled", label: "Show the payment badge to Sales", kind: "switch" }],
+  },
+  {
+    key: "hr.statutory",
+    description: "HR-07: EPF / ETF rates used by payroll. Placeholders until the accountant confirms them.",
+    fields: [pct("epfEmployeePct", "EPF — employee"), pct("epfEmployerPct", "EPF — employer"), pct("etfPct", "ETF — employer"), { name: "verifiedWithAccountant", label: "Verified with the accountant", kind: "switch" }],
+  },
+  {
+    key: "hr.payroll",
+    description: "Salaries are paid on this day (moved to the previous working day); lateness threshold for attendance.",
+    fields: [
+      { name: "payDay", label: "Pay day (1–28)", kind: "number" },
+      { name: "lateAfterMinutes", label: "Late after (minutes past day start)", kind: "number" },
+    ],
+  },
+  {
+    key: "ops.slaHours",
+    description: "OPS-08: first-response SLA per ticket priority, in working hours.",
+    fields: [
+      { name: "urgent", label: "Urgent", kind: "number" },
+      { name: "high", label: "High", kind: "number" },
+      { name: "normal", label: "Normal", kind: "number" },
+      { name: "low", label: "Low", kind: "number" },
+    ],
+  },
+];
 
 export const metadata: Metadata = { title: getRoute("settings.home").route.label };
 
@@ -40,13 +106,15 @@ type SettingMap = { [K in SettingKey]: LoadedSetting<K> };
 export default async function SettingsPage() {
   const actor = await requirePage("app", "settings.home");
   const year = localYear(new Date());
-  const [settingsList, holidays, nextYearHolidays, sequences, rules, units] = await Promise.all([
+  const [settingsList, holidays, nextYearHolidays, sequences, rules, units, sources, sellers] = await Promise.all([
     listSettings(actor),
     listHolidays(actor, year),
     listHolidays(actor, year + 1),
     listSequences(actor),
     listApprovalRules(actor),
     prisma.businessUnit.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.leadSource.findMany({ orderBy: { label: "asc" } }),
+    prisma.user.findMany({ where: { status: "active", roles: { some: { role: { key: { in: ["sales", "owner"] } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const s = Object.fromEntries(settingsList.map((x) => [x.key, x])) as SettingMap;
   const can = (key: SettingKey) => canEditSetting(actor, key);
@@ -254,6 +322,33 @@ export default async function SettingsPage() {
             </div>
           )}
         </Card>
+
+        <section aria-labelledby="module-rules" className="flex flex-col gap-4">
+          <h2 id="module-rules" className="text-lg font-semibold">
+            Module rules
+          </h2>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader title={SETTING_LABELS["crm.assignment"]} description="CRM-10: new leads go round-robin among Sales, or to a fixed person per source." />
+              <ModuleSettingForm
+                settingKey="crm.assignment"
+                value={{ mode: s["crm.assignment"].value.mode, ...Object.fromEntries(Object.entries(s["crm.assignment"].value.bySource).map(([k, v]) => [`src_${k}`, v])) }}
+                version={s["crm.assignment"].version}
+                disabled={!can("crm.assignment")}
+                fields={[
+                  { name: "mode", label: "Assign new leads", kind: "select", options: [{ value: "round_robin", label: "Round-robin among Sales" }, { value: "by_source", label: "By source (unmapped → round-robin)" }] },
+                  ...sources.map((src): SettingField => ({ name: `src_${src.key}`, label: src.label, kind: "select", options: [{ value: "", label: "Round-robin" }, ...sellers.map((u) => ({ value: u.id, label: u.name }))] })),
+                ]}
+              />
+            </Card>
+            {MODULE_CARDS.map((c) => (
+              <Card key={c.key}>
+                <CardHeader title={SETTING_LABELS[c.key]} description={c.description} />
+                <ModuleSettingForm settingKey={c.key} fields={c.fields} value={s[c.key].value as Record<string, unknown>} version={s[c.key].version} disabled={!can(c.key)} />
+              </Card>
+            ))}
+          </div>
+        </section>
 
         <Card>
           <CardHeader

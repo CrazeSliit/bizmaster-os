@@ -15,6 +15,7 @@ import { applyCompensationDecision } from "@/server/services/hr/compensation";
 import { applyPayrollDecision } from "@/server/services/hr/payroll";
 import { applyOfferDecision } from "@/server/services/hr/talent";
 import { applyAssetWriteOff } from "@/server/services/assets";
+import { applyToolDecision } from "@/server/services/adoption";
 
 type SubjectHandler = (tx: Tx, subjectId: string, approved: boolean, approvalId: string, now: Date) => Promise<void>;
 
@@ -31,6 +32,7 @@ const SUBJECTS: Record<string, SubjectHandler> = {
   PayrollRun: (tx, id, approved, _a, now) => applyPayrollDecision(tx, id, approved, now),
   Candidate: (tx, id, approved) => applyOfferDecision(tx, id, approved),
   Asset: (tx, id, approved, approvalId) => applyAssetWriteOff(tx, id, approved, approvalId),
+  ToolInventory: (tx, id, approved) => applyToolDecision(tx, id, approved),
 };
 
 /** Register a module's handler (used by modules that would otherwise import each other). */

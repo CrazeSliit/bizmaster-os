@@ -20,6 +20,8 @@ import { runHealthCheckReminders } from "@/server/services/ops/clients";
 import { runSlaChecks } from "@/server/services/ops/support";
 import { runExitAccessRevocation } from "@/server/services/hr/offboarding";
 import { runNamingScan, runSopReviews } from "@/server/services/documents";
+import { runMonthlyPack, runQuarterlyPack, runWeeklyPack } from "@/server/services/reviews";
+import { runRiskReviews } from "@/server/services/adoption";
 import { runMeetingPrompts, runMonthEnd, runQuarterStart, runRestoreTestReminder } from "@/server/automation/cadence";
 
 export interface JobDef {
@@ -180,6 +182,30 @@ export const JOBS: JobDef[] = [
     cron: "10 7 * * *",
     description: "DOC-S4 — an SOP past its yearly review date gives its owner a review task.",
     run: (now) => runSopReviews(now),
+  },
+  {
+    name: "reviews-weekly",
+    cron: "0 8 * * 1",
+    description: "7.9 — Monday 08:00: the weekly review pack (pipeline, projects, collections, renewals, priorities).",
+    run: (now) => runWeeklyPack(now),
+  },
+  {
+    name: "reviews-monthly",
+    cron: "50 7 * * *",
+    description: "7.9 / DSH-S4 — the final monthly pack once last month is closed.",
+    run: (now) => runMonthlyPack(now),
+  },
+  {
+    name: "reviews-quarterly",
+    cron: "40 7 * * *",
+    description: "7.9 — first working day of a quarter: last quarter's pack and the goal reset prompt.",
+    run: (now) => runQuarterlyPack(now),
+  },
+  {
+    name: "adoption-risk-reviews",
+    cron: "55 7 * * *",
+    description: "ADP-05 — a risk past its review date gives its owner a review task.",
+    run: (now) => runRiskReviews(now),
   },
   {
     name: "kpi-snapshot",

@@ -5,6 +5,8 @@ x-app-env: &app-env
   env_file: .env
   environment:
     DATABASE_URL: postgresql://${POSTGRES_USER:-bizmaster}:${POSTGRES_PASSWORD:-bizmaster}@postgres:5432/${POSTGRES_DB:-bizmaster}?schema=public
+    # Uploaded and generated files (receipts, invoices, payslips …) — shared by app and worker (E-37).
+    FILE_STORAGE_DIR: /app/storage
 
 services:
   postgres:
@@ -46,6 +48,8 @@ services:
     restart: unless-stopped
     ports:
       - "3000:3000"
+    volumes:
+      - files:/app/storage
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -56,6 +60,8 @@ services:
     <<: *app-env
     build: { context: ., target: tools }
     restart: unless-stopped
+    volumes:
+      - files:/app/storage
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -63,3 +69,5 @@ services:
 
 volumes:
   pgdata:
+  # Back this up with the database: the DB holds the file records, this volume holds the bytes.
+  files:

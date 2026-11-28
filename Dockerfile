@@ -18,7 +18,7 @@ RUN pnpm exec prisma generate && pnpm build
 # Migrations, seed and the pg-boss worker (needs the Prisma CLI and tsx, which the standalone app image omits).
 FROM build AS tools
 ENV NODE_ENV=production TZ=Asia/Colombo
-RUN addgroup -S app && adduser -S app -G app && chown -R app:app /app
+RUN addgroup -S app && adduser -S app -G app && mkdir -p /app/storage && chown -R app:app /app
 USER app
 CMD ["node", "node_modules/tsx/dist/cli.mjs", "src/jobs/worker.ts"]
 
@@ -26,7 +26,7 @@ FROM node:22-alpine AS runner
 RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 TZ=Asia/Colombo PORT=3000 HOSTNAME=0.0.0.0
-RUN addgroup -S app && adduser -S app -G app
+RUN addgroup -S app && adduser -S app -G app && mkdir -p /app/storage && chown app:app /app/storage
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
 COPY --from=build --chown=app:app /app/public ./public

@@ -10,6 +10,7 @@ describe("worker schedule", () => {
   it("registers every scheduled job with a valid cron expression", () => {
     expect(JOBS.map((j) => j.name).sort()).toEqual(
       [
+        "adoption-risk-reviews",
         "approvals-escalate",
         "automation-month-end",
         "automation-quarter-start",
@@ -33,6 +34,9 @@ describe("worker schedule", () => {
         "ops-milestones",
         "ops-support-sla",
         "reminders-deliver",
+        "reviews-monthly",
+        "reviews-quarterly",
+        "reviews-weekly",
         "renewals-client-billing",
         "renewals-quarterly-audit",
         "renewals-remind",

@@ -14,7 +14,7 @@
  */
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "@/server/db";
+import { prisma, type Tx } from "@/server/db";
 import { writeAudit } from "@/server/audit/logger";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { hasArea, requireArea, requireHuman } from "@/server/policies/access";
@@ -45,6 +45,23 @@ export const DRIVE_FOLDERS: { n: number; name: string; subfolders: string[]; are
   { n: 12, name: "12 SOPs & Management", subfolders: ["SOPs", "Management reports", "Strategy", "Meeting records"], area: "docs", ownerRole: "owner" },
 ];
 export const DOC_TYPES = ["Contract", "Proposal", "Quotation", "Invoice", "Receipt", "Policy", "Report", "Plan", "Requirements", "Deliverable", "Handover", "Minutes", "Agreement", "NDA", "Other"] as const;
+
+/**
+ * DOC-S1: a document the system generated is filed in its DOC-01 folder, with a
+ * shortcut in the client's folder (05 Clients/<Client>). Both are queued for
+ * Drive until the Google integration is configured (E-38).
+ */
+export async function fileGeneratedDocument(
+  tx: Tx,
+  doc: { title: string; category: number; docType: string; fileId: string; ownerId: string; revision?: string; linkedEntityType: string; linkedEntityId: string },
+  client?: { companyId: string },
+) {
+  const main = await tx.documentLink.create({ data: { ...doc, revision: doc.revision ?? null, namingCompliant: checkName(doc.title).compliant, syncStatus: "queued" } });
+  if (client) {
+    await tx.documentLink.create({ data: { title: doc.title, category: 5, docType: "Shortcut", fileId: doc.fileId, ownerId: doc.ownerId, revision: doc.revision ?? null, linkedEntityType: "Company", linkedEntityId: client.companyId, namingCompliant: main.namingCompliant, syncStatus: "queued" } });
+  }
+  return main;
+}
 
 export function driveConnected(): boolean {
   return !!process.env.GOOGLE_SERVICE_ACCOUNT_JSON && !!process.env.GOOGLE_SHARED_DRIVE_ID;

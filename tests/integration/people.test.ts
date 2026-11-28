@@ -168,13 +168,17 @@ describe("HR-07 / HR-S4 / HR-S5 payroll", () => {
   });
 });
 
-describe("HR-S6 / HR-S7 offboarding", () => {
+describe("HR-S6 / HR-S7 / MGT-S5 / CRM-S12 / REN-S9 offboarding", () => {
   it("starts on the exit date, blocks exit while work and equipment are still owned, and revokes access at 17:30", async () => {
     const t = await team();
     const leaver = await userWithActor(["sales"]);
     const e = await hire(t.hr.actor, { userId: leaver.user.id, joinDate: "2025-01-06" });
     const company = await prisma.company.create({ data: { name: "Galle Spice", normalizedName: "galle spice" } });
     for (let i = 0; i < 2; i++) await prisma.opportunity.create({ data: { number: `OPP-2026-90${i}`, companyId: company.id, title: "Deal", ownerId: leaver.user.id, nextAction: "Call", nextActionDueAt: new Date() } });
+    // CRM-S12 an open lead, MGT-S5 an open task (plus their own onboarding step), REN-S9 a domain whose login and 2FA device the leaver holds.
+    const lead = await prisma.lead.create({ data: { number: "LEAD-2026-0900", companyName: "Galle Spice", contactName: "Sita", ownerId: leaver.user.id, firstContactDueAt: new Date() } });
+    await prisma.task.create({ data: { title: "Send the revised quote", ownerId: leaver.user.id, dueAt: at("2026-12-15T17:00:00") } });
+    const domain = await prisma.renewalItem.create({ data: { kind: "domain", name: "gallespice.lk", provider: "LK Domain Registry", cost: "6500", billingCycle: "annual", renewalDate: new Date("2027-03-01T00:00:00Z"), ownerId: t.admin.user.id, credentialHolderUserId: leaver.user.id, twoFactorHolderUserId: leaver.user.id, nextAction: "Review", nextActionDueAt: new Date() } });
     const laptop = await registerAsset(t.admin.actor, { type: "laptop", model: "ThinkPad E14", serial: "PF3X", condition: "good" });
     await assignAsset(t.admin.actor, laptop.id, { employeeId: e.id, condition: "good" });
     const fresh = await prisma.employee.findUniqueOrThrow({ where: { id: e.id } });
@@ -182,7 +186,7 @@ describe("HR-S6 / HR-S7 offboarding", () => {
     await settle();
     const view = await offboardingView(t.hr.actor, e.id);
     expect(view?.items).toHaveLength(6);
-    expect(view?.blockerText.join(" ")).toMatch(/2 open deal.*1 asset/);
+    expect(view?.blockerText.join(" ")).toMatch(/1 open lead.*2 open deal.*2 open task.*1 renewal\(s\) owned or with their login \/ 2FA.*1 asset/);
     expect(await prisma.task.count({ where: { relatedEntityType: "OffboardingCase", relatedEntityId: view!.case.id } })).toBe(6);
     await expect(completeItem(t.finance.actor, e.id, "finalSettlementAt")).rejects.toThrow(/equipment/);
     await expect(completeOffboarding(t.hr.actor, e.id)).rejects.toThrow(/still owned/);
@@ -192,7 +196,11 @@ describe("HR-S6 / HR-S7 offboarding", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: leaver.user.id } })).status).toBe("deactivated");
     expect(await prisma.session.count({ where: { userId: leaver.user.id, revokedAt: null } })).toBe(0);
     const moved = await reassignOwnership(t.hr.actor, e.id, t.sales.user.id);
-    expect(moved.opportunities).toBe(2);
+    expect(moved).toMatchObject({ leads: 1, opportunities: 2, tasks: 2, renewalLogins: 1 });
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).ownerId).toBe(t.sales.user.id);
+    expect(await prisma.renewalItem.findUniqueOrThrow({ where: { id: domain.id } })).toMatchObject({ ownerId: t.admin.user.id, credentialHolderUserId: t.sales.user.id, twoFactorHolderUserId: t.sales.user.id });
+    // The record names the new holder; moving the actual login and 2FA device is a task for them.
+    expect(await prisma.task.count({ where: { ownerId: t.sales.user.id, relatedEntityId: domain.id, sourceKey: { contains: "renewal-login" } } })).toBe(1);
     await returnAsset(t.admin.actor, laptop.id, { condition: "fair", notes: "Scratched lid" });
     for (const f of ["googleSuspendedAt", "assetsReturnedAt", "exitDocumentsAt"] as const) await completeItem(t.hr.actor, e.id, f);
     await completeItem(t.finance.actor, e.id, "finalSettlementAt");
@@ -229,14 +237,18 @@ describe("AST-01 / AST-02 / HR-S9 assets", () => {
     expect(await prisma.task.count({ where: { relatedEntityId: r.id, ownerId: t.admin.user.id } })).toBeGreaterThan(0);
     const e = await hire(t.hr.actor);
     await assignAsset(t.admin.actor, a.id, { employeeId: e.id, condition: "new" });
+    await expect(reportLoss(t.admin.actor, a.id, { kind: "lost", details: "Lost" })).rejects.toBeInstanceOf(ValidationError);
     const approval = await reportLoss(t.admin.actor, a.id, { kind: "lost", details: "Left in a taxi on the way to a client" });
+    expect(approval.ownerId).toBe(t.owner.user.id);
     expect((await prisma.asset.findUniqueOrThrow({ where: { id: a.id } })).status).toBe("assigned");
+    // AST-02 / 5.6: the write-off is a money decision — the Owner confirms with a fresh 2FA code.
+    const stale = await actorFor(t.owner.user.id, { verifiedAgoMs: 20 * 60_000 });
+    await expect(decideApproval(stale, approval.id, { decision: "approve", version: approval.version })).rejects.toBeInstanceOf(StepUpRequiredError);
     await decideApproval(await actorFor(t.owner.user.id), approval.id, { decision: "approve", version: approval.version });
     await settle();
     const after = await prisma.asset.findUniqueOrThrow({ where: { id: a.id } });
     expect(after.status).toBe("lost");
     expect(after.assignedToEmployeeId).toBeNull();
     await expect(registerAsset(t.sales.actor, { type: "phone", model: "Pixel" })).rejects.toBeInstanceOf(ForbiddenError);
-    expect(ValidationError).toBeTruthy();
   });
 });

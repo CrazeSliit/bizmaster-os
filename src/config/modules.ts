@@ -1032,6 +1032,17 @@ export const HIDDEN_ROUTES: RouteDef[] = [
     access: { everyone: true },
   },
   {
+    key: "dashboards.drill",
+    href: "/dashboards/drill",
+    label: "KPI detail",
+    icon: "bar-chart",
+    milestone: "M9",
+    requirements: ["DSH-S3"],
+    purpose: "The records behind one number — they add up to exactly what the tile shows.",
+    emptyState: { title: "Nothing behind this number for the period.", nextAction: "Pick another period." },
+    access: { area: "insight" },
+  },
+  {
     key: "account.home",
     href: "/account",
     label: "My account",

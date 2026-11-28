@@ -7,22 +7,23 @@ import { ALL_ROUTES } from "../../src/config/modules";
 import { DEFAULT_MATRIX } from "../../src/server/policies/matrix";
 import { canOpenRoute } from "../../src/server/policies/routes";
 import { ROLE_USERS, storageStatePath } from "./fixtures";
-
-const concrete = (href: string) => href.replace("[clientId]", "demo-client");
+import { sampleUrl } from "./helpers";
 
 for (const u of ROLE_USERS) {
   test.describe(`11.1 access matrix — ${u.key}`, () => {
     test.use({ storageState: storageStatePath(u.key) });
 
-    test(`${u.key}: every route answers 200 or 403 exactly as the matrix says`, async ({ page }) => {
+    test(`${u.key}: every route answers 200/404 or 403 exactly as the matrix says`, async ({ page }) => {
       // One request per route; only the HTTP status matters here.
       test.setTimeout(240_000);
       const subject = { access: DEFAULT_MATRIX[u.key], isOwner: u.key === "owner" };
       const failures: string[] = [];
       for (const route of ALL_ROUTES) {
-        const expected = canOpenRoute(subject, route) ? 200 : 403;
-        const res = await page.goto(concrete(route.href), { waitUntil: "commit" });
-        if (res?.status() !== expected) failures.push(`${route.href}: expected ${expected}, got ${res?.status()}`);
+        const { url, missing } = sampleUrl(route);
+        // Detail routes are requested with an unknown id: 404 when the role may open them.
+        const expected = canOpenRoute(subject, route) ? (missing ? 404 : 200) : 403;
+        const res = await page.goto(url, { waitUntil: "commit" });
+        if (res?.status() !== expected) failures.push(`${url}: expected ${expected}, got ${res?.status()}`);
       }
       expect(failures).toEqual([]);
     });

@@ -145,7 +145,7 @@ describe("CRM-S4 / CRM-09 proposals: versions, discount approval, sending", () =
     expect(p21.revision).toBe("2.1");
   });
 
-  it("a 15% discount needs the Owner before it can be sent; the PDF is named per DOC-02", async () => {
+  it("a 15% discount needs the Owner before it can be sent; the PDF is named per DOC-02 and filed per DOC-S1", async () => {
     const { owner, sales } = await team();
     const res = await newLead(sales.actor);
     const p = await createProposal(sales.actor, res.opportunityId, { lines: [{ description: "AI WhatsApp Chatbot", quantity: "1", unitPrice: "200000" }], discountPct: "15", validUntil: "2026-12-31" }, at("2026-11-23T12:00:00"));
@@ -162,6 +162,14 @@ describe("CRM-S4 / CRM-09 proposals: versions, discount approval, sending", () =
     expect(sent.fileName).toBe("2026-12-04_LankaTiles_Proposal_v1.0.pdf");
     const after = await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } });
     expect(after.status).toBe("sent");
+    // DOC-S1: in 04 Sales/Proposals, with a shortcut in the client's folder (05), both queued for Drive.
+    const filed = await prisma.documentLink.findMany({ where: { fileId: after.fileId! }, orderBy: { category: "asc" } });
+    expect(filed.map((d) => ({ category: d.category, docType: d.docType, title: d.title, syncStatus: d.syncStatus }))).toEqual([
+      { category: 4, docType: "Proposal", title: "2026-12-04_LankaTiles_Proposal_v1.0.pdf", syncStatus: "queued" },
+      { category: 5, docType: "Shortcut", title: "2026-12-04_LankaTiles_Proposal_v1.0.pdf", syncStatus: "queued" },
+    ]);
+    const opp = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
+    expect(filed[1]).toMatchObject({ linkedEntityType: "Company", linkedEntityId: opp.companyId, namingCompliant: true });
     expect(after.followUpDueAt!.toISOString()).toBe(at("2026-12-09T10:00:00").toISOString()); // 3 working days
   });
 });

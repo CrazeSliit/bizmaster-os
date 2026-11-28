@@ -27,6 +27,7 @@ import { documentName } from "@/lib/naming";
 import { dec, isCurrencyCode } from "@/lib/money";
 import { addDaysToKey, addWorkingDays, toDateKey } from "@/lib/workdays";
 import { storeGeneratedFile } from "@/server/services/generated-files";
+import { fileGeneratedDocument } from "@/server/services/documents";
 import { priceLines } from "@/server/services/finance/pricing";
 
 const ENTITY = "Proposal";
@@ -281,6 +282,8 @@ export async function sendProposal(actor: Actor, id: string, version: number, no
   const user = actor.kind === "user" ? actor : null;
   const result = await prisma.$transaction(async (tx) => {
     const fileId = await storeGeneratedFile(tx, user, { name: fileName, bytes: pdf, contentType: "application/pdf" }, { entityType: ENTITY, entityId: id });
+    // DOC-S1: filed in 04 Sales/Proposals with a shortcut in the client's folder.
+    await fileGeneratedDocument(tx, { title: fileName, category: 4, docType: "Proposal", fileId, ownerId: user?.userId ?? p.ownerId, revision: p.revision, linkedEntityType: ENTITY, linkedEntityId: id }, { companyId: p.opportunity.companyId });
     const res = await tx.proposal.updateMany({
       where: { id, version, status: "draft" },
       data: { status: "sent", sentAt: now, fileId, fileName, followUpDueAt, nextAction: `Follow up the proposal with ${contact?.name ?? p.opportunity.company.name}`, nextActionDueAt: followUpDueAt, version: { increment: 1 } },

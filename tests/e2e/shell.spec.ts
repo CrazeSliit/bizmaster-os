@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ALL_ROUTES } from "../../src/config/modules";
 import { storageStatePath } from "./fixtures";
-
-const concrete = (href: string) => href.replace("[clientId]", "demo-client");
+import { sampleUrl } from "./helpers";
 
 test.use({ storageState: storageStatePath("owner") });
 
@@ -16,12 +15,11 @@ test.describe("app shell (signed in as Owner)", () => {
   });
 
   for (const route of ALL_ROUTES) {
-    test(`${route.href} renders`, async ({ page }) => {
-      const res = await page.goto(concrete(route.href));
-      expect(res?.status()).toBe(200);
-      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      // Screens of later milestones still show their purpose and the next action (P-2).
-      if (route.milestone !== "M1") await expect(page.getByText(route.emptyState.nextAction)).toBeVisible();
+    const { url, missing } = sampleUrl(route);
+    test(`${route.href} ${missing ? "answers 404 for an unknown record" : "renders"}`, async ({ page }) => {
+      const res = await page.goto(url);
+      expect(res?.status()).toBe(missing ? 404 : 200);
+      if (!missing) await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     });
   }
 

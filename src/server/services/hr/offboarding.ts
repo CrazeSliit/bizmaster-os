@@ -22,7 +22,7 @@ import { notify } from "@/server/services/notifications";
 import { closeTasksFor, createSystemTask, endOfDay } from "@/server/services/tasks";
 import { TIME_ZONE } from "@/config/brand";
 import { dateOnly } from "@/lib/periods";
-import { toDateKey } from "@/lib/workdays";
+import { addWorkingDays, toDateKey } from "@/lib/workdays";
 
 const ENTITY = "OffboardingCase";
 const SYSTEM = { kind: "system", job: "offboarding" } as const;
@@ -79,23 +79,27 @@ export async function startOffboarding(tx: Tx, e: DomainEvent) {
 export async function ownershipBlockers(db: Tx | typeof prisma, employeeId: string) {
   const emp = await db.employee.findUniqueOrThrow({ where: { id: employeeId } });
   const assets = await db.asset.findMany({ where: { assignedToEmployeeId: employeeId, deletedAt: null, status: { in: ["assigned", "repair"] } }, select: { id: true, tag: true, model: true } });
-  if (!emp.userId) return { opportunities: 0, tasks: 0, renewals: 0, clients: 0, projects: 0, assets };
+  if (!emp.userId) return { leads: 0, opportunities: 0, tasks: 0, renewals: 0, clients: 0, projects: 0, assets };
   const u = emp.userId;
-  const [opportunities, tasks, renewals, clients, projects] = await Promise.all([
+  const [leads, opportunities, tasks, renewals, clients, projects] = await Promise.all([
+    // CRM-S12: open leads and opportunities.
+    db.lead.count({ where: { ownerId: u, status: "new" } }),
     db.opportunity.count({ where: { ownerId: u, deletedAt: null, stage: { notIn: ["WON", "LOST"] } } }),
     db.task.count({ where: { ownerId: u, deletedAt: null, status: { in: ["open", "in_progress"] }, relatedEntityType: { not: ENTITY } } }),
-    db.renewalItem.count({ where: { ownerId: u, deletedAt: null, status: { notIn: ["cancelled"] } } }),
+    // REN-S9: renewals the leaver owns, or whose login / 2FA device they hold.
+    db.renewalItem.count({ where: { deletedAt: null, status: { notIn: ["cancelled"] }, OR: [{ ownerId: u }, { credentialHolderUserId: u }, { twoFactorHolderUserId: u }] } }),
     db.client.count({ where: { accountManagerId: u, status: { not: "churned" } } }),
     db.project.count({ where: { pmId: u, deletedAt: null, stage: { notIn: ["closed", "cancelled"] } } }),
   ]);
-  return { opportunities, tasks, renewals, clients, projects, assets };
+  return { leads, opportunities, tasks, renewals, clients, projects, assets };
 }
 
 function blockerText(b: Awaited<ReturnType<typeof ownershipBlockers>>): string[] {
   const out: string[] = [];
+  if (b.leads) out.push(`${b.leads} open lead(s)`);
   if (b.opportunities) out.push(`${b.opportunities} open deal(s)`);
   if (b.tasks) out.push(`${b.tasks} open task(s)`);
-  if (b.renewals) out.push(`${b.renewals} renewal(s)`);
+  if (b.renewals) out.push(`${b.renewals} renewal(s) owned or with their login / 2FA`);
   if (b.clients) out.push(`${b.clients} client account(s)`);
   if (b.projects) out.push(`${b.projects} project(s)`);
   if (b.assets.length) out.push(`${b.assets.length} asset(s) not returned: ${b.assets.map((a) => a.tag).join(", ")}`);
@@ -113,15 +117,26 @@ export async function reassignOwnership(actor: Actor, employeeId: string, toUser
   const target = await prisma.user.findFirst({ where: { id: toUserId, status: "active" } });
   if (!target) throw new ValidationError("Choose an active user.", { toUserId: "Invalid" });
   const from = emp.userId;
+  const cal = await loadCalendar();
+  const now = new Date();
   return prisma.$transaction(async (tx) => {
+    const held = await tx.renewalItem.findMany({ where: { deletedAt: null, status: { notIn: ["cancelled"] }, OR: [{ credentialHolderUserId: from }, { twoFactorHolderUserId: from }] }, select: { id: true, name: true } });
     const moved = {
+      leads: (await tx.lead.updateMany({ where: { ownerId: from, status: "new" }, data: { ownerId: toUserId } })).count,
       opportunities: (await tx.opportunity.updateMany({ where: { ownerId: from, deletedAt: null, stage: { notIn: ["WON", "LOST"] } }, data: { ownerId: toUserId } })).count,
       tasks: (await tx.task.updateMany({ where: { ownerId: from, deletedAt: null, status: { in: ["open", "in_progress"] }, relatedEntityType: { not: ENTITY } }, data: { ownerId: toUserId } })).count,
       renewals: (await tx.renewalItem.updateMany({ where: { ownerId: from, deletedAt: null, status: { notIn: ["cancelled"] } }, data: { ownerId: toUserId } })).count,
+      renewalLogins: held.length,
       clients: (await tx.client.updateMany({ where: { accountManagerId: from, status: { not: "churned" } }, data: { accountManagerId: toUserId } })).count,
       projects: (await tx.project.updateMany({ where: { pmId: from, deletedAt: null, stage: { notIn: ["closed", "cancelled"] } }, data: { pmId: toUserId } })).count,
       companies: (await tx.company.updateMany({ where: { accountManagerId: from }, data: { accountManagerId: toUserId } })).count,
     };
+    // REN-S9 / C-6: the record names the new holder; the login and 2FA device still have to move — a task each.
+    await tx.renewalItem.updateMany({ where: { id: { in: held.map((r) => r.id) }, credentialHolderUserId: from }, data: { credentialHolderUserId: toUserId } });
+    await tx.renewalItem.updateMany({ where: { id: { in: held.map((r) => r.id) }, twoFactorHolderUserId: from }, data: { twoFactorHolderUserId: toUserId } });
+    for (const r of held) {
+      await createSystemTask(tx, { sourceKey: `offboarding:${employeeId}:renewal-login:${r.id}`, source: "offboarding", title: `Move the login and 2FA device for ${r.name} from ${emp.fullName} to you, and update the vault reference`, ownerId: toUserId, dueAt: addWorkingDays(now, 1, cal), relatedEntityType: "RenewalItem", relatedEntityId: r.id, link: `/renewals/${r.id}` });
+    }
     await notify(tx, { userId: toUserId, type: "task.assigned", title: `You took over ${emp.fullName}'s work`, body: Object.entries(moved).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "Nothing open.", link: "/command" });
     const c = await tx.offboardingCase.findUnique({ where: { employeeId } });
     if (c) await tx.offboardingCase.update({ where: { id: c.id }, data: { ownershipReassignedAt: new Date() } });

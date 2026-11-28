@@ -62,6 +62,8 @@ export const STEP_UP_TYPES: ReadonlySet<ApprovalType> = new Set([
   "payroll_run",
   "invoice_void",
   "write_off",
+  // AST-02: writing off a lost or damaged asset is a money decision.
+  "asset_write_off",
 ]);
 
 const decimalString = z.string().regex(/^\d+(\.\d{1,2})?$/, "Use a plain amount, e.g. 50000 or 50000.00");

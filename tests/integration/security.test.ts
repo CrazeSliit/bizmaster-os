@@ -16,7 +16,8 @@ const meta = { ip: "203.0.113.5", userAgent: "vitest" };
 
 beforeEach(resetDb);
 
-describe("SEC-S1 user without 2FA logs in → forced setup, no other route accessible", () => {
+// HR-S2: a new hire signing in on day 1 is exactly this user — no 2FA yet.
+describe("SEC-S1 / HR-S2 user without 2FA logs in → forced setup, no other route accessible", () => {
   it("a fresh session of a user without 2FA is gated to /two-factor/setup for every app route", async () => {
     const user = await createUser(["owner"]);
     const sessionId = await createSession(user.id, "password", meta);

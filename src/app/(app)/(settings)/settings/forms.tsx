@@ -12,6 +12,7 @@ import {
   saveDigestAction,
   saveDueDateShiftAction,
   savePrefixesAction,
+  saveModuleSettingAction,
   saveRuleAction,
   saveWorkingWeekAction,
 } from "./actions";
@@ -440,5 +441,59 @@ export function RuleForm({ rules }: { rules: RuleRow[] }) {
         </div>
       </ActionForm>
     </div>
+  );
+}
+
+export type SettingField =
+  | { name: string; label: string; kind: "number"; hint?: string; step?: string }
+  | { name: string; label: string; kind: "switch"; hint?: string }
+  | { name: string; label: string; kind: "text"; hint?: string }
+  | { name: string; label: string; kind: "select"; options: { value: string; label: string }[]; hint?: string };
+
+/** One card of module rules: plain fields over one setting key (validated on the server). */
+export function ModuleSettingForm({ settingKey, fields, value, version, disabled }: { settingKey: string; fields: SettingField[]; value: Record<string, unknown>; version: number; disabled: boolean }) {
+  const id = settingKey.replace(/\W/g, "-");
+  return (
+    <ActionForm action={saveModuleSettingAction} aria-label={settingKey}>
+      {(state) => (
+        <fieldset disabled={disabled} className="flex flex-col gap-3">
+          <input type="hidden" name="settingKey" value={settingKey} />
+          <input type="hidden" name="version" value={version} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {fields.map((f) => {
+              const fid = `${id}-${f.name}`;
+              const v = value[f.name];
+              if (f.kind === "switch")
+                return (
+                  <label key={f.name} className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
+                    <Checkbox name={f.name} defaultChecked={v === true} /> {f.label}
+                  </label>
+                );
+              return (
+                <Field key={f.name} label={f.label} htmlFor={fid} hint={f.hint} error={fieldError(state, f.name)} className={f.kind === "text" ? "sm:col-span-2" : undefined}>
+                  {f.kind === "select" ? (
+                    <Select id={fid} name={f.name} defaultValue={typeof v === "string" ? v : ""}>
+                      {f.options.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : f.kind === "text" ? (
+                    <Textarea id={fid} name={f.name} defaultValue={typeof v === "string" ? v : ""} className="min-h-20" />
+                  ) : (
+                    <Input id={fid} name={f.name} inputMode="decimal" step={f.step} defaultValue={typeof v === "number" ? String(v) : ""} />
+                  )}
+                </Field>
+              );
+            })}
+          </div>
+          <ReadOnlyNote disabled={disabled} />
+          <div>
+            <SubmitButton size="sm">Save</SubmitButton>
+          </div>
+        </fieldset>
+      )}
+    </ActionForm>
   );
 }

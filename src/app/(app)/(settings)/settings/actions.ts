@@ -5,7 +5,7 @@ import { int, runAction, str } from "@/server/actions/run";
 import { ValidationError } from "@/server/errors";
 import { addHoliday, deleteHoliday, importHolidaysCsv } from "@/server/services/calendar";
 import { saveApprovalRule } from "@/server/services/approvals";
-import { getSetting, updateSetting } from "@/server/services/settings";
+import { SETTING_LABELS, getSetting, updateSetting, type SettingKey } from "@/server/services/settings";
 import { prisma } from "@/server/db";
 import { SEQUENCE_KEYS } from "@/lib/numbering";
 import type { ActionState } from "@/lib/action-state";
@@ -208,6 +208,48 @@ export async function saveRuleAction(_: ActionState | null, fd: FormData): Promi
           id ? int(fd, "version") : undefined,
         );
         return id ? "Rule updated." : "Rule added.";
+      },
+      ROUTE,
+    ),
+  );
+}
+
+/** Module rules edited on this page. Each value is validated by its setting schema in the service. */
+const MODULE_KEYS = [
+  "crm.assignment",
+  "crm.rules",
+  "finance.salesPaymentBadge",
+  "finance.reminders",
+  "finance.invoicing",
+  "finance.collection",
+  "hr.statutory",
+  "hr.payroll",
+  "ops.slaHours",
+] as const satisfies readonly SettingKey[];
+type ModuleKey = (typeof MODULE_KEYS)[number];
+
+export async function saveModuleSettingAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  return done(
+    await runAction(
+      fd,
+      async (actor) => {
+        const key = str(fd, "settingKey") as ModuleKey;
+        if (!MODULE_KEYS.includes(key)) throw new ValidationError("Unknown setting.");
+        let next: Record<string, unknown>;
+        if (key === "crm.assignment") {
+          const bySource: Record<string, string> = {};
+          for (const [k, v] of fd.entries()) if (k.startsWith("src_") && typeof v === "string" && v) bySource[k.slice(4)] = v;
+          next = { mode: str(fd, "mode"), bySource };
+        } else {
+          // Same shape as the stored value: numbers, switches and text.
+          const current = (await getSetting(prisma, key)) as Record<string, unknown>;
+          next = {};
+          for (const [k, v] of Object.entries(current)) {
+            next[k] = typeof v === "number" ? (str(fd, k) === "" ? Number.NaN : Number(str(fd, k))) : typeof v === "boolean" ? fd.get(k) === "on" : str(fd, k);
+          }
+        }
+        await updateSetting(actor, key, next, int(fd, "version"));
+        return `${SETTING_LABELS[key]} saved.`;
       },
       ROUTE,
     ),
