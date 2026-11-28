@@ -11,6 +11,7 @@ import { PrismaClient } from "@prisma/client";
 import { DEFAULT_MATRIX, ROLES, AREAS } from "../src/server/policies/matrix";
 import { hashSecret } from "../src/server/security/password";
 import { APPROVAL_RULES, BUSINESS_UNITS, DEMO_USERS, HOLIDAYS_2026 } from "./seed-data";
+import { seedModules, seedSopTemplates } from "./seed-modules";
 
 export async function seedReference(db: PrismaClient): Promise<void> {
   // Roles + access matrix (11.1). Missing cells are created; existing cells are left as configured.
@@ -53,6 +54,10 @@ export async function seedReference(db: PrismaClient): Promise<void> {
     data: HOLIDAYS_2026.map((h) => ({ ...h, date: new Date(`${h.date}T00:00:00Z`), verified: false })),
     skipDuplicates: true,
   });
+
+  // Module reference data (Section 13): categories, sources, catalog, templates, risks, rollout, rules …
+  await seedModules(db);
+  await seedSopTemplates(db);
 }
 
 export async function seedDemoUsers(db: PrismaClient, password?: string): Promise<void> {

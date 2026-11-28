@@ -13,6 +13,7 @@ import { logger } from "@/server/logger";
 import { dispatchPendingEvents } from "@/server/events/dispatcher";
 import { TIME_ZONE } from "@/config/brand";
 import { JOBS } from "@/jobs/schedule";
+import { runJob } from "@/server/automation/engine";
 
 const OUTBOX_POLL_MS = 2_000;
 
@@ -36,7 +37,8 @@ async function main() {
     await boss.schedule(job.name, job.cron, null, { tz: TIME_ZONE });
     await boss.work(job.name, async () => {
       const started = Date.now();
-      const result = await job.run(new Date());
+      // Jobs that belong to an automation rule run only while it (and the global switch) is on (AUT-E5).
+      const result = await runJob(job, new Date());
       logger.info({ job: job.name, ms: Date.now() - started, result }, "job done");
     });
   }

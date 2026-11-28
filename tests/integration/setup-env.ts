@@ -2,6 +2,8 @@
  * Runs in each integration worker before test files import the app, so the
  * Prisma client connects to the throwaway test database.
  */
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { inject } from "vitest";
 
 process.env.DATABASE_URL = inject("databaseUrl");
@@ -9,3 +11,5 @@ process.env.DATABASE_URL = inject("databaseUrl");
 process.env.FIELD_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 process.env.GOOGLE_WORKSPACE_DOMAIN = "bizmastersolutions.lk";
 delete process.env.SMTP_URL;
+// Uploaded files (receipts …) go to a throwaway directory.
+process.env.FILE_STORAGE_DIR ??= join(tmpdir(), "bizmaster-test-files");

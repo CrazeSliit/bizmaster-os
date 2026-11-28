@@ -1,0 +1,288 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requirePage } from "@/server/auth/next";
+import { NotFoundError } from "@/server/errors";
+import { prisma } from "@/server/db";
+import { getOpportunity } from "@/server/services/crm/pipeline";
+import { activeUserOptions } from "@/server/services/users";
+import { paymentBadgeForDeal } from "@/server/services/finance/payment-badge";
+import { PageHeader } from "@/components/shared/page-header";
+import { Disclosure } from "@/components/shared/disclosure";
+import { Card, CardHeader } from "@/components/ui/card";
+import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
+import { Badge } from "@/components/ui/badge";
+import { STAGE_LABELS, OPEN_STAGES, checkStageMove, STAGES } from "@/lib/crm";
+import { formatDate, formatDateTime, toLocalInput } from "@/lib/dates";
+import { formatMoney } from "@/lib/money";
+import { getSetting } from "@/server/services/settings";
+import { TIME_ZONE } from "@/config/brand";
+import { addDaysToKey, toDateKey } from "@/lib/workdays";
+import { PROPOSAL_STATUS } from "../../proposal-status";
+import { ActivityForm, LostForm, OpportunityFieldsForm, ProposalBuilder, ProposalStep, QualificationForm, ReopenForm, WonForm } from "../../forms";
+
+export const metadata: Metadata = { title: "Opportunity" };
+
+export default async function OpportunityPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+  const actor = await requirePage("app", "crm.opportunity");
+  const { id } = await params;
+  const { created } = await searchParams;
+  let data;
+  try {
+    data = await getOpportunity(actor, id);
+  } catch (e) {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  }
+  const { opp, facts, lead, lostReason, canEdit } = data;
+  const open = OPEN_STAGES.includes(opp.stage);
+  const [users, units, reasons, catalog, taxRates, rules, badge] = await Promise.all([
+    canEdit ? activeUserOptions(actor) : Promise.resolve([]),
+    prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
+    prisma.lostReason.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, label: true } }),
+    prisma.serviceCatalogItem.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    prisma.taxRate.findMany({ where: { active: true, appliesTo: "sales" }, orderBy: { name: "asc" } }),
+    getSetting(prisma, "crm.rules"),
+    opp.deal ? paymentBadgeForDeal(actor, opp.deal.id) : Promise.resolve(null),
+  ]);
+  const contacts = opp.company.contacts.map((c) => ({ id: c.id, name: `${c.name}${c.isDecisionMaker ? " (decision-maker)" : ""}` }));
+  const nextStage = STAGES[STAGES.indexOf(opp.stage) + 1];
+  const readiness = open && nextStage && nextStage !== "WON" && nextStage !== "LOST" ? checkStageMove(opp.stage, nextStage, facts) : null;
+  const defaultValidUntil = addDaysToKey(toDateKey(new Date(), TIME_ZONE), rules.defaultProposalValidityDays);
+  const catalogOptions = catalog.map((c) => ({ id: c.id, name: c.name, unitPrice: c.unitPrice?.toString() ?? null, isRecurring: c.isRecurring }));
+
+  return (
+    <>
+      <PageHeader eyebrow={`CRM · ${opp.number}`} title={opp.company.name} description={opp.title} icon="briefcase" accent="crm">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge className="bg-hero-foreground/10 text-hero-foreground">{STAGE_LABELS[opp.stage]}</Badge>
+          {opp.type !== "new_business" && <Badge className="bg-hero-foreground/10 text-hero-foreground">{opp.type}</Badge>}
+          {badge && <Badge className="bg-hero-foreground/10 text-hero-foreground">Payment: {badge}</Badge>}
+        </div>
+      </PageHeader>
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
+        <Link href="/crm" className="text-sm text-muted-foreground hover:text-foreground">
+          ← Pipeline
+        </Link>
+        {created && <Callout tone="success" role="status">Lead added. First contact is due {lead ? formatDateTime(lead.firstContactDueAt) : "within 1 working day"}.</Callout>}
+        {!canEdit && <Callout tone="info">Read-only — only Sales and the Owner change opportunities (CRM-S14).</Callout>}
+        {opp.reopenedFromId && (
+          <Callout tone="info">
+            Reopened from a lost opportunity —{" "}
+            <Link href={`/crm/opportunities/${opp.reopenedFromId}`} className="underline">
+              see its history
+            </Link>
+            .
+          </Callout>
+        )}
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader title="Summary" />
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-muted-foreground">Value</dt>
+                <dd>{opp.potentialValue ? formatMoney(opp.potentialValue, opp.currency) : "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Expected close</dt>
+                <dd>{opp.expectedCloseDate ? formatDate(opp.expectedCloseDate, "UTC") : "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Owner</dt>
+                <dd>{opp.owner.name}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Next action</dt>
+                <dd>
+                  {opp.nextAction ?? "—"}
+                  {opp.nextActionDueAt && (
+                    <span className="ml-2">
+                      <StatusBadge tone={dueTone(opp.nextActionDueAt)}>{formatDateTime(opp.nextActionDueAt)}</StatusBadge>
+                    </span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+            {opp.requirement && <p className="mt-4 text-sm whitespace-pre-line">{opp.requirement}</p>}
+            {opp.stage === "LOST" && (
+              <Callout tone="neutral" className="mt-4" title={`Lost — ${lostReason?.label ?? ""}`}>
+                {opp.lostNotes}
+                {opp.reengageAt ? ` · re-engage ${formatDate(opp.reengageAt, "UTC")}` : ""}
+              </Callout>
+            )}
+            {opp.deal && (
+              <Callout tone="success" className="mt-4" title={`Won — ${opp.deal.number}`}>
+                {formatMoney(opp.deal.finalValue, opp.deal.currency)} · {opp.deal.paymentTerms.replace(/_/g, "/")} · {opp.deal.lines.map((l) => l.description).join(", ")}
+              </Callout>
+            )}
+          </Card>
+          <Card>
+            <CardHeader title="Stage" description="Exit criteria are checked by the server (CRM-EXIT)" />
+            <ol className="flex flex-col gap-1 text-sm">
+              {OPEN_STAGES.map((s) => (
+                <li key={s} className={s === opp.stage ? "font-semibold" : STAGES.indexOf(s) < STAGES.indexOf(opp.stage) ? "text-muted-foreground" : ""}>
+                  {s === opp.stage ? "● " : STAGES.indexOf(s) < STAGES.indexOf(opp.stage) ? "✓ " : "○ "}
+                  {STAGE_LABELS[s]}
+                </li>
+              ))}
+            </ol>
+            {readiness && nextStage && (
+              <div className="mt-4 text-sm">
+                <p className="font-medium">To reach {STAGE_LABELS[nextStage]}:</p>
+                {readiness.missing.length === 0 ? (
+                  <p className="text-muted-foreground">Ready — move it on the pipeline board.</p>
+                ) : (
+                  <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                    {readiness.missing.map((m) => (
+                      <li key={m.key}>{m.message}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {canEdit && open && (
+          <>
+            <Disclosure title="Log an activity (call, meeting, visit, email, WhatsApp)" defaultOpen>
+              <ActivityForm companyId={opp.companyId} opportunityId={opp.id} contacts={opp.company.contacts.map((c) => ({ id: c.id, name: c.name }))} />
+            </Disclosure>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <Card>
+                <CardHeader title="Qualification" description="Need, budget, decision-maker, timeline — all four to reach Qualified" />
+                <QualificationForm
+                  id={opp.id}
+                  version={opp.version}
+                  values={{
+                    needKnown: opp.needKnown,
+                    needText: opp.needText ?? "",
+                    budgetKnown: opp.budgetKnown,
+                    budgetText: opp.budgetText ?? "",
+                    decisionMakerKnown: opp.decisionMakerKnown,
+                    decisionMakerText: opp.decisionMakerText ?? "",
+                    timelineKnown: opp.timelineKnown,
+                    timelineText: opp.timelineText ?? "",
+                  }}
+                />
+              </Card>
+              <Card>
+                <CardHeader title="Proposals" description="Versioned; the latest version counts" />
+                {opp.proposals.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No proposal yet.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2 text-sm">
+                    {opp.proposals.map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
+                        <Link href={`/crm/proposals/${p.id}`} className="hover:underline">
+                          {p.number} v{p.revision}
+                        </Link>
+                        <span className="text-xs text-muted-foreground">
+                          {formatMoney(p.amount, p.currency)} · {PROPOSAL_STATUS[p.status].label}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+            <Disclosure title={opp.proposals.length ? "Build a new proposal (use Revise on a sent one to keep its history)" : "Build a proposal from the service catalog"} icon="chevron">
+              <ProposalBuilder
+                mode="create"
+                opportunityId={opp.id}
+                catalog={catalogOptions}
+                taxRates={taxRates.map((t) => ({ id: t.id, name: `${t.name} (${t.ratePct.toString()}%)${t.verified ? "" : " · verify"}` }))}
+                contacts={contacts}
+                defaultValidUntil={defaultValidUntil}
+              />
+            </Disclosure>
+            <Disclosure title="Edit details" icon="chevron">
+              <OpportunityFieldsForm
+                id={opp.id}
+                version={opp.version}
+                users={users}
+                units={units}
+                contacts={contacts}
+                values={{
+                  title: opp.title,
+                  requirement: opp.requirement ?? "",
+                  potentialValue: opp.potentialValue?.toString() ?? "",
+                  currency: opp.currency,
+                  fxRate: opp.currency === "LKR" ? "" : opp.fxRate.toString(),
+                  expectedCloseDate: opp.expectedCloseDate?.toISOString().slice(0, 10) ?? "",
+                  ownerId: opp.ownerId,
+                  nextAction: opp.nextAction ?? "",
+                  nextActionDueAt: toLocalInput(opp.nextActionDueAt),
+                  type: opp.type,
+                  businessUnitId: opp.businessUnitId ?? "",
+                  primaryContactId: opp.primaryContactId ?? "",
+                }}
+              />
+            </Disclosure>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <Disclosure title="Mark won (contract + payment terms required)" icon="chevron">
+                <WonForm id={opp.id} version={opp.version} catalog={catalogOptions} value={opp.potentialValue?.toString() ?? ""} currency={opp.currency} />
+              </Disclosure>
+              <Disclosure title="Mark lost" icon="chevron">
+                <LostForm id={opp.id} version={opp.version} reasons={reasons.map((r) => ({ id: r.id, name: r.label }))} />
+              </Disclosure>
+            </div>
+          </>
+        )}
+        {canEdit && opp.stage === "LOST" && <ReopenForm id={opp.id} />}
+
+        <Card>
+          <CardHeader title="Activity" />
+          {opp.activities.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No activity yet — log the first contact.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {opp.activities.map((a) => (
+                <li key={a.id} className="border-l-2 border-border pl-3 text-sm">
+                  <p className="font-medium">
+                    {a.type}: {a.subject} {a.twoWay && <Badge variant="outline">two-way</Badge>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDateTime(a.occurredAt)} · {a.owner.name}
+                    {a.contact ? ` · with ${a.contact.name}` : ""}
+                    {a.outcome ? ` · ${a.outcome}` : ""}
+                  </p>
+                  {a.notes && <p className="mt-1 whitespace-pre-line">{a.notes}</p>}
+                  {a.nextAction && <p className="mt-1 text-xs">Next: {a.nextAction}{a.nextFollowUpAt ? ` · ${formatDateTime(a.nextFollowUpAt)}` : ""}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card>
+          <CardHeader title="Stage history" />
+          <ul className="flex flex-col gap-1 text-sm">
+            {opp.stageChanges.map((s) => (
+              <li key={s.id} className="text-muted-foreground">
+                {formatDateTime(s.at)} — {s.fromStage ? `${STAGE_LABELS[s.fromStage]} → ` : ""}
+                {STAGE_LABELS[s.toStage]}
+                {s.note ? ` (${s.note})` : ""}
+              </li>
+            ))}
+          </ul>
+        </Card>
+        {canEdit && opp.proposals.some((p) => p.status === "sent" || p.status === "viewed") && (
+          <Card>
+            <CardHeader title="Client decision on the latest proposal" />
+            <div className="flex flex-wrap gap-2">
+              {opp.proposals
+                .filter((p) => p.status === "sent" || p.status === "viewed")
+                .map((p) => (
+                  <div key={p.id} className="flex gap-2">
+                    <ProposalStep id={p.id} version={p.version} step="accepted" label={`Accepted (v${p.revision})`} variant="primary" />
+                    <ProposalStep id={p.id} version={p.version} step="rejected" label="Rejected" />
+                  </div>
+                ))}
+            </div>
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}

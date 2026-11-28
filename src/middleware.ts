@@ -10,7 +10,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { PATH_HEADER } from "@/server/auth/path-header";
 
-const PUBLIC_PREFIXES = ["/login", "/api/auth", "/api/health", "/_next", "/brand", "/favicon", "/icon", "/apple-icon"];
+// /api/webhooks authenticates each request itself (HMAC signature).
+const PUBLIC_PREFIXES = ["/login", "/api/auth", "/api/health", "/api/webhooks", "/_next", "/brand", "/favicon", "/icon", "/apple-icon"];
 const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
 
 function next(req: NextRequest) {

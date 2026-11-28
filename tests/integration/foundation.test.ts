@@ -22,7 +22,7 @@ import {
   setMyQuietHours,
   unreadCount,
 } from "@/server/services/notifications";
-import { listSettings, readSetting, updateSetting, canEditSetting } from "@/server/services/settings";
+import { SETTING_SCHEMAS, listSettings, readSetting, updateSetting, canEditSetting } from "@/server/services/settings";
 import {
   addHoliday,
   deleteHoliday,
@@ -338,7 +338,7 @@ describe("1.4 / 5.4 settings and calendar", () => {
     expect(canEditSetting(admin.actor, "calendar.workingWeek")).toBe(true);
     expect(canEditSetting(admin.actor, "approvals.timing")).toBe(false);
     await expect(listSettings(sales.actor)).rejects.toThrow(ForbiddenError);
-    expect((await listSettings(admin.actor)).length).toBe(5);
+    expect((await listSettings(admin.actor)).length).toBe(Object.keys(SETTING_SCHEMAS).length);
   });
 
   it("maintains holidays and imports the yearly CSV all-or-nothing", async () => {

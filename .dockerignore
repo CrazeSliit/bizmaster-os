@@ -9,3 +9,4 @@ test-results
 !.env.example
 .next-e2e
 .pgdata
+storage

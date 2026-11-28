@@ -954,3 +954,18 @@ ownership matter more than software.
 - The golden-path E2E (13 stages) passes for all roles.
 - The access-matrix test proves every role/module combination of Section 11.1.
 - The owner can log in, see today's priorities on one screen in under 5 minutes, and nothing in the business needs to be remembered personally: **the system remembers the process — what happened, who owns the next action, when it is due, what must be paid, what must be renewed, what must be delivered and what needs management attention.**
+
+
+
+
+
+Login: http://localhost:3000
+Password for all demo accounts: _QS26FSVNFs5AdtwFzewTEUhmADsyD3a
+
+Role	Email
+Owner	owner@demo.bizmaster.local
+Admin	admin@demo.bizmaster.local
+Sales	sales1@demo.bizmaster.local, sales2@demo.bizmaster.local
+Finance	finance@demo.bizmaster.local
+HR	hr@demo.bizmaster.local
+Project team	pm1@demo.bizmaster.local, pm2@demo.bizmaster.local, pm3@demo.bizmaster.local

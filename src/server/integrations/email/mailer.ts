@@ -1,7 +1,7 @@
 /**
- * Outbound email adapter (3.1). M1 ships the SMTP transport (SMTP_URL);
- * the Gmail API transport (service account) is added with the Google
- * integrations in M3 behind the same interface. Tests inject a fake.
+ * Outbound email adapter (3.1). SMTP transport (SMTP_URL); a Gmail API
+ * transport (service account) can sit behind the same interface. Tests
+ * inject a fake.
  */
 import nodemailer from "nodemailer";
 
@@ -9,6 +9,7 @@ export interface OutboundEmail {
   to: string;
   subject: string;
   text: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
 }
 
 export interface Mailer {
@@ -23,7 +24,7 @@ export function smtpMailer(url: string): Mailer {
   return {
     name: "smtp",
     async send(m) {
-      await transport.sendMail({ from: FROM, to: m.to, subject: m.subject, text: m.text });
+      await transport.sendMail({ from: FROM, to: m.to, subject: m.subject, text: m.text, attachments: m.attachments });
     },
   };
 }

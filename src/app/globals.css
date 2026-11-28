@@ -47,6 +47,10 @@
   --chart-3: #666666;
   --chart-4: #333333;
   --chart-5: #999999;
+  /* pipeline-by-stage chart (MGT-07): open stages, Won (green), Lost (muted) — validated with the dataviz checks */
+  --chart-pipeline: #7a3aa8;
+  --chart-won: #16a34a;
+  --chart-lost: #666666;
   --font-sans: "Inter Variable", "Inter", "Open Sans", sans-serif;
   --font-serif: "Merriweather", serif;
   --font-mono: Menlo, monospace;
@@ -101,6 +105,9 @@
   --chart-2: #ffffff;
   --chart-3: #cccccc;
   --chart-4: #666666;
+  --chart-pipeline: #9d6bc9;
+  --chart-won: #22a355;
+  --chart-lost: #9a9a9a;
 }
 
 /* Expose tokens as Tailwind utilities: bg-primary, text-muted-foreground, border-module-crm … */
@@ -140,6 +147,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-pipeline: var(--chart-pipeline);
+  --color-chart-won: var(--chart-won);
+  --color-chart-lost: var(--chart-lost);
   --color-module-management: var(--module-management);
   --color-module-crm: var(--module-crm);
   --color-module-finance: var(--module-finance);

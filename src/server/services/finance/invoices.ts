@@ -1,0 +1,695 @@
+/**
+ * Invoices — the invoice-to-cash cycle (FIN-01..04, FIN-06, FIN-S1/S2/S6, REN-06/S11).
+ *
+ *  draft → approved (gap-free INV number, issue date, FX rate) → sent (branded
+ *  PDF, DOC-02 name, email) → partly_paid / paid / overdue; void and write-off
+ *  only with the Owner's approval. An approved invoice never changes —
+ *  corrections are credit notes plus a new invoice (FIN-S6).
+ *
+ *  Reminders (FIN-04): −3, 0, +7, +14, +30 days around the due date become
+ *  collection tasks for the account owner; +30 escalates to the Owner. The first
+ *  reminder is emailed automatically only when Settings allow it.
+ */
+import { z } from "zod";
+import type { Invoice, InvoiceStatus, Prisma } from "@prisma/client";
+import { prisma, type Tx } from "@/server/db";
+import { writeAudit } from "@/server/audit/logger";
+import { emitEvent } from "@/server/events/outbox";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { requireArea, requireHuman, requireStepUp } from "@/server/policies/access";
+import type { Actor, UserActor } from "@/server/policies/actor";
+import { requestApproval } from "@/server/services/approvals";
+import { loadCalendar } from "@/server/services/calendar";
+import { storeGeneratedFile } from "@/server/services/generated-files";
+import { notify } from "@/server/services/notifications";
+import { allocateNumber } from "@/server/services/numbering";
+import { getSetting } from "@/server/services/settings";
+import { closeTasksFor, createSystemTask, endOfDay } from "@/server/services/tasks";
+import { assertPeriodOpen } from "@/server/services/finance/period";
+import { priceLines } from "@/server/services/finance/pricing";
+import { configuredMailer } from "@/server/integrations/email/mailer";
+import { renderInvoicePdf } from "@/pdf/invoice";
+import { BASE_CURRENCY, TIME_ZONE } from "@/config/brand";
+import { documentName } from "@/lib/naming";
+import { dec, isCurrencyCode, roundMoney } from "@/lib/money";
+import { dateOnly } from "@/lib/periods";
+import { addDaysToKey, addWorkingDays, toDateKey } from "@/lib/workdays";
+
+const ENTITY = "Invoice";
+/** FIN-04: days relative to the due date. */
+export const REMINDER_STEPS = [-3, 0, 7, 14, 30] as const;
+export const COLLECTIBLE: InvoiceStatus[] = ["sent", "partly_paid", "overdue"];
+/** Statuses the client has been asked to pay (or will be, once sent). */
+export const ISSUED: InvoiceStatus[] = ["approved", "sent", "partly_paid", "paid", "overdue"];
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const AMOUNT = /^\d+(\.\d{1,2})?$/;
+const keyOf = (d: Date) => d.toISOString().slice(0, 10);
+const daysBetween = (fromKey: string, toKey: string) => Math.round((dateOnly(toKey).getTime() - dateOnly(fromKey).getTime()) / 86400_000);
+
+export function outstandingOf(i: Pick<Invoice, "total" | "amountPaid" | "creditApplied">): Prisma.Decimal {
+  return roundMoney(i.total.minus(i.amountPaid).minus(i.creditApplied));
+}
+
+const lineInput = z.object({
+  description: z.string().trim().min(2, "Describe the line").max(300),
+  quantity: z.string().regex(AMOUNT, "Quantity"),
+  unitPrice: z.string().regex(AMOUNT, "Unit price"),
+  taxRateId: z.string().optional(),
+  catalogItemId: z.string().optional(),
+});
+
+export const invoiceInput = z.object({
+  companyId: z.string().min(1, "Choose the client"),
+  dealId: z.string().optional(),
+  projectId: z.string().optional(),
+  milestoneId: z.string().optional(),
+  renewalId: z.string().optional(),
+  scheduleLabel: z.string().trim().max(80).optional(),
+  dueDate: z.string().regex(DATE, "Pick the due date"),
+  currency: z.string().default(BASE_CURRENCY),
+  fxRate: z.string().regex(/^\d+(\.\d{1,6})?$/, "Rate to LKR").optional(),
+  discountPct: z.string().regex(AMOUNT).default("0"),
+  lines: z.array(lineInput).min(1, "Add at least one line").max(50),
+  paymentInstructions: z.string().trim().max(1000).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  ownerId: z.string().optional(),
+  /** Created as "ready" when its milestone was accepted (OPS-S5). */
+  ready: z.boolean().optional(),
+});
+export type InvoiceInput = z.input<typeof invoiceInput>;
+
+function parseInvoice(raw: InvoiceInput) {
+  const p = invoiceInput.safeParse(raw);
+  if (!p.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const i of p.error.issues) fieldErrors[i.path.join(".") || "_"] = i.message;
+    throw new ValidationError(p.error.issues[0]?.message ?? "Invalid invoice", fieldErrors);
+  }
+  const input = p.data;
+  input.currency = input.currency.toUpperCase();
+  if (!isCurrencyCode(input.currency)) throw new ValidationError("Use a 3-letter currency code.", { currency: "Invalid" });
+  if (input.currency !== BASE_CURRENCY && !input.fxRate) throw new ValidationError(`Enter the ${input.currency} → LKR rate (FIN-03).`, { fxRate: "Required" });
+  return input;
+}
+
+async function requireFinance(actor: Actor, action: string, entityId?: string): Promise<UserActor> {
+  const ctx = { action, entityType: ENTITY, entityId };
+  const user = await requireHuman(actor, ctx);
+  await requireArea(actor, "finance", "full", ctx);
+  return user;
+}
+
+async function defaultOwner(tx: Tx, companyId: string, fallback: string | null): Promise<string> {
+  const company = await tx.company.findUnique({ where: { id: companyId }, select: { accountManagerId: true, client: { select: { accountManagerId: true } } } });
+  const candidate = company?.client?.accountManagerId ?? company?.accountManagerId ?? fallback;
+  if (candidate) return candidate;
+  const owner = await tx.user.findFirst({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, orderBy: { createdAt: "asc" } });
+  if (!owner) throw new ValidationError("No account owner for this invoice.");
+  return owner.id;
+}
+
+/**
+ * Create a draft inside the caller's transaction — used by Finance and by the
+ * system (deal won → schedule drafts, milestone accepted, client-billable renewal).
+ */
+export async function createInvoiceDraftTx(tx: Tx, actor: Actor, raw: InvoiceInput, now: Date = new Date()): Promise<Invoice> {
+  const input = parseInvoice(raw);
+  const company = await tx.company.findFirst({ where: { id: input.companyId, deletedAt: null } });
+  if (!company) throw new ValidationError("Client not found.", { companyId: "Not found" });
+  const t = await priceLines(tx, input.lines, input.discountPct);
+  if (t.total.lte(0)) throw new ValidationError("The invoice total must be above zero.");
+  const settings = await getSetting(tx, "finance.invoicing");
+  const ownerId = input.ownerId ?? (await defaultOwner(tx, company.id, actor.kind === "user" ? actor.userId : null));
+  const cal = await loadCalendar(tx);
+  const inv = await tx.invoice.create({
+    data: {
+      companyId: company.id,
+      dealId: input.dealId ?? null,
+      projectId: input.projectId ?? null,
+      milestoneId: input.milestoneId ?? null,
+      renewalId: input.renewalId ?? null,
+      scheduleLabel: input.scheduleLabel ?? null,
+      dueDate: dateOnly(input.dueDate),
+      currency: input.currency,
+      fxRate: dec(input.currency === BASE_CURRENCY ? "1" : input.fxRate!),
+      subtotal: t.subtotal,
+      discountTotal: t.discountAmount,
+      taxTotal: t.taxTotal,
+      total: t.total,
+      status: input.ready ? "ready" : "draft",
+      paymentInstructions: input.paymentInstructions || settings.paymentInstructions || null,
+      notes: input.notes ?? null,
+      ownerId,
+      nextAction: "Review and approve the invoice",
+      nextActionDueAt: addWorkingDays(now, 1, cal),
+      createdById: actor.kind === "user" ? actor.userId : null,
+      lines: { create: t.lines.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, taxRateId: l.taxRateId, taxAmount: l.taxAmount, lineTotal: l.lineTotal, sortOrder: l.sortOrder })) },
+    },
+  });
+  await writeAudit(tx, { actor, action: "invoice.draft", entityType: ENTITY, entityId: inv.id, after: { companyId: inv.companyId, total: inv.total.toString(), currency: inv.currency, dealId: inv.dealId, renewalId: inv.renewalId } });
+  await emitEvent(tx, { type: "invoice.created", entityType: ENTITY, entityId: inv.id, actor, payload: { companyId: inv.companyId, dealId: inv.dealId, ownerId } });
+  return inv;
+}
+
+export async function createInvoiceDraft(actor: Actor, raw: InvoiceInput, now: Date = new Date()) {
+  await requireFinance(actor, "invoice.draft");
+  return prisma.$transaction((tx) => createInvoiceDraftTx(tx, actor, raw, now));
+}
+
+function immutable(status: InvoiceStatus): string | null {
+  if (status === "draft" || status === "ready") return null;
+  if (status === "void" || status === "written_off") return `This invoice is ${status.replace("_", " ")}.`;
+  return "An approved invoice can't be edited — issue a credit note and a corrected invoice instead (FIN-S6).";
+}
+
+export async function updateInvoiceDraft(actor: Actor, id: string, raw: InvoiceInput, version: number, now: Date = new Date()) {
+  await requireFinance(actor, "invoice.update", id);
+  const before = await prisma.invoice.findUnique({ where: { id }, include: { lines: true } });
+  if (!before) throw new NotFoundError("Invoice not found.");
+  const blocked = immutable(before.status);
+  if (blocked) throw new ValidationError(blocked);
+  const input = parseInvoice({ ...raw, companyId: before.companyId });
+  return prisma.$transaction(async (tx) => {
+    const t = await priceLines(tx, input.lines, input.discountPct);
+    if (t.total.lte(0)) throw new ValidationError("The invoice total must be above zero.");
+    const res = await tx.invoice.updateMany({
+      where: { id, version, status: { in: ["draft", "ready"] } },
+      data: {
+        dueDate: dateOnly(input.dueDate),
+        currency: input.currency,
+        fxRate: dec(input.currency === BASE_CURRENCY ? "1" : input.fxRate!),
+        subtotal: t.subtotal,
+        discountTotal: t.discountAmount,
+        taxTotal: t.taxTotal,
+        total: t.total,
+        scheduleLabel: input.scheduleLabel ?? before.scheduleLabel,
+        paymentInstructions: input.paymentInstructions ?? before.paymentInstructions,
+        notes: input.notes ?? null,
+        ...(input.ownerId ? { ownerId: input.ownerId } : {}),
+        version: { increment: 1 },
+      },
+    });
+    if (res.count === 0) throw new ConflictError();
+    await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
+    await tx.invoiceLine.createMany({ data: t.lines.map((l) => ({ invoiceId: id, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, taxRateId: l.taxRateId, taxAmount: l.taxAmount, lineTotal: l.lineTotal, sortOrder: l.sortOrder })) });
+    const after = await tx.invoice.findUniqueOrThrow({ where: { id } });
+    await writeAudit(tx, { actor, action: "invoice.update", entityType: ENTITY, entityId: id, before: { total: before.total.toString(), dueDate: keyOf(before.dueDate) }, after: { total: after.total.toString(), dueDate: keyOf(after.dueDate) }, meta: { at: now } });
+    return after;
+  });
+}
+
+/** FIN-S1: Finance approves — the gap-free number, issue date and rate are fixed now. */
+export async function approveInvoice(actor: Actor, id: string, version: number, now: Date = new Date()) {
+  const user = await requireFinance(actor, "invoice.approve", id);
+  requireStepUp(user, now);
+  const inv = await prisma.invoice.findUnique({ where: { id } });
+  if (!inv) throw new NotFoundError("Invoice not found.");
+  if (inv.status !== "draft" && inv.status !== "ready") throw new ValidationError(`This invoice is already ${inv.status.replace("_", " ")}.`);
+  const issueKey = toDateKey(now, TIME_ZONE);
+  if (keyOf(inv.dueDate) < issueKey) throw new ValidationError("The due date is before today — change it first.", { dueDate: "Today or later" });
+  await assertPeriodOpen(prisma, dateOnly(issueKey));
+  const cal = await loadCalendar();
+  return prisma.$transaction(async (tx) => {
+    const number = await allocateNumber(tx, "INV", now);
+    const res = await tx.invoice.updateMany({
+      where: { id, version, status: { in: ["draft", "ready"] } },
+      data: { number, issueDate: dateOnly(issueKey), status: "approved", approvedAt: now, approvedById: user.userId, nextAction: `Send invoice ${number}`, nextActionDueAt: endOfDay(issueKey, cal), version: { increment: 1 } },
+    });
+    if (res.count === 0) throw new ConflictError();
+    const after = await tx.invoice.findUniqueOrThrow({ where: { id } });
+    await writeAudit(tx, { actor, action: "invoice.approve", entityType: ENTITY, entityId: id, after: { number, issueDate: issueKey, total: after.total.toString(), currency: after.currency, fxRate: after.fxRate.toString() } });
+    await emitEvent(tx, { type: "invoice.approved", entityType: ENTITY, entityId: id, actor, payload: { number, companyId: after.companyId } });
+    return after;
+  });
+}
+
+async function recipientFor(inv: { companyId: string; dealId: string | null }) {
+  if (inv.dealId) {
+    const deal = await prisma.deal.findUnique({ where: { id: inv.dealId }, select: { opportunity: { select: { primaryContactId: true } } } });
+    const cid = deal?.opportunity.primaryContactId;
+    if (cid) {
+      const c = await prisma.contact.findUnique({ where: { id: cid } });
+      if (c?.email) return { name: c.name, email: c.email };
+    }
+  }
+  const contacts = await prisma.contact.findMany({ where: { companyId: inv.companyId, deletedAt: null, email: { not: null } }, orderBy: [{ isDecisionMaker: "desc" }, { createdAt: "asc" }], take: 1 });
+  if (contacts[0]?.email) return { name: contacts[0].name, email: contacts[0].email };
+  const company = await prisma.company.findUnique({ where: { id: inv.companyId }, select: { name: true, email: true } });
+  return company?.email ? { name: company.name, email: company.email } : null;
+}
+
+async function pdfFor(inv: Invoice & { lines: { description: string; quantity: Prisma.Decimal; unitPrice: Prisma.Decimal; taxAmount: Prisma.Decimal; lineTotal: Prisma.Decimal }[] }, company: { name: string; address: string | null; email: string | null }) {
+  return renderInvoicePdf({
+    docTitle: "Invoice",
+    number: inv.number!,
+    issueDate: keyOf(inv.issueDate!),
+    dueDate: keyOf(inv.dueDate),
+    billTo: company.name,
+    billToLines: [company.address, company.email].filter((x): x is string => !!x),
+    reference: inv.scheduleLabel,
+    currency: inv.currency,
+    fxNote: inv.currency === BASE_CURRENCY ? null : `Rate on the issue date: 1 ${inv.currency} = LKR ${inv.fxRate.toString()}`,
+    lines: inv.lines.map((l) => ({ description: l.description, quantity: l.quantity.toString(), unitPrice: l.unitPrice.toString(), tax: l.taxAmount.toString(), lineTotal: l.lineTotal.toString() })),
+    subtotal: inv.subtotal.toString(),
+    discountAmount: inv.discountTotal.toString(),
+    taxTotal: inv.taxTotal.toString(),
+    total: inv.total.toString(),
+    paymentInstructions: inv.paymentInstructions,
+    notes: inv.notes,
+  });
+}
+
+/** FIN-S1: send — branded PDF named per DOC-02, emailed when a transport is configured; collection clock starts. */
+export async function sendInvoice(actor: Actor, id: string, version: number, now: Date = new Date()) {
+  const user = await requireFinance(actor, "invoice.send", id);
+  const inv = await prisma.invoice.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } }, company: true } });
+  if (!inv) throw new NotFoundError("Invoice not found.");
+  if (inv.status !== "approved") throw new ValidationError(inv.status === "draft" || inv.status === "ready" ? "Approve the invoice first." : `This invoice is already ${inv.status.replace("_", " ")}.`);
+  const pdf = await pdfFor(inv, inv.company);
+  const fileName = documentName({ date: keyOf(inv.issueDate!), party: inv.company.name, docType: `Invoice ${inv.number}`, version: "1.0", extension: "pdf" });
+  const to = await recipientFor(inv);
+  const cal = await loadCalendar();
+  const result = await prisma.$transaction(async (tx) => {
+    const fileId = await storeGeneratedFile(tx, user, { name: fileName, bytes: pdf, contentType: "application/pdf" }, { entityType: ENTITY, entityId: id });
+    const res = await tx.invoice.updateMany({
+      where: { id, version, status: "approved" },
+      data: { status: "sent", sentAt: now, fileId, nextAction: `Collect payment of ${inv.number}`, nextActionDueAt: endOfDay(keyOf(inv.dueDate), cal), version: { increment: 1 } },
+    });
+    if (res.count === 0) throw new ConflictError();
+    await writeAudit(tx, { actor, action: "invoice.send", entityType: ENTITY, entityId: id, after: { fileName, to: to?.email ?? null } });
+    await emitEvent(tx, { type: "invoice.sent", entityType: ENTITY, entityId: id, actor, payload: { number: inv.number, companyId: inv.companyId, dealId: inv.dealId } });
+    return { fileId, fileName };
+  });
+  let emailed = false;
+  const mailer = configuredMailer();
+  if (mailer && to) {
+    await mailer.send({
+      to: to.email,
+      subject: `Invoice ${inv.number} from BIZmaster Solutions`,
+      text: `Dear ${to.name},\n\nPlease find invoice ${inv.number} attached, due on ${keyOf(inv.dueDate)}.\n\n${inv.paymentInstructions ?? ""}\n\nBIZmaster Solutions | More Scale. Less Complexity.`,
+      attachments: [{ filename: fileName, content: pdf, contentType: "application/pdf" }],
+    });
+    emailed = true;
+  }
+  return { ...result, emailed, recipient: to?.email ?? null };
+}
+
+/** Discard a draft that was never approved (no number was used). */
+export async function discardDraft(actor: Actor, id: string, reason: string, version: number) {
+  await requireFinance(actor, "invoice.discard", id);
+  if (reason.trim().length < 3) throw new ValidationError("Give a reason.", { reason: "Required" });
+  return prisma.$transaction(async (tx) => {
+    const res = await tx.invoice.updateMany({ where: { id, version, status: { in: ["draft", "ready"] } }, data: { status: "void", voidReason: reason.trim(), nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+    if (res.count === 0) throw new ConflictError("This draft changed or is no longer a draft.");
+    await closeTasksFor(tx, ENTITY, id, "cancelled", new Date());
+    await writeAudit(tx, { actor, action: "invoice.discard", entityType: ENTITY, entityId: id, meta: { reason } });
+    return tx.invoice.findUniqueOrThrow({ where: { id } });
+  });
+}
+
+/** Settle the invoice's status from its balance after a payment, credit or reversal. */
+export async function settleStatus(tx: Tx, invoiceId: string, now: Date): Promise<Invoice> {
+  const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+  if (!["sent", "partly_paid", "overdue", "paid", "approved"].includes(inv.status)) return inv;
+  const out = outstandingOf(inv);
+  let status: InvoiceStatus;
+  if (out.lte(0)) status = inv.amountPaid.gt(0) ? "paid" : "void";
+  else if (keyOf(inv.dueDate) < toDateKey(now, TIME_ZONE)) status = "overdue";
+  else if (inv.amountPaid.gt(0)) status = "partly_paid";
+  else status = inv.status === "approved" ? "approved" : "sent";
+  const settled = out.lte(0);
+  const collectBy = inv.nextActionDueAt ?? endOfDay(keyOf(inv.dueDate), await loadCalendar(tx));
+  const updated = await tx.invoice.update({
+    where: { id: invoiceId },
+    data: {
+      status,
+      ...(settled ? { nextAction: null, nextActionDueAt: null } : { nextAction: `Collect the balance of ${inv.number} (${inv.currency} ${out.toFixed(2)})`, nextActionDueAt: collectBy }),
+      ...(status === "void" && inv.status !== "void" ? { voidReason: "Fully credited" } : {}),
+      version: { increment: 1 },
+    },
+  });
+  if (settled) await closeTasksFor(tx, ENTITY, invoiceId, "done", now);
+  return updated;
+}
+
+/** FIN-S6: credit note against an issued invoice (gap-free CN number); a corrected invoice is a new draft. */
+export async function createCreditNote(actor: Actor, invoiceId: string, input: { amount: string; reason: string }, now: Date = new Date()) {
+  const user = await requireFinance(actor, "invoice.credit_note", invoiceId);
+  requireStepUp(user, now);
+  if (!AMOUNT.test(input.amount) || dec(input.amount).lte(0)) throw new ValidationError("Enter the credit amount.", { amount: "Above zero" });
+  if (input.reason.trim().length < 5) throw new ValidationError("Explain why (at least 5 characters).", { reason: "Required" });
+  const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, include: { company: true } });
+  if (!inv) throw new NotFoundError("Invoice not found.");
+  if (!["sent", "partly_paid", "overdue"].includes(inv.status)) throw new ValidationError("Credit notes are issued against sent, unpaid invoices.");
+  const out = outstandingOf(inv);
+  if (dec(input.amount).gt(out)) throw new ValidationError(`The credit can't exceed the balance of ${inv.currency} ${out.toFixed(2)}.`, { amount: "Too high" });
+  await assertPeriodOpen(prisma, dateOnly(toDateKey(now, TIME_ZONE)));
+  return prisma.$transaction(async (tx) => {
+    const number = await allocateNumber(tx, "CN", now);
+    // Rendered inside the transaction: the gap-free number exists only once it commits.
+    const pdf = await renderInvoicePdf({
+      docTitle: "Credit note",
+      number,
+      issueDate: toDateKey(now, TIME_ZONE),
+      billTo: inv.company.name,
+      billToLines: [inv.company.address, inv.company.email].filter((x): x is string => !!x),
+      reference: `Against invoice ${inv.number}`,
+      currency: inv.currency,
+      lines: [{ description: input.reason.trim(), quantity: "1", unitPrice: input.amount, tax: "0", lineTotal: input.amount }],
+      subtotal: input.amount,
+      discountAmount: "0",
+      taxTotal: "0",
+      total: input.amount,
+    });
+    const cn = await tx.creditNote.create({ data: { number, invoiceId, amount: dec(input.amount), currency: inv.currency, reason: input.reason.trim(), status: "approved", approvedById: user.userId, approvedAt: now, createdById: user.userId } });
+    await storeGeneratedFile(tx, user, { name: documentName({ date: toDateKey(now, TIME_ZONE), party: inv.company.name, docType: `CreditNote ${number}`, version: "1.0", extension: "pdf" }), bytes: pdf, contentType: "application/pdf" }, { entityType: "CreditNote", entityId: cn.id });
+    await tx.invoice.update({ where: { id: invoiceId }, data: { creditApplied: { increment: dec(input.amount) } } });
+    const after = await settleStatus(tx, invoiceId, now);
+    await writeAudit(tx, { actor, action: "invoice.credit_note", entityType: ENTITY, entityId: invoiceId, after: { creditNote: number, amount: input.amount, status: after.status }, meta: { reason: input.reason } });
+    return { creditNote: cn, invoice: after };
+  });
+}
+
+/** FIN-S6: a corrected invoice starts as a copy of the original's lines. */
+export async function duplicateInvoice(actor: Actor, id: string, now: Date = new Date()) {
+  await requireFinance(actor, "invoice.duplicate", id);
+  const inv = await prisma.invoice.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } } } });
+  if (!inv) throw new NotFoundError("Invoice not found.");
+  const settings = await getSetting(prisma, "finance.invoicing");
+  const dueKey = addDaysToKey(toDateKey(now, TIME_ZONE), settings.defaultDueDays);
+  return prisma.$transaction((tx) =>
+    createInvoiceDraftTx(
+      tx,
+      actor,
+      {
+        companyId: inv.companyId,
+        dealId: inv.dealId ?? undefined,
+        projectId: inv.projectId ?? undefined,
+        scheduleLabel: inv.scheduleLabel ?? undefined,
+        dueDate: keyOf(inv.dueDate) < dueKey ? dueKey : keyOf(inv.dueDate),
+        currency: inv.currency,
+        fxRate: inv.currency === BASE_CURRENCY ? undefined : inv.fxRate.toString(),
+        lines: inv.lines.map((l) => ({ description: l.description, quantity: l.quantity.toString(), unitPrice: l.unitPrice.toString(), taxRateId: l.taxRateId ?? undefined })),
+        paymentInstructions: inv.paymentInstructions ?? undefined,
+        notes: inv.number ? `Replaces invoice ${inv.number}.` : inv.notes ?? undefined,
+        ownerId: inv.ownerId,
+      },
+      now,
+    ),
+  );
+}
+
+/** FIN-02/06: voiding an issued, unpaid invoice and writing off a bad debt go to the Owner. */
+export async function requestVoid(actor: Actor, id: string, reason: string, now: Date = new Date()) {
+  await requireFinance(actor, "invoice.request_void", id);
+  if (reason.trim().length < 5) throw new ValidationError("Explain why (at least 5 characters).", { reason: "Required" });
+  const inv = await prisma.invoice.findUnique({ where: { id }, include: { company: true } });
+  if (!inv) throw new NotFoundError("Invoice not found.");
+  if (!["approved", "sent", "overdue"].includes(inv.status) || inv.amountPaid.gt(0) || inv.creditApplied.gt(0)) {
+    throw new ValidationError("Only an issued invoice with no payments or credits can be voided — otherwise use a credit note.");
+  }
+  if (inv.voidApprovalId) {
+    const open = await prisma.approvalRequest.findUnique({ where: { id: inv.voidApprovalId } });
+    if (open?.status === "pending") throw new ValidationError("A void request is already waiting for the Owner.");
+  }
+  const approval = await requestApproval(actor, { type: "invoice_void", subjectType: ENTITY, subjectId: id, title: `Void ${inv.number}: ${inv.company.name}`, reason: reason.trim(), amount: inv.total.toFixed(2), currency: inv.currency, fxRate: inv.fxRate.toString() }, now);
+  await prisma.$transaction(async (tx) => {
+    await tx.invoice.update({ where: { id }, data: { voidApprovalId: approval.id, voidReason: reason.trim(), version: { increment: 1 } } });
+    await writeAudit(tx, { actor, action: "invoice.request_void", entityType: ENTITY, entityId: id, meta: { approvalId: approval.id, reason } });
+  });
+  return approval;
+}
+
+export async function requestWriteOff(actor: Actor, id: string, reason: string, now: Date = new Date()) {
+  await requireFinance(actor, "invoice.request_write_off", id);
+  if (reason.trim().length < 5) throw new ValidationError("Explain why (at least 5 characters).", { reason: "Required" });
+  const inv = await prisma.invoice.findUnique({ where: { id }, include: { company: true } });
+  if (!inv) throw new NotFoundError("Invoice not found.");
+  if (!COLLECTIBLE.includes(inv.status)) throw new ValidationError("Only an unpaid, sent invoice can be written off.");
+  const out = outstandingOf(inv);
+  const approval = await requestApproval(actor, { type: "write_off", subjectType: ENTITY, subjectId: id, title: `Write off ${inv.number}: ${inv.company.name}`, reason: reason.trim(), amount: out.toFixed(2), currency: inv.currency, fxRate: inv.fxRate.toString() }, now);
+  await prisma.$transaction(async (tx) => {
+    await tx.invoice.update({ where: { id }, data: { voidApprovalId: approval.id, voidReason: reason.trim(), version: { increment: 1 } } });
+    await writeAudit(tx, { actor, action: "invoice.request_write_off", entityType: ENTITY, entityId: id, meta: { approvalId: approval.id, outstanding: out.toString(), reason } });
+  });
+  return approval;
+}
+
+/** Approval outcome (subject-decision registry): void or write-off is applied only when the Owner approves. */
+export async function applyInvoiceDecision(tx: Tx, invoiceId: string, approved: boolean, approvalId: string, now: Date) {
+  const approval = await tx.approvalRequest.findUnique({ where: { id: approvalId } });
+  const inv = await tx.invoice.findUnique({ where: { id: invoiceId } });
+  if (!approval || !inv || inv.voidApprovalId !== approvalId) return;
+  if (!approved) {
+    await tx.invoice.update({ where: { id: invoiceId }, data: { voidApprovalId: null, voidReason: null, version: { increment: 1 } } });
+    return;
+  }
+  if (approval.type === "invoice_void" && ["approved", "sent", "overdue"].includes(inv.status) && inv.amountPaid.isZero()) {
+    await tx.invoice.update({ where: { id: invoiceId }, data: { status: "void", nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+  } else if (approval.type === "write_off" && COLLECTIBLE.includes(inv.status)) {
+    await tx.invoice.update({ where: { id: invoiceId }, data: { status: "written_off", writtenOffAt: now, nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+  } else {
+    return;
+  }
+  await closeTasksFor(tx, ENTITY, invoiceId, "cancelled", now);
+  await writeAudit(tx, { actor: null, action: approval.type === "write_off" ? "invoice.written_off" : "invoice.void", entityType: ENTITY, entityId: invoiceId, meta: { approvalId } });
+}
+
+// ─── Reminders (FIN-04, FIN-S2) ──────────────────────────────────────────────
+
+function reminderText(step: number, number: string, client: string, days: number) {
+  if (step < 0) return `Remind ${client}: invoice ${number} is due in ${-step} days`;
+  if (step === 0) return `Invoice ${number} (${client}) is due today — confirm payment`;
+  return `Chase ${client}: invoice ${number} is ${days} days overdue`;
+}
+
+export async function runInvoiceReminders(now: Date = new Date()): Promise<{ overdue: number; tasks: number; escalated: number; emailed: number }> {
+  const today = toDateKey(now, TIME_ZONE);
+  const cal = await loadCalendar();
+  const settings = await getSetting(prisma, "finance.reminders");
+  const mailer = configuredMailer();
+  const invoices = await prisma.invoice.findMany({ where: { status: { in: COLLECTIBLE } }, include: { company: { select: { name: true } } } });
+  let overdue = 0;
+  let tasks = 0;
+  let escalated = 0;
+  let emailed = 0;
+  for (const inv of invoices) {
+    const out = outstandingOf(inv);
+    if (out.lte(0)) continue;
+    const days = daysBetween(keyOf(inv.dueDate), today);
+    const reached = REMINDER_STEPS.filter((s) => days >= s && (inv.lastReminderStep === null || s > inv.lastReminderStep));
+    const becomesOverdue = days > 0 && inv.status !== "overdue";
+    if (!reached.length && !becomesOverdue) continue;
+    const step = reached.length ? reached[reached.length - 1] : null;
+    await prisma.$transaction(async (tx) => {
+      if (becomesOverdue) {
+        await tx.invoice.update({ where: { id: inv.id }, data: { status: "overdue" } });
+        await emitEvent(tx, { type: "invoice.overdue", entityType: ENTITY, entityId: inv.id, actor: null, payload: { number: inv.number, companyId: inv.companyId, days } });
+        overdue++;
+      }
+      if (step === null) return;
+      const dueAt = addWorkingDays(now, step < 0 ? 1 : 0.5, cal);
+      const title = reminderText(step, inv.number!, inv.company.name, days);
+      const autoEmail = step === REMINDER_STEPS[0] && settings.autoSendFirstReminder && !!mailer;
+      const task = await createSystemTask(tx, {
+        sourceKey: `invoice:${inv.id}:reminder:${step}`,
+        source: "finance",
+        title: autoEmail ? `${title} (reminder emailed)` : title,
+        ownerId: inv.ownerId,
+        dueAt,
+        priority: step >= 14 ? "high" : "normal",
+        type: "follow_up",
+        relatedEntityType: ENTITY,
+        relatedEntityId: inv.id,
+        link: `/finance/invoices/${inv.id}`,
+        notes: `Balance ${inv.currency} ${out.toFixed(2)}`,
+      });
+      if (task) tasks++;
+      if (step === 30) {
+        const owners = await tx.user.findMany({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, select: { id: true } });
+        for (const o of owners) {
+          await createSystemTask(tx, { sourceKey: `invoice:${inv.id}:escalate:${o.id}`, source: "finance", title: `Escalated: ${inv.number} (${inv.company.name}) is 30 days overdue`, ownerId: o.id, dueAt, priority: "urgent", relatedEntityType: ENTITY, relatedEntityId: inv.id, link: `/finance/invoices/${inv.id}`, notifyOwner: false });
+          await notify(tx, { userId: o.id, type: "task.escalated", title: "Invoice 30 days overdue", body: `${inv.number} — ${inv.company.name}, ${inv.currency} ${out.toFixed(2)} outstanding.`, link: `/finance/invoices/${inv.id}`, priority: "high" });
+        }
+        escalated++;
+      }
+      await tx.invoice.update({ where: { id: inv.id }, data: { lastReminderStep: step, remindersSent: { increment: 1 }, nextAction: title.slice(0, 200), nextActionDueAt: dueAt } });
+      await writeAudit(tx, { actor: null, action: "invoice.reminder", entityType: ENTITY, entityId: inv.id, meta: { step, days, autoEmail } });
+    });
+    if (step === REMINDER_STEPS[0] && settings.autoSendFirstReminder && mailer) {
+      const to = await recipientFor(inv);
+      if (to) {
+        await mailer.send({ to: to.email, subject: `Reminder: invoice ${inv.number} is due on ${keyOf(inv.dueDate)}`, text: `Dear ${to.name},\n\nA friendly reminder that invoice ${inv.number} (${inv.currency} ${out.toFixed(2)}) is due on ${keyOf(inv.dueDate)}.\n\n${inv.paymentInstructions ?? ""}\n\nBIZmaster Solutions` });
+        emailed++;
+      }
+    }
+  }
+  return { overdue, tasks, escalated, emailed };
+}
+
+// ─── Client-billable renewals (REN-06, REN-S11) ──────────────────────────────
+
+/** At 60 days: an invoice draft to the client; at 7 days still unpaid: escalate (pay on behalf or suspend?). */
+export async function runClientRenewalBilling(now: Date = new Date()): Promise<{ drafts: number; escalations: number }> {
+  const today = toDateKey(now, TIME_ZONE);
+  const items = await prisma.renewalItem.findMany({
+    where: { deletedAt: null, ownership: "client_billable", clientCompanyId: { not: null }, status: { notIn: ["cancelled", "draft"] }, renewalDate: { lte: dateOnly(addDaysToKey(today, 60)) } },
+  });
+  let drafts = 0;
+  let escalations = 0;
+  const system = { kind: "system", job: "renewals-client-billing" } as const;
+  for (const r of items) {
+    const cycleKey = keyOf(r.renewalDate);
+    const existing = await prisma.invoice.findFirst({ where: { renewalId: r.id, scheduleLabel: { endsWith: cycleKey } } });
+    if (!existing) {
+      // Two weeks before the provider renews, but give the client at least a week — never after the renewal date.
+      let dueKey = addDaysToKey(cycleKey, -14);
+      if (dueKey < addDaysToKey(today, 7)) dueKey = addDaysToKey(today, 7);
+      if (dueKey > cycleKey) dueKey = cycleKey < today ? today : cycleKey;
+      await prisma.$transaction(async (tx) => {
+        await createInvoiceDraftTx(
+          tx,
+          system,
+          {
+            companyId: r.clientCompanyId!,
+            renewalId: r.id,
+            scheduleLabel: `Renewal ${cycleKey}`,
+            dueDate: dueKey,
+            currency: r.currency,
+            fxRate: r.currency === BASE_CURRENCY ? undefined : r.fxRate.toString(),
+            lines: [{ description: `${r.name} — ${r.provider} renewal (${r.billingCycle.replace("_", " ")}, from ${cycleKey})`, quantity: "1", unitPrice: r.cost.toFixed(2) }],
+            notes: "The renewal is paid to the provider only after this invoice is settled.",
+            ownerId: r.ownerId ?? undefined,
+          },
+          now,
+        );
+      });
+      drafts++;
+      continue;
+    }
+    const unpaid = !["paid", "void", "written_off"].includes(existing.status);
+    if (unpaid && cycleKey <= addDaysToKey(today, 7)) {
+      const client = await prisma.company.findUnique({ where: { id: r.clientCompanyId! }, select: { name: true, accountManagerId: true } });
+      const owners = await prisma.user.findMany({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, select: { id: true } });
+      const people = [...new Set([client?.accountManagerId, r.ownerId, ...owners.map((o) => o.id)].filter((x): x is string => !!x))];
+      const cal = await loadCalendar();
+      let created = false;
+      await prisma.$transaction(async (tx) => {
+        for (const userId of people) {
+          const t = await createSystemTask(tx, {
+            sourceKey: `renewal:${r.id}:${cycleKey}:client-unpaid:${userId}`,
+            source: "renewals",
+            title: `Decide: ${client?.name ?? "client"} hasn't paid for ${r.name} — pay on their behalf or suspend? (renews ${cycleKey})`,
+            ownerId: userId,
+            dueAt: addWorkingDays(now, 0.5, cal),
+            priority: "urgent",
+            relatedEntityType: "RenewalItem",
+            relatedEntityId: r.id,
+            link: `/renewals/${r.id}`,
+          });
+          created ||= !!t;
+        }
+        if (created) await writeAudit(tx, { actor: null, action: "renewal.client_unpaid_escalation", entityType: "RenewalItem", entityId: r.id, meta: { invoiceId: existing.id, cycle: cycleKey } });
+      });
+      if (created) escalations++;
+    }
+  }
+  return { drafts, escalations };
+}
+
+// ─── Queries ─────────────────────────────────────────────────────────────────
+
+export type InvoiceView = "all" | "draft" | "outstanding" | "overdue" | "paid" | "closed";
+
+export async function listInvoices(actor: Actor, filter: { view?: InvoiceView; q?: string; companyId?: string } = {}) {
+  await requireFinance(actor, "invoice.list");
+  const q = filter.q?.trim();
+  const byView: Record<InvoiceView, Prisma.InvoiceWhereInput> = {
+    all: {},
+    draft: { status: { in: ["draft", "ready"] } },
+    outstanding: { status: { in: ["approved", ...COLLECTIBLE] } },
+    overdue: { status: "overdue" },
+    paid: { status: "paid" },
+    closed: { status: { in: ["void", "written_off"] } },
+  };
+  return prisma.invoice.findMany({
+    where: {
+      ...byView[filter.view ?? "all"],
+      ...(filter.companyId ? { companyId: filter.companyId } : {}),
+      ...(q ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { company: { name: { contains: q, mode: "insensitive" } } }] } : {}),
+    },
+    include: { company: { select: { id: true, name: true } }, owner: { select: { name: true } } },
+    orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+    take: 500,
+  });
+}
+
+export async function getInvoice(actor: Actor, id: string) {
+  await requireFinance(actor, "invoice.view", id);
+  const inv = await prisma.invoice.findUnique({
+    where: { id },
+    include: {
+      company: { include: { contacts: { where: { deletedAt: null }, orderBy: { isDecisionMaker: "desc" } } } },
+      owner: { select: { id: true, name: true } },
+      lines: { orderBy: { sortOrder: "asc" } },
+      allocations: { include: { payment: true }, orderBy: { createdAt: "asc" } },
+      creditNotes: { orderBy: { createdAt: "asc" } },
+    },
+  });
+  if (!inv) throw new NotFoundError("Invoice not found.");
+  const [approval, tasks, creditFiles] = await Promise.all([
+    inv.voidApprovalId ? prisma.approvalRequest.findUnique({ where: { id: inv.voidApprovalId } }) : null,
+    prisma.task.findMany({ where: { relatedEntityType: ENTITY, relatedEntityId: id }, orderBy: { createdAt: "desc" }, include: { owner: { select: { name: true } } } }),
+    prisma.storedFile.findMany({ where: { relatedEntityType: "CreditNote", relatedEntityId: { in: inv.creditNotes.map((c) => c.id) } }, select: { id: true, relatedEntityId: true, fileName: true } }),
+  ]);
+  return { invoice: inv, outstanding: outstandingOf(inv), approval, tasks, creditFiles };
+}
+
+/** FIN-01 aging buckets (days past due) and customer balances, in LKR. */
+export async function receivables(actor: Actor, now: Date = new Date()) {
+  await requireFinance(actor, "invoice.aging");
+  const today = toDateKey(now, TIME_ZONE);
+  const open = await prisma.invoice.findMany({ where: { status: { in: ["approved", ...COLLECTIBLE] } }, include: { company: { select: { id: true, name: true } } } });
+  const buckets = { notDue: dec(0), d0_30: dec(0), d31_60: dec(0), d61_90: dec(0), d90: dec(0) };
+  const byCompany = new Map<string, { id: string; name: string; outstanding: Prisma.Decimal; overdue: Prisma.Decimal; credit: Prisma.Decimal; invoices: number }>();
+  for (const i of open) {
+    const lkr = outstandingOf(i).times(i.fxRate);
+    const days = daysBetween(keyOf(i.dueDate), today);
+    if (days <= 0) buckets.notDue = buckets.notDue.plus(lkr);
+    else if (days <= 30) buckets.d0_30 = buckets.d0_30.plus(lkr);
+    else if (days <= 60) buckets.d31_60 = buckets.d31_60.plus(lkr);
+    else if (days <= 90) buckets.d61_90 = buckets.d61_90.plus(lkr);
+    else buckets.d90 = buckets.d90.plus(lkr);
+    const c = byCompany.get(i.companyId) ?? { id: i.companyId, name: i.company.name, outstanding: dec(0), overdue: dec(0), credit: dec(0), invoices: 0 };
+    c.outstanding = c.outstanding.plus(lkr);
+    if (days > 0) c.overdue = c.overdue.plus(lkr);
+    c.invoices++;
+    byCompany.set(i.companyId, c);
+  }
+  const credits = await prisma.payment.groupBy({ by: ["companyId"], where: { unallocated: { gt: 0 }, status: { not: "bounced" } }, _sum: { unallocated: true } });
+  for (const cr of credits) {
+    const c = byCompany.get(cr.companyId);
+    if (c) c.credit = cr._sum.unallocated ?? dec(0);
+  }
+  const fmt = (d: Prisma.Decimal) => roundMoney(d).toFixed(2);
+  return {
+    buckets: { notDue: fmt(buckets.notDue), d0_30: fmt(buckets.d0_30), d31_60: fmt(buckets.d31_60), d61_90: fmt(buckets.d61_90), d90: fmt(buckets.d90) },
+    customers: [...byCompany.values()].sort((a, b) => b.overdue.comparedTo(a.overdue) || b.outstanding.comparedTo(a.outstanding)).map((c) => ({ ...c, outstanding: fmt(c.outstanding), overdue: fmt(c.overdue), credit: fmt(c.credit) })),
+  };
+}
+
+export async function invoiceFormOptions(actor: Actor) {
+  await requireFinance(actor, "invoice.options");
+  const [companies, taxRates, catalog, settings] = await Promise.all([
+    prisma.company.findMany({ where: { deletedAt: null }, select: { id: true, name: true, isClient: true }, orderBy: [{ isClient: "desc" }, { name: "asc" }], take: 1000 }),
+    prisma.taxRate.findMany({ where: { active: true, appliesTo: "sales" }, orderBy: { name: "asc" } }),
+    prisma.serviceCatalogItem.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    getSetting(prisma, "finance.invoicing"),
+  ]);
+  return { companies, taxRates, catalog, settings };
+}
+
+export function assertFinanceRole(user: UserActor) {
+  if (!user.isOwner && !user.roleKeys.includes("finance")) throw new ForbiddenError("Only Finance or an Owner can do this (P-4).");
+}

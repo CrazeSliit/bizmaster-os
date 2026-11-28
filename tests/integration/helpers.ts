@@ -9,34 +9,17 @@ import { encryptField } from "@/server/security/crypto";
 import { generateTotpSecret } from "@/server/security/totp";
 import { seedReference } from "../../prisma/seed";
 
-const TABLES = [
-  "NotificationDelivery",
-  "Notification",
-  "NotificationPreference",
-  "DomainEvent",
-  "ApprovalRequest",
-  "ApprovalRule",
-  "Delegation",
-  "BackupCode",
-  "TwoFactorSecret",
-  "Session",
-  "LoginAttempt",
-  "RoleAssignment",
-  "Permission",
-  "Role",
-  "User",
-  "Setting",
-  "Holiday",
-  "NumberSequence",
-  "BusinessUnit",
-  "AuditLog",
-];
+let tables: string[] | null = null;
 
-/** Truncate everything (the audit trigger is bypassed for tests only) and re-seed reference data. */
+/** Truncate every table (the audit trigger is bypassed for tests only) and re-seed reference data. */
 export async function resetDb(): Promise<void> {
+  tables ??= (
+    await prisma.$queryRaw<{ tablename: string }[]>`
+      SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`
+  ).map((t) => t.tablename);
   await prisma.$transaction([
     prisma.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`),
-    prisma.$executeRawUnsafe(`TRUNCATE ${TABLES.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`),
+    prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`),
   ]);
   await seedReference(prisma);
 }

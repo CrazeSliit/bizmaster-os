@@ -63,6 +63,51 @@ export const SETTING_SCHEMAS = {
     const values = SEQUENCE_KEYS.map((k) => v[k]);
     if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Prefixes must be unique" });
   }),
+  /** CRM-10: new leads auto-assigned round-robin among Sales, or by source. */
+  "crm.assignment": z.object({
+    mode: z.enum(["round_robin", "by_source"]),
+    /** source key → user id (by_source); unmapped sources fall back to round-robin. */
+    bySource: z.record(z.string(), z.string()).default({}),
+  }),
+  /** CRM-07 speed standards (working days) and CRM-09 discount threshold. */
+  "crm.rules": z.object({
+    leadFirstContactWorkingDays: z.number().min(0.5).max(10),
+    leadEscalateAfterWorkingHours: z.number().min(1).max(40),
+    proposalFollowUpWorkingDays: z.number().min(1).max(20),
+    proposalEscalateAfterWorkingDays: z.number().min(1).max(20),
+    discountApprovalPct: z.number().min(0).max(100),
+    defaultProposalValidityDays: z.number().int().min(1).max(365),
+  }),
+  /** C-5: Sales sees a read-only payment badge on their own deals (configurable off). */
+  "finance.salesPaymentBadge": z.object({ enabled: z.boolean() }),
+  /** FIN-04: the first payment reminder may be emailed automatically only when enabled. */
+  "finance.reminders": z.object({ autoSendFirstReminder: z.boolean() }),
+  /** FIN-03: default payment terms and the payment instructions printed on every invoice. */
+  "finance.invoicing": z.object({
+    defaultDueDays: z.number().int().min(0).max(180),
+    paymentInstructions: z.string().max(1000),
+  }),
+  /** FIN-10: expected receipts = outstanding × collection probability by how late the invoice is (%). */
+  "finance.collection": z.object({
+    notDue: z.number().min(0).max(100),
+    late1to30: z.number().min(0).max(100),
+    late31to60: z.number().min(0).max(100),
+    late61to90: z.number().min(0).max(100),
+    lateOver90: z.number().min(0).max(100),
+  }),
+  /** HR-07: statutory rates (Sri Lanka) — placeholders until validated with the accountant. */
+  "hr.statutory": z.object({
+    epfEmployeePct: z.number().min(0).max(50),
+    epfEmployerPct: z.number().min(0).max(50),
+    etfPct: z.number().min(0).max(50),
+    verifiedWithAccountant: z.boolean(),
+  }),
+  /** HR-07: the day of the month salaries are paid (moved to the previous working day). */
+  "hr.payroll": z.object({ payDay: z.number().int().min(1).max(28), lateAfterMinutes: z.number().int().min(0).max(240) }),
+  /** AUT-E5: the global automation kill switch (Owner). */
+  "automation.global": z.object({ enabled: z.boolean() }),
+  /** OPS-08 support SLAs in working hours by priority. */
+  "ops.slaHours": z.object({ urgent: z.number().min(1), high: z.number().min(1), normal: z.number().min(1), low: z.number().min(1) }),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -80,10 +125,38 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "approvals.timing": { reminderAfterWorkingDays: 2, escalateAfterWorkingDays: 5 },
   "notifications.digest": { enabled: true, time: "07:30" },
   "numbering.prefixes": Object.fromEntries(SEQUENCE_KEYS.map((k) => [k, k])) as Record<SequenceKey, string>,
+  "crm.assignment": { mode: "round_robin", bySource: {} },
+  "crm.rules": {
+    leadFirstContactWorkingDays: 1,
+    leadEscalateAfterWorkingHours: 4,
+    proposalFollowUpWorkingDays: 3,
+    proposalEscalateAfterWorkingDays: 2,
+    discountApprovalPct: 10,
+    defaultProposalValidityDays: 30,
+  },
+  "finance.salesPaymentBadge": { enabled: true },
+  "finance.reminders": { autoSendFirstReminder: false },
+  "finance.invoicing": { defaultDueDays: 14, paymentInstructions: "" },
+  "finance.collection": { notDue: 90, late1to30: 70, late31to60: 50, late61to90: 30, lateOver90: 10 },
+  "automation.global": { enabled: true },
+  "hr.statutory": { epfEmployeePct: 8, epfEmployerPct: 12, etfPct: 3, verifiedWithAccountant: false },
+  "hr.payroll": { payDay: 25, lateAfterMinutes: 15 },
+  // urgent 4 working hours · high 1 working day · normal 3 · low 5 (9-hour days).
+  "ops.slaHours": { urgent: 4, high: 9, normal: 27, low: 45 },
 };
 
 /** Who may change each key. Owner-only keys affect money routing or document numbers. */
-const OWNER_ONLY: ReadonlySet<SettingKey> = new Set(["approvals.timing", "numbering.prefixes"]);
+const OWNER_ONLY: ReadonlySet<SettingKey> = new Set([
+  "approvals.timing",
+  "numbering.prefixes",
+  "crm.rules",
+  "finance.salesPaymentBadge",
+  "finance.reminders",
+  "finance.invoicing",
+  "finance.collection",
+  "automation.global",
+  "hr.statutory",
+]);
 
 export const SETTING_LABELS: Record<SettingKey, string> = {
   "calendar.workingWeek": "Working week",
@@ -91,6 +164,16 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   "approvals.timing": "Approval reminders and escalation",
   "notifications.digest": "Daily digest",
   "numbering.prefixes": "Document number prefixes",
+  "crm.assignment": "Lead assignment",
+  "crm.rules": "Sales speed standards and discount approval",
+  "finance.salesPaymentBadge": "Payment badge for Sales",
+  "finance.reminders": "Invoice reminder emails",
+  "finance.invoicing": "Invoice terms and payment instructions",
+  "finance.collection": "Collection probability (cash-flow forecast)",
+  "automation.global": "Automations (global switch)",
+  "hr.statutory": "EPF / ETF rates (verify with the accountant)",
+  "hr.payroll": "Pay day and lateness",
+  "ops.slaHours": "Support SLAs",
 };
 
 export interface LoadedSetting<K extends SettingKey> {

@@ -7,13 +7,38 @@ import { createUser, resetDb } from "./helpers";
 beforeEach(resetDb);
 
 describe("worker schedule", () => {
-  it("registers the M1 jobs with valid cron expressions", () => {
-    expect(JOBS.map((j) => j.name).sort()).toEqual([
-      "approvals-escalate",
-      "maintenance-auth-cleanup",
-      "notifications-digest",
-      "notifications-email",
-    ]);
+  it("registers every scheduled job with a valid cron expression", () => {
+    expect(JOBS.map((j) => j.name).sort()).toEqual(
+      [
+        "approvals-escalate",
+        "automation-month-end",
+        "automation-quarter-start",
+        "automation-restore-test",
+        "crm-meetings",
+        "crm-lead-speed",
+        "crm-proposals",
+        "crm-proposals-expiry",
+        "decisions-review",
+        "docs-naming-scan",
+        "docs-sop-reviews",
+        "finance-invoice-reminders",
+        "finance-recurring-expenses",
+        "goals-refresh",
+        "hr-exit-access",
+        "kpi-snapshot",
+        "maintenance-auth-cleanup",
+        "notifications-digest",
+        "notifications-email",
+        "ops-health-checks",
+        "ops-milestones",
+        "ops-support-sla",
+        "reminders-deliver",
+        "renewals-client-billing",
+        "renewals-quarterly-audit",
+        "renewals-remind",
+        "tasks-escalate",
+      ].sort(),
+    );
     for (const j of JOBS) expect(j.cron.split(" ")).toHaveLength(5);
   });
 

@@ -7,6 +7,18 @@
 import type { DomainEvent } from "@prisma/client";
 import type { Tx } from "@/server/db";
 import { notify } from "@/server/services/notifications";
+import { applySubjectDecision } from "@/server/events/subject-decisions";
+import { refreshGoals } from "@/server/services/goals";
+import { onboardDeal } from "@/server/services/ops/onboarding";
+import { forRule } from "@/server/automation/engine";
+import { startOffboarding } from "@/server/services/hr/offboarding";
+
+/** MGT-S6: KPI-linked goals move as soon as the number behind them moves. */
+const refreshGoalsFor =
+  (metricKeys: string[]): EventHandler =>
+  async (tx) => {
+    await refreshGoals(new Date(), { metricKeys }, tx);
+  };
 
 export type EventHandler = (tx: Tx, event: DomainEvent) => Promise<void>;
 
@@ -45,6 +57,8 @@ export const HANDLERS: Record<string, EventHandler[]> = {
     },
   ],
   "approval.approved": [
+    // The approved record moves on (expense payable, vendor usable, price applied …).
+    (tx, e) => applySubjectDecision(tx, e, true),
     async (tx, e) => {
       const requester = str(e.payload, "requestedById");
       if (!requester) return;
@@ -59,6 +73,7 @@ export const HANDLERS: Record<string, EventHandler[]> = {
     },
   ],
   "approval.rejected": [
+    (tx, e) => applySubjectDecision(tx, e, false),
     async (tx, e) => {
       const requester = str(e.payload, "requestedById");
       if (!requester) return;
@@ -175,4 +190,10 @@ export const HANDLERS: Record<string, EventHandler[]> = {
       });
     },
   ],
+  // AUT-12 / HR-S6: the exit date starts the offboarding checklist.
+  "employee.exit_set": [forRule("AUT-12", (tx, e) => startOffboarding(tx, e))],
+  "payment.recorded": [refreshGoalsFor(["finance.revenue_collected"])],
+  "invoice.approved": [refreshGoalsFor(["finance.revenue", "finance.net_position"])],
+  // OPS-01: onboard first (client, project, invoice drafts, renewals), then move the goals that depend on it.
+  "deal.won": [forRule("AUT-4", (tx, e) => onboardDeal(tx, e)), refreshGoalsFor(["sales.closed_revenue", "customers.new", "customers.active"])],
 };

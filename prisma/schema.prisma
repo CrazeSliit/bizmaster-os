@@ -50,18 +50,52 @@ model User {
   updatedAt          DateTime        @updatedAt
   version            Int             @default(1)
 
-  roles                   RoleAssignment[]        @relation("RoleAssignmentUser")
-  rolesGranted            RoleAssignment[]        @relation("RoleAssignmentGrantedBy")
+  roles                   RoleAssignment[]         @relation("RoleAssignmentUser")
+  rolesGranted            RoleAssignment[]         @relation("RoleAssignmentGrantedBy")
   sessions                Session[]
   twoFactor               TwoFactorSecret?
   backupCodes             BackupCode[]
-  delegationsFrom         Delegation[]            @relation("DelegationFrom")
-  delegationsTo           Delegation[]            @relation("DelegationTo")
-  approvalsRequested      ApprovalRequest[]       @relation("ApprovalRequestedBy")
-  approvalsOwned          ApprovalRequest[]       @relation("ApprovalOwner")
-  approvalsDecided        ApprovalRequest[]       @relation("ApprovalDecidedBy")
+  delegationsFrom         Delegation[]             @relation("DelegationFrom")
+  delegationsTo           Delegation[]             @relation("DelegationTo")
+  approvalsRequested      ApprovalRequest[]        @relation("ApprovalRequestedBy")
+  approvalsOwned          ApprovalRequest[]        @relation("ApprovalOwner")
+  approvalsDecided        ApprovalRequest[]        @relation("ApprovalDecidedBy")
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+
+  tasksOwned          Task[]        @relation("TaskOwner")
+  tasksCreated        Task[]        @relation("TaskCreatedBy")
+  tasksDelegated      Task[]        @relation("TaskDelegatedBy")
+  reminders           Reminder[]
+  filesUploaded       StoredFile[]
+  renewalsOwned       RenewalItem[] @relation("RenewalOwner")
+  renewalsCredentials RenewalItem[] @relation("RenewalCredentialHolder")
+  renewalsTwoFactor   RenewalItem[] @relation("RenewalTwoFactorHolder")
+
+  companiesManaged       Company[]          @relation("CompanyAccountManager")
+  leadsOwned             Lead[]             @relation("LeadOwner")
+  opportunitiesOwned     Opportunity[]      @relation("OpportunityOwner")
+  activitiesOwned        Activity[]         @relation("ActivityOwner")
+  proposalsOwned         Proposal[]         @relation("ProposalOwner")
+  clientsManaged         Client[]           @relation("ClientAccountManager")
+  projectsManaged        Project[]          @relation("ProjectPm")
+  projectMemberships     ProjectMember[]    @relation("ProjectMembership")
+  milestonesOwned        Milestone[]        @relation("MilestoneOwner")
+  ticketsAssigned        SupportTicket[]    @relation("TicketAssignee")
+  healthChecksOwned      HealthCheck[]      @relation("HealthCheckOwner")
+  emailDrafts            EmailDraft[]       @relation("EmailDraftOwner")
+  invoicesOwned          Invoice[]          @relation("InvoiceOwner")
+  expensesResponsible    Expense[]          @relation("ExpenseResponsible")
+  recurringExpensesOwned RecurringExpense[] @relation("RecurringExpenseOwner")
+  employee               Employee?          @relation("EmployeeUser")
+  recruitmentsOwned      Recruitment[]      @relation("RecruitmentOwner")
+  documentsOwned         DocumentLink[]     @relation("DocumentOwner")
+  foldersOwned           FolderOwner[]      @relation("FolderOwnerUser")
+  sopsOwned              Sop[]              @relation("SopOwner")
+  goalsOwned             Goal[]             @relation("GoalOwner")
+  decisionsOwned         Decision[]         @relation("DecisionOwner")
+  risksOwned             Risk[]             @relation("RiskOwner")
+  toolsOwned             ToolInventory[]    @relation("ToolOwner")
 }
 
 /// The six blueprint roles (11.1). Keys are stable; names are display labels.
@@ -290,6 +324,11 @@ enum ApprovalType {
   refund
   payroll_run
   tool_request
+  /// FIN-02/06: voiding an approved invoice and writing off a bad debt — Owner only.
+  invoice_void
+  write_off
+  /// AST-02: a lost or damaged asset is written off only with approval.
+  asset_write_off
 }
 
 enum ApprovalStatus {
@@ -452,4 +491,2019 @@ model NotificationPreference {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, type])
+}
+
+// ─── Command Centre core: tasks & reminders (SOR-2, MGT-01/02) — M2 ─────────
+// Every module creates its follow-ups as Tasks, so the task core ships with the first module that needs it.
+
+enum TaskType {
+  daily
+  weekly
+  monthly
+  strategic
+  delegated
+  follow_up
+}
+
+enum TaskStatus {
+  /// Imported (Keep / Google Tasks) — needs owner + due date before it becomes open (MGT-09, P-6).
+  draft
+  open
+  in_progress
+  done
+  cancelled
+}
+
+enum Priority {
+  low
+  normal
+  high
+  urgent
+}
+
+/// The title of a task is its next action; owner + title + due date are required while open (P-2, check constraint).
+model Task {
+  id                String     @id @default(cuid())
+  title             String     @db.VarChar(200)
+  notes             String?
+  type              TaskType   @default(daily)
+  status            TaskStatus @default(open)
+  priority          Priority   @default(normal)
+  ownerId           String?
+  dueAt             DateTime?
+  createdById       String?
+  /// MGT-08: who delegated it (the "Delegated by me" view).
+  delegatedById     String?
+  parentId          String?
+  /// [{ text, done }]
+  checklist         Json       @default("[]")
+  /// MGT-01 recurrence: FREQ=DAILY|WEEKLY|MONTHLY;INTERVAL=n
+  recurrenceRule    String?
+  relatedEntityType String?
+  relatedEntityId   String?
+  /// MGT-10: visible to the task owner and Owners only.
+  isPrivate         Boolean    @default(false)
+  /// Idempotency key for system-generated tasks (renewal:<id>:<date>:<offset> …).
+  sourceKey         String?    @unique
+  /// manual | renewal | audit | import_keep | import_google_tasks | automation | approval
+  source            String     @default("manual")
+  completedAt       DateTime?
+  escalatedAt       DateTime?
+  businessUnitId    String?
+  tags              String[]   @default([])
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  version           Int        @default(1)
+  deletedAt         DateTime?
+
+  owner       User?  @relation("TaskOwner", fields: [ownerId], references: [id])
+  createdBy   User?  @relation("TaskCreatedBy", fields: [createdById], references: [id])
+  delegatedBy User?  @relation("TaskDelegatedBy", fields: [delegatedById], references: [id])
+  parent      Task?  @relation("Subtasks", fields: [parentId], references: [id])
+  subtasks    Task[] @relation("Subtasks")
+
+  @@index([ownerId, status, dueAt])
+  @@index([relatedEntityType, relatedEntityId])
+  @@index([status, dueAt])
+}
+
+/// MGT-02: a point-in-time reminder; delivered as a notification by the worker.
+model Reminder {
+  id                String    @id @default(cuid())
+  userId            String
+  title             String    @db.VarChar(200)
+  body              String?
+  remindAt          DateTime
+  link              String?
+  relatedEntityType String?
+  relatedEntityId   String?
+  sourceKey         String?   @unique
+  sentAt            DateTime?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt, remindAt])
+}
+
+/// Files uploaded through the app (receipts, imports) before or without Drive sync (3.1). Content on disk, not in the DB.
+model StoredFile {
+  id                String    @id @default(cuid())
+  fileName          String
+  contentType       String
+  sizeBytes         Int
+  sha256            String
+  storageKey        String    @unique
+  uploadedById      String?
+  relatedEntityType String?
+  relatedEntityId   String?
+  driveFileId       String?
+  driveSyncedAt     DateTime?
+  createdAt         DateTime  @default(now())
+
+  uploadedBy User? @relation(fields: [uploadedById], references: [id])
+
+  @@index([relatedEntityType, relatedEntityId])
+}
+
+// ─── Renewals register (Ch.06, REN-01..09) — M2 ─────────────────────────────
+
+enum RenewalKind {
+  domain
+  hosting
+  software_saas
+  contract
+  licence
+  warranty
+  email
+  ai_service
+  other
+}
+
+enum RenewalOwnership {
+  company
+  client_billable
+}
+
+enum BillingCycle {
+  monthly
+  quarterly
+  annual
+  multi_year
+}
+
+enum RenewalStatus {
+  /// Bulk-added (wizard) — needs an owner before it becomes active (P-2, P-6).
+  draft
+  active
+  reviewing
+  budget_confirmed
+  payment_prepared
+  /// Due date reached, not paid (REN-S2).
+  due
+  /// Past due and not paid — red banner on the CEO dashboard.
+  lapsed
+  cancelled
+}
+
+/// A renewal is an actionable record: owner, next action and due date while live (P-2, check constraint).
+model RenewalItem {
+  id                         String           @id @default(cuid())
+  number                     String?          @unique
+  kind                       RenewalKind
+  name                       String
+  provider                   String
+  vendorId                   String?
+  plan                       String?
+  ownerId                    String?
+  /// REN-03 / C-6: who holds the login and the 2FA device, and the vault entry — never the secret itself.
+  credentialHolderUserId     String?
+  twoFactorHolderUserId      String?
+  vaultReference             String?
+  ownership                  RenewalOwnership @default(company)
+  /// Client company for client-billable renewals (REN-06).
+  clientCompanyId            String?
+  cost                       Decimal          @db.Decimal(14, 2)
+  currency                   String           @default("LKR")
+  fxRate                     Decimal          @default(1) @db.Decimal(14, 6)
+  billingCycle               BillingCycle
+  /// For multi_year cycles.
+  cycleMonths                Int?
+  seats                      Int?
+  startDate                  DateTime?        @db.Date
+  renewalDate                DateTime         @db.Date
+  autoRenew                  Boolean          @default(false)
+  /// Days before renewalDate when reminders fire (REN-01 defaults per kind).
+  reminderOffsets            Int[]
+  status                     RenewalStatus    @default(active)
+  /// REN-03: false means registered under a personal account, which raises a warning and a transfer task.
+  registeredToCompanyAccount Boolean          @default(true)
+  businessUnitId             String?
+  notes                      String?
+  nextAction                 String?          @db.VarChar(200)
+  nextActionDueAt            DateTime?
+  lastAuditAt                DateTime?
+  cancelledReason            String?
+  cancelledAt                DateTime?
+  createdById                String?
+  createdAt                  DateTime         @default(now())
+  updatedAt                  DateTime         @updatedAt
+  version                    Int              @default(1)
+  deletedAt                  DateTime?
+
+  owner            User?                   @relation("RenewalOwner", fields: [ownerId], references: [id])
+  credentialHolder User?                   @relation("RenewalCredentialHolder", fields: [credentialHolderUserId], references: [id])
+  twoFactorHolder  User?                   @relation("RenewalTwoFactorHolder", fields: [twoFactorHolderUserId], references: [id])
+  vendor           Vendor?                 @relation(fields: [vendorId], references: [id])
+  clientCompany    Company?                @relation(fields: [clientCompanyId], references: [id])
+  events           RenewalEvent[]
+  auditItems       SubscriptionAuditItem[]
+
+  @@index([status, renewalDate])
+  @@index([ownerId])
+}
+
+/// History of one renewal: each stage reached, decision taken and payment made, per cycle.
+model RenewalEvent {
+  id            String    @id @default(cuid())
+  renewalId     String
+  cycleDueDate  DateTime  @db.Date
+  /// review | budget | prepare | urgent | due | lapsed | paid | cancelled | price_change | transfer | auto_renew_check
+  stage         String
+  decision      String?
+  note          String?
+  amount        Decimal?  @db.Decimal(14, 2)
+  currency      String?
+  paidAt        DateTime?
+  receiptFileId String?
+  expenseId     String?
+  actorId       String?
+  createdAt     DateTime  @default(now())
+
+  renewal RenewalItem @relation(fields: [renewalId], references: [id], onDelete: Cascade)
+
+  @@index([renewalId, createdAt])
+}
+
+/// REN-04 quarterly subscription audit.
+model SubscriptionAudit {
+  id            String    @id @default(cuid())
+  /// For example 2027-Q1.
+  period        String    @unique
+  status        String    @default("open")
+  ownerId       String?
+  completedAt   DateTime?
+  completedById String?
+  createdAt     DateTime  @default(now())
+
+  items SubscriptionAuditItem[]
+}
+
+model SubscriptionAuditItem {
+  id             String    @id @default(cuid())
+  auditId        String
+  renewalId      String
+  stillUsed      Boolean?
+  seatsUsed      Int?
+  /// Cost vs value delivered, 1 to 5.
+  valueScore     Int?
+  ownerConfirmed Boolean   @default(false)
+  /// keep | reduce | cancel
+  outcome        String?
+  notes          String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+
+  audit   SubscriptionAudit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  renewal RenewalItem       @relation(fields: [renewalId], references: [id], onDelete: Cascade)
+
+  @@unique([auditId, renewalId])
+}
+
+// ═══ CRM (Ch.03) ═════════════════════════════════════════════════════════════
+
+enum OpportunityStage {
+  NEW_LEAD
+  CONTACTED
+  QUALIFIED
+  MEETING_VISIT
+  REQUIREMENT
+  PROPOSAL_QUOTATION
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum OpportunityType {
+  new_business
+  upsell
+  renewal
+}
+
+enum ActivityType {
+  call
+  meeting
+  visit
+  email
+  whatsapp
+  note
+}
+
+enum ProposalStatus {
+  draft
+  internal_review
+  sent
+  viewed
+  accepted
+  rejected
+  expired
+  superseded
+}
+
+enum ConsentStatus {
+  unknown
+  granted
+  withdrawn
+}
+
+model LeadSource {
+  id        String  @id @default(cuid())
+  key       String  @unique
+  label     String
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model LostReason {
+  id        String  @id @default(cuid())
+  key       String  @unique
+  label     String
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+/// One home per company (SOR-1). Clients are companies with isClient = true.
+model Company {
+  id               String    @id @default(cuid())
+  name             String
+  /// Lower-case, punctuation and company suffixes removed — for duplicate detection (CRM-11).
+  normalizedName   String
+  industry         String?
+  website          String?
+  phone            String?
+  email            String?
+  address          String?
+  sourceId         String?
+  driveFolderId    String?
+  isClient         Boolean   @default(false)
+  accountManagerId String?
+  notes            String?
+  mergedIntoId     String?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  version          Int       @default(1)
+  deletedAt        DateTime?
+
+  accountManager User?         @relation("CompanyAccountManager", fields: [accountManagerId], references: [id])
+  contacts       Contact[]
+  opportunities  Opportunity[]
+  activities     Activity[]
+  client         Client?
+  invoices       Invoice[]
+  payments       Payment[]
+  renewals       RenewalItem[]
+  leads          Lead[]
+
+  @@index([normalizedName])
+}
+
+model Contact {
+  id              String        @id @default(cuid())
+  companyId       String
+  name            String
+  position        String?
+  /// E.164, +94 normalised (CRM-11).
+  phone           String?
+  email           String?
+  whatsapp        String?
+  isDecisionMaker Boolean       @default(false)
+  consentStatus   ConsentStatus @default(unknown)
+  consentAt       DateTime?
+  mergedIntoId    String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  version         Int           @default(1)
+  deletedAt       DateTime?
+
+  company    Company    @relation(fields: [companyId], references: [id])
+  activities Activity[]
+
+  @@index([email])
+  @@index([phone])
+}
+
+/// Capture record for an inbound or manual lead (CRM-10). Creating one also creates/links the company,
+/// contact and an Opportunity in NEW_LEAD — capture once, reuse everywhere (P-3).
+model Lead {
+  id                String    @id @default(cuid())
+  number            String    @unique
+  companyName       String
+  contactName       String
+  position          String?
+  phone             String?
+  email             String?
+  industry          String?
+  sourceId          String?
+  /// manual | webhook | whatsapp | csv
+  channel           String    @default("manual")
+  ownerId           String
+  /// new | converted | duplicate | disqualified
+  status            String    @default("new")
+  companyId         String?
+  contactId         String?
+  opportunityId     String?   @unique
+  duplicateOfId     String?
+  firstContactDueAt DateTime
+  firstContactedAt  DateTime?
+  escalatedAt       DateTime?
+  rawPayload        Json?
+  importBatchId     String?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  owner   User     @relation("LeadOwner", fields: [ownerId], references: [id])
+  company Company? @relation(fields: [companyId], references: [id])
+
+  @@index([status, firstContactDueAt])
+}
+
+/// The pipeline record (CRM-02). Open stages need owner · next action · due date (P-2, check constraint).
+model Opportunity {
+  id                 String           @id @default(cuid())
+  number             String           @unique
+  companyId          String
+  primaryContactId   String?
+  title              String
+  requirement        String?
+  potentialValue     Decimal?         @db.Decimal(14, 2)
+  currency           String           @default("LKR")
+  fxRate             Decimal          @default(1) @db.Decimal(14, 6)
+  expectedCloseDate  DateTime?        @db.Date
+  stage              OpportunityStage @default(NEW_LEAD)
+  probability        Int?
+  type               OpportunityType  @default(new_business)
+  ownerId            String
+  nextAction         String?          @db.VarChar(200)
+  nextActionDueAt    DateTime?
+  priority           Priority         @default(normal)
+  needKnown          Boolean          @default(false)
+  needText           String?
+  budgetKnown        Boolean          @default(false)
+  budgetText         String?
+  decisionMakerKnown Boolean          @default(false)
+  decisionMakerText  String?
+  timelineKnown      Boolean          @default(false)
+  timelineText       String?
+  lostReasonId       String?
+  lostNotes          String?
+  /// CRM-13 nurture / re-engage date for lost deals.
+  reengageAt         DateTime?        @db.Date
+  reopenedFromId     String?
+  sourceId           String?
+  businessUnitId     String?
+  stageChangedAt     DateTime         @default(now())
+  closedAt           DateTime?
+  createdById        String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  version            Int              @default(1)
+  deletedAt          DateTime?
+
+  company      Company                  @relation(fields: [companyId], references: [id])
+  owner        User                     @relation("OpportunityOwner", fields: [ownerId], references: [id])
+  activities   Activity[]
+  proposals    Proposal[]
+  deal         Deal?
+  stageChanges OpportunityStageChange[]
+
+  @@index([stage, ownerId])
+  @@index([companyId])
+}
+
+model OpportunityStageChange {
+  id            String            @id @default(cuid())
+  opportunityId String
+  fromStage     OpportunityStage?
+  toStage       OpportunityStage
+  actorId       String?
+  note          String?
+  at            DateTime          @default(now())
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@index([opportunityId, at])
+}
+
+/// CRM-03: every activity records its outcome and the next action + follow-up date.
+model Activity {
+  id              String       @id @default(cuid())
+  type            ActivityType
+  subject         String
+  occurredAt      DateTime
+  /// A two-way conversation happened (exit criterion for CONTACTED).
+  twoWay          Boolean      @default(false)
+  outcome         String?
+  notes           String?
+  nextAction      String?      @db.VarChar(200)
+  nextFollowUpAt  DateTime?
+  opportunityId   String?
+  companyId       String
+  contactId       String?
+  ownerId         String
+  calendarEventId String?      @unique
+  gmailMessageId  String?      @unique
+  durationMinutes Int?
+  createdById     String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  version         Int          @default(1)
+
+  company     Company      @relation(fields: [companyId], references: [id])
+  contact     Contact?     @relation(fields: [contactId], references: [id])
+  opportunity Opportunity? @relation(fields: [opportunityId], references: [id])
+  owner       User         @relation("ActivityOwner", fields: [ownerId], references: [id])
+
+  @@index([companyId, occurredAt])
+  @@index([opportunityId, occurredAt])
+}
+
+/// CRM-08 service catalog (ADDED) — proposal lines, deal lines, recurring services, project templates.
+model ServiceCatalogItem {
+  id            String        @id @default(cuid())
+  key           String        @unique
+  name          String
+  description   String?
+  unitPrice     Decimal?      @db.Decimal(14, 2)
+  currency      String        @default("LKR")
+  isRecurring   Boolean       @default(false)
+  recurringKind RenewalKind?
+  billingCycle  BillingCycle?
+  templateKey   String?
+  active        Boolean       @default(true)
+  sortOrder     Int           @default(0)
+}
+
+/// D-02: configurable tax tables, seeded as placeholders flagged "verify with accountant".
+model TaxRate {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  name          String
+  ratePct       Decimal  @db.Decimal(7, 3)
+  /// sales | purchase | payroll
+  appliesTo     String
+  verified      Boolean  @default(false)
+  active        Boolean  @default(true)
+  effectiveFrom DateTime @db.Date
+}
+
+/// CRM-04/08: versioned proposals (v1.0, v1.1, v2.0); a new version supersedes the old (CRM-S4).
+model Proposal {
+  id                     String         @id @default(cuid())
+  /// QUO-YYYY-NNNN, shared by all revisions of one proposal.
+  number                 String
+  revision               String         @default("1.0")
+  revisionMajor          Int            @default(1)
+  revisionMinor          Int            @default(0)
+  opportunityId          String
+  status                 ProposalStatus @default(draft)
+  subtotal               Decimal        @default(0) @db.Decimal(14, 2)
+  discountPct            Decimal        @default(0) @db.Decimal(5, 2)
+  discountAmount         Decimal        @default(0) @db.Decimal(14, 2)
+  taxTotal               Decimal        @default(0) @db.Decimal(14, 2)
+  amount                 Decimal        @default(0) @db.Decimal(14, 2)
+  currency               String         @default("LKR")
+  fxRate                 Decimal        @default(1) @db.Decimal(14, 6)
+  validUntil             DateTime       @db.Date
+  sentAt                 DateTime?
+  viewedAt               DateTime?
+  decidedAt              DateTime?
+  decisionMakerContactId String?
+  terms                  String?
+  notes                  String?
+  approvalRequestId      String?
+  fileId                 String?
+  fileName               String?
+  driveFileId            String?
+  supersededById         String?
+  ownerId                String
+  nextAction             String?        @db.VarChar(200)
+  nextActionDueAt        DateTime?
+  followUpDueAt          DateTime?
+  followUpEscalatedAt    DateTime?
+  createdById            String?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+  version                Int            @default(1)
+
+  opportunity Opportunity    @relation(fields: [opportunityId], references: [id])
+  owner       User           @relation("ProposalOwner", fields: [ownerId], references: [id])
+  lines       ProposalLine[]
+
+  @@unique([number, revision])
+  @@index([opportunityId, status])
+}
+
+model ProposalLine {
+  id            String  @id @default(cuid())
+  proposalId    String
+  catalogItemId String?
+  description   String
+  quantity      Decimal @db.Decimal(12, 2)
+  unitPrice     Decimal @db.Decimal(14, 2)
+  taxRateId     String?
+  taxAmount     Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal     Decimal @db.Decimal(14, 2)
+  isRecurring   Boolean @default(false)
+  sortOrder     Int     @default(0)
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+}
+
+/// CRM-05: the won/lost outcome. WON needs contract + payment terms + final value + lines (CRM-S7).
+model Deal {
+  id              String    @id @default(cuid())
+  number          String    @unique
+  opportunityId   String    @unique
+  outcome         String
+  finalValue      Decimal   @db.Decimal(14, 2)
+  currency        String    @default("LKR")
+  fxRate          Decimal   @default(1) @db.Decimal(14, 6)
+  /// e.g. 50_50 | 100_advance | 30_40_30 | net_30
+  paymentTerms    String
+  /// [{ label, pct, trigger: on_signing | on_golive | net_days, days? }]
+  paymentSchedule Json      @default("[]")
+  contractFileId  String?
+  contractUrl     String?
+  wonAt           DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id])
+  lines       DealLine[]
+  projects    Project[]
+}
+
+model DealLine {
+  id            String        @id @default(cuid())
+  dealId        String
+  catalogItemId String?
+  description   String
+  quantity      Decimal       @db.Decimal(12, 2)
+  unitPrice     Decimal       @db.Decimal(14, 2)
+  lineTotal     Decimal       @db.Decimal(14, 2)
+  isRecurring   Boolean       @default(false)
+  recurringKind RenewalKind?
+  billingCycle  BillingCycle?
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+}
+
+// ═══ Operations (Ch.04) ══════════════════════════════════════════════════════
+
+enum ClientStatus {
+  onboarding
+  active
+  at_risk
+  churned
+}
+
+enum ProjectStage {
+  planning
+  execution
+  go_live
+  support
+  renewal
+  closed
+  cancelled
+}
+
+model Client {
+  id               String       @id @default(cuid())
+  companyId        String       @unique
+  status           ClientStatus @default(onboarding)
+  accountManagerId String
+  healthScore      Decimal?     @db.Decimal(3, 1)
+  onboardedAt      DateTime?
+  churnedAt        DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  version          Int          @default(1)
+
+  company         Company                   @relation(fields: [companyId], references: [id])
+  accountManager  User                      @relation("ClientAccountManager", fields: [accountManagerId], references: [id])
+  projects        Project[]
+  tickets         SupportTicket[]
+  healthChecks    HealthCheck[]
+  onboardingItems OnboardingChecklistItem[]
+}
+
+/// OPS-09 templates: [{ title, stage, offsetDays }] tasks and [{ name, stage, offsetDays, billable }] milestones.
+model ProjectTemplate {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  serviceKeys String[] @default([])
+  tasks       Json     @default("[]")
+  milestones  Json     @default("[]")
+  isDefault   Boolean  @default(false)
+  active      Boolean  @default(true)
+
+  projects Project[]
+}
+
+/// OPS-03 delivery stages with a definition of done. The PM is the owner (P-2).
+model Project {
+  id                 String       @id @default(cuid())
+  number             String       @unique
+  clientId           String
+  dealId             String?
+  templateId         String?
+  name               String
+  stage              ProjectStage @default(planning)
+  startDate          DateTime     @db.Date
+  targetDate         DateTime?    @db.Date
+  pmId               String
+  nextAction         String?      @db.VarChar(200)
+  nextActionDueAt    DateTime?
+  scopeSignedOffAt   DateTime?
+  scopeSignedOffBy   String?
+  scopeFileId        String?
+  internalQaPassedAt DateTime?
+  feedbackLoggedAt   DateTime?
+  clientAcceptedAt   DateTime?
+  clientAcceptedBy   String?
+  issuesResolvedAt   DateTime?
+  renewalDecision    String?
+  renewalDecidedAt   DateTime?
+  goLiveAt           DateTime?
+  closedAt           DateTime?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  businessUnitId     String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  version            Int          @default(1)
+  deletedAt          DateTime?
+
+  client     Client           @relation(fields: [clientId], references: [id])
+  deal       Deal?            @relation(fields: [dealId], references: [id])
+  template   ProjectTemplate? @relation(fields: [templateId], references: [id])
+  pm         User             @relation("ProjectPm", fields: [pmId], references: [id])
+  members    ProjectMember[]
+  milestones Milestone[]
+  handover   HandoverPack?
+  lessons    LessonLearned[]
+  tickets    SupportTicket[]
+
+  @@index([stage, pmId])
+}
+
+model ProjectMember {
+  id        String @id @default(cuid())
+  projectId String
+  userId    String
+  role      String @default("member")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation("ProjectMembership", fields: [userId], references: [id])
+
+  @@unique([projectId, userId])
+}
+
+/// OPS-04 milestones: billable milestones carry an amount and link to their invoice draft.
+model Milestone {
+  id                 String       @id @default(cuid())
+  projectId          String
+  name               String
+  stage              ProjectStage
+  dueDate            DateTime     @db.Date
+  billable           Boolean      @default(false)
+  amount             Decimal?     @db.Decimal(14, 2)
+  currency           String       @default("LKR")
+  /// planned | in_progress | done | approved
+  status             String       @default("planned")
+  approvedByClientAt DateTime?
+  completedAt        DateTime?
+  ownerId            String
+  nextAction         String?      @db.VarChar(200)
+  nextActionDueAt    DateTime?
+  invoiceId          String?
+  remindedAt         DateTime?
+  escalatedAt        DateTime?
+  sortOrder          Int          @default(0)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  version            Int          @default(1)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  owner   User    @relation("MilestoneOwner", fields: [ownerId], references: [id])
+
+  @@index([status, dueDate])
+}
+
+model OnboardingChecklistItem {
+  id        String    @id @default(cuid())
+  clientId  String
+  projectId String?
+  /// welcome | requirements | access | kickoff
+  key       String
+  label     String
+  done      Boolean   @default(false)
+  doneAt    DateTime?
+  doneById  String?
+  notes     String?
+  sortOrder Int       @default(0)
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, projectId, key])
+}
+
+/// OPS-05: go-live cannot complete without it. Credentials are vault references only (C-6).
+model HandoverPack {
+  id                   String    @id @default(cuid())
+  projectId            String    @unique
+  documentationUrl     String?
+  trainingNotesUrl     String?
+  supportContacts      String?
+  /// [{ system, vaultReference, holderUserId }]
+  credentialReferences Json      @default("[]")
+  renewalDate          DateTime? @db.Date
+  completedAt          DateTime?
+  updatedAt            DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+/// OPS-08 support tickets with priority-based SLAs in working hours.
+model SupportTicket {
+  id              String    @id @default(cuid())
+  number          String    @unique
+  clientId        String
+  projectId       String?
+  title           String
+  description     String
+  priority        Priority  @default(normal)
+  /// open | in_progress | waiting_client | resolved | closed
+  status          String    @default("open")
+  assigneeId      String
+  slaDueAt        DateTime
+  firstResponseAt DateTime?
+  resolvedAt      DateTime?
+  breachedAt      DateTime?
+  escalationLevel Int       @default(0)
+  nextAction      String?   @db.VarChar(200)
+  nextActionDueAt DateTime?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  version         Int       @default(1)
+
+  client   Client   @relation(fields: [clientId], references: [id])
+  project  Project? @relation(fields: [projectId], references: [id])
+  assignee User     @relation("TicketAssignee", fields: [assigneeId], references: [id])
+
+  @@index([status, slaDueAt])
+}
+
+/// OPS-06: go-live + 30 days, then quarterly; four 1–5 scores.
+model HealthCheck {
+  id                  String    @id @default(cuid())
+  clientId            String
+  /// golive_plus_30 | quarterly
+  type                String
+  dueAt               DateTime  @db.Date
+  ownerId             String
+  completedAt         DateTime?
+  valueScore          Int?
+  satisfactionScore   Int?
+  usageScore          Int?
+  paymentScore        Int?
+  score               Decimal?  @db.Decimal(3, 1)
+  notes               String?
+  upsellNotes         String?
+  churnRisk           Boolean   @default(false)
+  upsellOpportunityId String?
+  createdAt           DateTime  @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  owner  User   @relation("HealthCheckOwner", fields: [ownerId], references: [id])
+
+  @@index([completedAt, dueAt])
+}
+
+/// OPS-07 feedback loop: project closure needs at least one lesson.
+model LessonLearned {
+  id          String   @id @default(cuid())
+  projectId   String
+  text        String
+  sopId       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+/// OPS-01 step 6: welcome email drafts wait for the account manager — never auto-sent.
+model EmailDraft {
+  id                String    @id @default(cuid())
+  toEmail           String
+  subject           String
+  body              String
+  /// draft | sent | discarded
+  status            String    @default("draft")
+  ownerId           String
+  relatedEntityType String?
+  relatedEntityId   String?
+  sentAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  owner User @relation("EmailDraftOwner", fields: [ownerId], references: [id])
+}
+
+// ═══ Finance (Ch.05) ═════════════════════════════════════════════════════════
+
+enum InvoiceStatus {
+  draft
+  /// A milestone invoice whose milestone was accepted — ready for Finance approval (OPS-S5).
+  ready
+  approved
+  sent
+  partly_paid
+  paid
+  overdue
+  void
+  written_off
+}
+
+enum PaymentMethod {
+  bank
+  cash
+  card
+  cheque
+  online
+}
+
+enum ExpenseType {
+  one_off
+  monthly_recurring
+  annual_recurring
+  payroll
+}
+
+enum ExpenseStatus {
+  draft
+  pending_approval
+  approved
+  paid
+  rejected
+  void
+}
+
+/// FIN-03: number assigned (gap-free) when approved; sent invoices are immutable — corrections via credit note.
+model Invoice {
+  id                  String        @id @default(cuid())
+  number              String?       @unique
+  companyId           String
+  dealId              String?
+  projectId           String?
+  milestoneId         String?
+  renewalId           String?
+  /// Label from the payment schedule, e.g. "50% advance".
+  scheduleLabel       String?
+  issueDate           DateTime?     @db.Date
+  dueDate             DateTime      @db.Date
+  currency            String        @default("LKR")
+  fxRate              Decimal       @default(1) @db.Decimal(14, 6)
+  subtotal            Decimal       @default(0) @db.Decimal(14, 2)
+  discountTotal       Decimal       @default(0) @db.Decimal(14, 2)
+  taxTotal            Decimal       @default(0) @db.Decimal(14, 2)
+  total               Decimal       @default(0) @db.Decimal(14, 2)
+  amountPaid          Decimal       @default(0) @db.Decimal(14, 2)
+  creditApplied       Decimal       @default(0) @db.Decimal(14, 2)
+  status              InvoiceStatus @default(draft)
+  approvedAt          DateTime?
+  approvedById        String?
+  sentAt              DateTime?
+  remindersSent       Int           @default(0)
+  lastReminderStep    Int?
+  paymentInstructions String?
+  notes               String?
+  fileId              String?
+  driveFileId         String?
+  voidReason          String?
+  voidApprovalId      String?
+  writtenOffAt        DateTime?
+  ownerId             String
+  nextAction          String?       @db.VarChar(200)
+  nextActionDueAt     DateTime?
+  createdById         String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  version             Int           @default(1)
+
+  company     Company             @relation(fields: [companyId], references: [id])
+  owner       User                @relation("InvoiceOwner", fields: [ownerId], references: [id])
+  lines       InvoiceLine[]
+  allocations PaymentAllocation[]
+  creditNotes CreditNote[]
+
+  @@index([status, dueDate])
+  @@index([companyId])
+}
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Decimal @db.Decimal(12, 2)
+  unitPrice   Decimal @db.Decimal(14, 2)
+  taxRateId   String?
+  taxAmount   Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal   Decimal @db.Decimal(14, 2)
+  sortOrder   Int     @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+/// FIN-05: recorded by Finance only — never automated (P-4).
+model Payment {
+  id                String        @id @default(cuid())
+  number            String        @unique
+  companyId         String
+  amount            Decimal       @db.Decimal(14, 2)
+  currency          String        @default("LKR")
+  fxRate            Decimal       @default(1) @db.Decimal(14, 6)
+  method            PaymentMethod
+  reference         String?
+  receivedOn        DateTime      @db.Date
+  /// recorded | realised | bounced
+  status            String        @default("recorded")
+  chequeRealisedOn  DateTime?     @db.Date
+  bouncedAt         DateTime?
+  /// Over-payment kept as customer credit (FIN-S4).
+  unallocated       Decimal       @default(0) @db.Decimal(14, 2)
+  recordedById      String
+  reconciledAt      DateTime?
+  bankTransactionId String?       @unique
+  notes             String?
+  createdAt         DateTime      @default(now())
+  version           Int           @default(1)
+
+  company     Company             @relation(fields: [companyId], references: [id])
+  allocations PaymentAllocation[]
+}
+
+model PaymentAllocation {
+  id         String   @id @default(cuid())
+  paymentId  String
+  invoiceId  String
+  /// In the invoice currency.
+  amount     Decimal  @db.Decimal(14, 2)
+  /// FX gain (+) / loss (−) in LKR (FIN-S12).
+  fxGainLoss Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt  DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+}
+
+/// FIN-S6: corrections to a sent invoice. Gap-free numbering.
+model CreditNote {
+  id           String    @id @default(cuid())
+  number       String?   @unique
+  invoiceId    String
+  amount       Decimal   @db.Decimal(14, 2)
+  currency     String
+  reason       String
+  /// draft | approved
+  status       String    @default("draft")
+  approvedById String?
+  approvedAt   DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+}
+
+/// FIN-06: refunds need Owner approval.
+model Refund {
+  id                String    @id @default(cuid())
+  companyId         String
+  paymentId         String?
+  amount            Decimal   @db.Decimal(14, 2)
+  currency          String
+  reason            String
+  /// pending_approval | approved | paid | rejected
+  status            String    @default("pending_approval")
+  approvalRequestId String?
+  paidAt            DateTime?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+}
+
+model ExpenseCategory {
+  id        String  @id @default(cuid())
+  key       String  @unique
+  name      String
+  /// Direct cost — counts in the gross position (KPI).
+  isDirect  Boolean @default(false)
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  expenses Expense[]
+  budgets  BudgetLine[]
+}
+
+/// FIN-08: date + category + vendor + amount + method + responsible person + receipt + approval status.
+model Expense {
+  id                 String        @id @default(cuid())
+  number             String        @unique
+  date               DateTime      @db.Date
+  categoryId         String
+  vendorId           String?
+  /// Display name when the payee is not (yet) a vendor record, e.g. a renewal provider.
+  payeeName          String
+  description        String
+  amount             Decimal       @db.Decimal(14, 2)
+  currency           String        @default("LKR")
+  fxRate             Decimal       @default(1) @db.Decimal(14, 6)
+  baseAmount         Decimal       @db.Decimal(14, 2)
+  paymentMethod      PaymentMethod
+  responsibleUserId  String
+  receiptFileId      String?
+  type               ExpenseType   @default(one_off)
+  status             ExpenseStatus @default(pending_approval)
+  approvalRequestId  String?
+  /// renewal | payroll | rule
+  approvedVia        String?
+  approvedAt         DateTime?
+  paidAt             DateTime?
+  paidById           String?
+  renewalId          String?
+  recurringExpenseId String?
+  payrollRunId       String?
+  businessUnitId     String?
+  nextAction         String?       @db.VarChar(200)
+  nextActionDueAt    DateTime?
+  createdById        String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  version            Int           @default(1)
+  deletedAt          DateTime?
+
+  category    ExpenseCategory @relation(fields: [categoryId], references: [id])
+  vendor      Vendor?         @relation(fields: [vendorId], references: [id])
+  responsible User            @relation("ExpenseResponsible", fields: [responsibleUserId], references: [id])
+
+  @@index([status, date])
+  @@index([date])
+}
+
+/// FIN-07 monthly/quarterly/annual commitments; the worker generates each expense ahead of its due date.
+model RecurringExpense {
+  id             String        @id @default(cuid())
+  name           String
+  vendorId       String
+  categoryId     String
+  amount         Decimal       @db.Decimal(14, 2)
+  currency       String        @default("LKR")
+  fxRate         Decimal       @default(1) @db.Decimal(14, 6)
+  paymentMethod  PaymentMethod @default(bank)
+  /// monthly | quarterly | annual
+  cycle          String        @default("monthly")
+  nextDueDate    DateTime      @db.Date
+  leadDays       Int           @default(4)
+  ownerId        String
+  active         Boolean       @default(true)
+  businessUnitId String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  version        Int           @default(1)
+
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+  owner  User   @relation("RecurringExpenseOwner", fields: [ownerId], references: [id])
+}
+
+/// FIN-15 budgets per category per month (LKR).
+model BudgetLine {
+  id         String  @id @default(cuid())
+  year       Int
+  month      Int
+  categoryId String
+  amount     Decimal @db.Decimal(14, 2)
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+
+  @@unique([year, month, categoryId])
+}
+
+model BankAccount {
+  id           String   @id @default(cuid())
+  name         String
+  bankName     String
+  /// Last 4 digits only.
+  accountLast4 String
+  currency     String   @default("LKR")
+  balance      Decimal  @default(0) @db.Decimal(14, 2)
+  balanceAsOf  DateTime @db.Date
+  /// FIN-12: CSV column mapping for this bank's statement export (Sri Lankan formats differ).
+  csvMapping   Json?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  transactions BankTransaction[]
+}
+
+/// FIN-12: imported from bank CSV; matched to payments/expenses.
+model BankTransaction {
+  id               String   @id @default(cuid())
+  bankAccountId    String
+  importKey        String   @unique
+  date             DateTime @db.Date
+  description      String
+  reference        String?
+  /// Signed: + money in, − money out.
+  amount           Decimal  @db.Decimal(14, 2)
+  /// unmatched | matched | ignored
+  status           String   @default("unmatched")
+  matchedPaymentId String?
+  matchedExpenseId String?
+  importedById     String?
+  createdAt        DateTime @default(now())
+
+  bankAccount BankAccount @relation(fields: [bankAccountId], references: [id])
+
+  @@index([status, date])
+}
+
+/// FIN-11 monthly close; a closed period is locked (FIN-S11).
+model MonthClose {
+  id                  String    @id @default(cuid())
+  /// YYYY-MM
+  period              String    @unique
+  /// open | closed | reopened
+  status              String    @default("open")
+  checks              Json      @default("{}")
+  reviewedWithOwnerAt DateTime?
+  reviewedById        String?
+  closedAt            DateTime?
+  closedById          String?
+  reopenedAt          DateTime?
+  reopenedById        String?
+  reopenReason        String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+/// FIN-10 manual cash-flow lines (one-off inflows/outflows the system cannot know about).
+model CashFlowForecastEntry {
+  id          String   @id @default(cuid())
+  date        DateTime @db.Date
+  /// inflow | outflow
+  direction   String
+  label       String
+  amount      Decimal  @db.Decimal(14, 2)
+  createdById String?
+  createdAt   DateTime @default(now())
+}
+
+// ═══ Vendors & assets (Ch.07) ════════════════════════════════════════════════
+
+/// VEN-01. A new vendor needs Owner approval before it can be paid (5.6).
+model Vendor {
+  id                String    @id @default(cuid())
+  number            String    @unique
+  name              String
+  serviceProvided   String
+  /// [{ name, email, phone }]
+  contacts          Json      @default("[]")
+  paymentTerms      String?
+  contractUrl       String?
+  contractExpiry    DateTime? @db.Date
+  rating            Int?
+  /// pending_approval | approved | inactive
+  status            String    @default("pending_approval")
+  approvalRequestId String?
+  ownerId           String?
+  notes             String?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  version           Int       @default(1)
+
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
+  assets            Asset[]
+  renewals          RenewalItem[]
+}
+
+enum AssetStatus {
+  in_stock
+  assigned
+  repair
+  returned
+  lost
+  disposed
+}
+
+/// AST-01 register; warranty expiry feeds Renewals (60/30/7).
+model Asset {
+  id                   String      @id @default(cuid())
+  tag                  String      @unique
+  type                 String
+  model                String
+  serial               String?
+  purchaseDate         DateTime?   @db.Date
+  purchaseCost         Decimal?    @db.Decimal(14, 2)
+  currency             String      @default("LKR")
+  vendorId             String?
+  assignedToEmployeeId String?
+  warrantyExpiry       DateTime?   @db.Date
+  /// new | good | fair | poor | damaged
+  condition            String      @default("good")
+  status               AssetStatus @default(in_stock)
+  renewalId            String?
+  notes                String?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+  version              Int         @default(1)
+  deletedAt            DateTime?
+
+  vendor      Vendor?           @relation(fields: [vendorId], references: [id])
+  assignedTo  Employee?         @relation(fields: [assignedToEmployeeId], references: [id])
+  assignments AssetAssignment[]
+}
+
+model AssetAssignment {
+  id           String    @id @default(cuid())
+  assetId      String
+  employeeId   String
+  assignedAt   DateTime  @default(now())
+  returnedAt   DateTime?
+  conditionOut String?
+  conditionIn  String?
+  notes        String?
+  assignedById String?
+
+  asset    Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id])
+}
+
+// ═══ People / HR (Ch.07) ═════════════════════════════════════════════════════
+
+enum EmployeeStatus {
+  candidate
+  onboarding
+  active
+  notice
+  exited
+}
+
+/// HR-01. NIC, DOB and bank details are AES-256-GCM encrypted; revealing them is audited (HR-S10).
+model Employee {
+  id               String         @id @default(cuid())
+  empNo            String         @unique
+  userId           String?        @unique
+  fullName         String
+  nicEncrypted     String?
+  dobEncrypted     String?
+  bankEncrypted    String?
+  address          String?
+  phone            String?
+  emergencyContact String?
+  jobTitle         String
+  department       String
+  managerId        String?
+  /// permanent | contract | intern | part_time
+  employmentType   String         @default("permanent")
+  joinDate         DateTime       @db.Date
+  probationEndDate DateTime?      @db.Date
+  exitDate         DateTime?      @db.Date
+  exitReason       String?
+  status           EmployeeStatus @default(onboarding)
+  driveFolderId    String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  version          Int            @default(1)
+
+  user          User?               @relation("EmployeeUser", fields: [userId], references: [id])
+  manager       Employee?           @relation("EmployeeManager", fields: [managerId], references: [id])
+  reports       Employee[]          @relation("EmployeeManager")
+  compensations Compensation[]
+  leaveRequests LeaveRequest[]
+  leaveBalances LeaveBalance[]
+  attendance    Attendance[]
+  payslips      Payslip[]
+  reviews       PerformanceReview[]
+  trainings     Training[]
+  assets        Asset[]
+  assignments   AssetAssignment[]
+  documents     EmployeeDocument[]
+  offboarding   OffboardingCase?
+}
+
+model EmployeeDocument {
+  id         String   @id @default(cuid())
+  employeeId String
+  title      String
+  /// contract | id | certificate | other
+  kind       String
+  url        String?
+  fileId     String?
+  createdAt  DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+/// HR-08 salary changes: Owner approval only, effective-dated, amounts encrypted.
+model Compensation {
+  id                 String    @id @default(cuid())
+  employeeId         String
+  basicEncrypted     String
+  allowanceEncrypted String
+  effectiveFrom      DateTime  @db.Date
+  /// pending_approval | approved | rejected
+  status             String    @default("pending_approval")
+  approvalRequestId  String?
+  approvedAt         DateTime?
+  reason             String
+  createdById        String?
+  createdAt          DateTime  @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, effectiveFrom])
+}
+
+model LeaveType {
+  id                String  @id @default(cuid())
+  key               String  @unique
+  name              String
+  yearlyEntitlement Decimal @db.Decimal(5, 1)
+  paid              Boolean @default(true)
+  active            Boolean @default(true)
+
+  requests LeaveRequest[]
+  balances LeaveBalance[]
+}
+
+model LeaveBalance {
+  id          String  @id @default(cuid())
+  employeeId  String
+  leaveTypeId String
+  year        Int
+  entitled    Decimal @db.Decimal(5, 1)
+  taken       Decimal @default(0) @db.Decimal(5, 1)
+
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  @@unique([employeeId, leaveTypeId, year])
+}
+
+/// HR-05: half-days, overlap check, holidays excluded; the approver is the owner while pending (P-2).
+model LeaveRequest {
+  id              String    @id @default(cuid())
+  employeeId      String
+  leaveTypeId     String
+  startDate       DateTime  @db.Date
+  endDate         DateTime  @db.Date
+  /// none | am | pm
+  halfDay         String    @default("none")
+  days            Decimal   @db.Decimal(5, 1)
+  reason          String?
+  noPay           Boolean   @default(false)
+  /// pending | approved | rejected | cancelled
+  status          String    @default("pending")
+  approverId      String?
+  nextAction      String?   @db.VarChar(200)
+  nextActionDueAt DateTime?
+  decidedById     String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  createdAt       DateTime  @default(now())
+  version         Int       @default(1)
+
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  @@index([employeeId, status])
+}
+
+model Attendance {
+  id         String   @id @default(cuid())
+  employeeId String
+  date       DateTime @db.Date
+  checkIn    String?
+  checkOut   String?
+  /// present | late | absent | leave | holiday
+  status     String
+  /// manual | csv
+  source     String   @default("manual")
+  createdAt  DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+}
+
+/// HR-07: draft → review → approved (Owner) → paid (Finance) → locked. First live run needs validatedWithAccountant (SOR-7).
+model PayrollRun {
+  id                      String    @id @default(cuid())
+  /// YYYY-MM
+  period                  String    @unique
+  /// draft | review | approved | paid | locked
+  status                  String    @default("draft")
+  validatedWithAccountant Boolean   @default(false)
+  validatedAt             DateTime?
+  validatedById           String?
+  approvalRequestId       String?
+  approvedAt              DateTime?
+  paidAt                  DateTime?
+  paidById                String?
+  lockedAt                DateTime?
+  /// Encrypted JSON totals.
+  totalsEncrypted         String?
+  warnings                Json      @default("[]")
+  createdById             String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  version                 Int       @default(1)
+
+  payslips Payslip[]
+}
+
+/// All amounts AES-256-GCM encrypted (field-level, HR-S8).
+model Payslip {
+  id            String    @id @default(cuid())
+  payrollRunId  String
+  employeeId    String
+  dataEncrypted String
+  emailedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  run      PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id])
+
+  @@unique([payrollRunId, employeeId])
+}
+
+/// D-02 / D-03 APIT monthly brackets (placeholder, verify with accountant).
+model ApitBracket {
+  id          String   @id @default(cuid())
+  fromMonthly Decimal  @db.Decimal(14, 2)
+  toMonthly   Decimal? @db.Decimal(14, 2)
+  ratePct     Decimal  @db.Decimal(6, 3)
+  verified    Boolean  @default(false)
+  sortOrder   Int      @default(0)
+}
+
+model PerformanceReview {
+  id         String   @id @default(cuid())
+  employeeId String
+  /// e.g. 2026-H2
+  cycle      String
+  rating     Int
+  goals      String?
+  notes      String?
+  reviewerId String
+  /// draft | submitted
+  status     String   @default("submitted")
+  createdAt  DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model Training {
+  id             String   @id @default(cuid())
+  employeeId     String
+  course         String
+  provider       String?
+  date           DateTime @db.Date
+  cost           Decimal? @db.Decimal(14, 2)
+  certificateUrl String?
+  createdAt      DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+/// HR-03 (light): open roles and candidates; offers need Owner approval.
+model Recruitment {
+  id         String    @id @default(cuid())
+  title      String
+  department String
+  /// open | on_hold | closed
+  status     String    @default("open")
+  ownerId    String
+  openedAt   DateTime  @default(now())
+  closedAt   DateTime?
+
+  owner      User        @relation("RecruitmentOwner", fields: [ownerId], references: [id])
+  candidates Candidate[]
+}
+
+model Candidate {
+  id              String   @id @default(cuid())
+  recruitmentId   String
+  name            String
+  email           String?
+  phone           String?
+  /// applied | interview | offer | hired | rejected
+  stage           String   @default("applied")
+  offerApprovalId String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  recruitment Recruitment @relation(fields: [recruitmentId], references: [id], onDelete: Cascade)
+}
+
+/// HR-10: exit cannot complete until every item is done (HR-S7).
+model OffboardingCase {
+  id                    String    @id @default(cuid())
+  employeeId            String    @unique
+  exitDate              DateTime  @db.Date
+  /// open | completed
+  status                String    @default("open")
+  accessRevokedAt       DateTime?
+  googleSuspendedAt     DateTime?
+  assetsReturnedAt      DateTime?
+  ownershipReassignedAt DateTime?
+  finalSettlementAt     DateTime?
+  exitDocumentsAt       DateTime?
+  completedAt           DateTime?
+  createdAt             DateTime  @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+// ═══ Documents (Ch.08) ═══════════════════════════════════════════════════════
+
+/// DOC-04: the app stores links + metadata, never duplicate files (P-1).
+model DocumentLink {
+  id               String   @id @default(cuid())
+  title            String
+  /// 1–12 (DOC-01 folder number)
+  category         Int
+  docType          String
+  url              String?
+  driveFileId      String?
+  fileId           String?
+  ownerId          String
+  revision         String?
+  linkedEntityType String?
+  linkedEntityId   String?
+  namingCompliant  Boolean  @default(true)
+  /// linked | queued | synced | failed
+  syncStatus       String   @default("linked")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  owner User @relation("DocumentOwner", fields: [ownerId], references: [id])
+
+  @@index([linkedEntityType, linkedEntityId])
+  @@index([category])
+}
+
+/// DOC-03: one owner per folder.
+model FolderOwner {
+  id             String    @id @default(cuid())
+  folderKey      String    @unique
+  driveFolderId  String?
+  ownerId        String
+  lastReviewedAt DateTime?
+
+  owner User @relation("FolderOwnerUser", fields: [ownerId], references: [id])
+}
+
+/// DOC-05 SOP library: yearly review by default; reading acknowledgements for new hires.
+model Sop {
+  id               String   @id @default(cuid())
+  title            String
+  ownerId          String
+  revision         String   @default("1.0")
+  url              String?
+  driveFileId      String?
+  content          String?
+  reviewDueAt      DateTime @db.Date
+  linkedProcessKey String?
+  /// draft | published | retired
+  status           String   @default("draft")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  version          Int      @default(1)
+
+  owner User                 @relation("SopOwner", fields: [ownerId], references: [id])
+  acks  SopAcknowledgement[]
+}
+
+model SopAcknowledgement {
+  id             String   @id @default(cuid())
+  sopId          String
+  userId         String
+  revision       String
+  acknowledgedAt DateTime @default(now())
+
+  sop Sop @relation(fields: [sopId], references: [id], onDelete: Cascade)
+
+  @@unique([sopId, userId, revision])
+}
+
+// ═══ Automation & insight (Ch.09, Ch.10) ═════════════════════════════════════
+
+/// AUT-1..16 system rules (cannot be deleted; Owner can disable) and custom rules.
+model AutomationRule {
+  id          String    @id @default(cuid())
+  key         String    @unique
+  name        String
+  description String
+  /// Event type (e.g. deal.won) or schedule:<job>
+  trigger     String
+  conditions  Json      @default("{}")
+  actions     Json      @default("[]")
+  /// Editable thresholds, e.g. { "followUpDays": 3 }
+  config      Json      @default("{}")
+  enabled     Boolean   @default(true)
+  isSystem    Boolean   @default(false)
+  ownerId     String?
+  lastRunAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  version     Int       @default(1)
+
+  runs AutomationRun[]
+}
+
+/// AUT-E1/E3: one run per rule per dedupe key; the run log.
+model AutomationRun {
+  id           String   @id @default(cuid())
+  ruleId       String
+  dedupeKey    String
+  /// success | skipped | failed | dry_run
+  status       String
+  actionsTaken Json     @default("[]")
+  error        String?
+  entityType   String?
+  entityId     String?
+  createdAt    DateTime @default(now())
+
+  rule AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, dedupeKey])
+  @@index([entityType, entityId])
+}
+
+model KpiSnapshot {
+  id         String   @id @default(cuid())
+  key        String
+  /// YYYY-MM, YYYY-Www or YYYY-MM-DD
+  period     String
+  value      Decimal  @db.Decimal(18, 4)
+  computedAt DateTime @default(now())
+
+  @@unique([key, period])
+}
+
+/// MGT-03 goals; metric-linked goals update `actual` from KPIs.
+model Goal {
+  id           String   @id @default(cuid())
+  title        String
+  /// month | quarter | year
+  period       String
+  periodStart  DateTime @db.Date
+  periodEnd    DateTime @db.Date
+  metricKey    String?
+  target       Decimal  @db.Decimal(18, 2)
+  actual       Decimal? @db.Decimal(18, 2)
+  /// lkr | count | pct
+  unit         String   @default("lkr")
+  ownerId      String
+  parentGoalId String?
+  /// active | achieved | missed | archived
+  status       String   @default("active")
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  version      Int      @default(1)
+
+  owner  User   @relation("GoalOwner", fields: [ownerId], references: [id])
+  parent Goal?  @relation("GoalTree", fields: [parentGoalId], references: [id])
+  goals  Goal[] @relation("GoalTree")
+}
+
+/// MGT-04 decision register.
+model Decision {
+  id             String    @id @default(cuid())
+  title          String
+  context        String
+  options        String
+  decision       String?
+  rationale      String?
+  /// pending | decided | deferred
+  status         String    @default("pending")
+  ownerId        String
+  decidedById    String?
+  decidedAt      DateTime?
+  reviewDate     DateTime? @db.Date
+  isConfidential Boolean   @default(false)
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  version        Int       @default(1)
+
+  owner User @relation("DecisionOwner", fields: [ownerId], references: [id])
+}
+
+/// 7.9 management cadence packs.
+model ReviewPack {
+  id            String   @id @default(cuid())
+  /// daily | weekly | monthly | quarterly
+  cadence       String
+  period        String
+  /// final | provisional
+  status        String
+  data          Json
+  generatedById String?
+  generatedAt   DateTime @default(now())
+
+  @@unique([cadence, period])
+}
+
+// ═══ Adoption, governance & compliance (★, Ch.11–13) ════════════════════════
+
+model RolloutPhase {
+  id        String @id @default(cuid())
+  key       String @unique
+  name      String
+  weekStart Int
+  weekEnd   Int
+  focus     String
+  sortOrder Int    @default(0)
+
+  deliverables RolloutDeliverable[]
+}
+
+model RolloutDeliverable {
+  id      String    @id @default(cuid())
+  phaseId String
+  label   String
+  done    Boolean   @default(false)
+  doneAt  DateTime?
+  ownerId String?
+
+  phase RolloutPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+}
+
+/// ADP-02 first-30-days checklist and ADP-03 decide/start/review cards.
+model AdoptionChecklistItem {
+  id        String    @id @default(cuid())
+  key       String    @unique
+  /// week1..week4 | decide_now | start_this_week | review_day_90
+  group     String
+  label     String
+  ownerId   String?
+  done      Boolean   @default(false)
+  doneAt    DateTime?
+  doneById  String?
+  notes     String?
+  sortOrder Int       @default(0)
+}
+
+/// ADP-05 risk register.
+model Risk {
+  id         String    @id @default(cuid())
+  key        String    @unique
+  title      String
+  symptoms   String
+  mitigation String
+  ownerId    String?
+  /// open | monitoring | closed
+  status     String    @default("open")
+  reviewDate DateTime? @db.Date
+  updatedAt  DateTime  @updatedAt
+
+  owner User? @relation("RiskOwner", fields: [ownerId], references: [id])
+}
+
+/// ADP-06 tool inventory / tool-sprawl control.
+model ToolInventory {
+  id                String   @id @default(cuid())
+  name              String
+  ownerId           String
+  reason            String
+  dataStored        String
+  /// SOR-x category
+  sorCategory       String
+  /// in_use | requested | retired | rejected
+  status            String   @default("in_use")
+  approvalRequestId String?
+  createdAt         DateTime @default(now())
+
+  owner User @relation("ToolOwner", fields: [ownerId], references: [id])
+}
+
+/// ADP-07 adoption feedback (anonymous option).
+model AdoptionFeedback {
+  id        String   @id @default(cuid())
+  userId    String?
+  rating    Int?
+  message   String
+  createdAt DateTime @default(now())
+}
+
+/// 11.4 PDPA data subject requests (access, correction, erasure) with deadlines.
+model DataSubjectRequest {
+  id           String    @id @default(cuid())
+  /// access | correction | erasure
+  kind         String
+  subjectName  String
+  subjectEmail String?
+  entityType   String?
+  entityId     String?
+  /// open | completed | rejected
+  status       String    @default("open")
+  dueAt        DateTime  @db.Date
+  ownerId      String
+  completedAt  DateTime?
+  notes        String?
+  createdAt    DateTime  @default(now())
+}
+
+model ConsentRecord {
+  id         String   @id @default(cuid())
+  contactId  String?
+  email      String
+  purpose    String
+  /// granted | withdrawn
+  status     String
+  source     String
+  recordedAt DateTime @default(now())
+}
+
+model BackupLog {
+  id         String    @id @default(cuid())
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  /// running | ok | failed
+  status     String
+  sizeBytes  BigInt?
+  location   String
+  error      String?
+}
+
+/// AUT-16 / 11.4: test a restore twice a year.
+model RestoreTest {
+  id         String   @id @default(cuid())
+  testedAt   DateTime
+  testedById String
+  /// pass | fail
+  result     String
+  notes      String
+  nextDueAt  DateTime @db.Date
+  createdAt  DateTime @default(now())
+}
+
+/// SEC-S6 quarterly access review.
+model AccessReview {
+  id            String    @id @default(cuid())
+  /// e.g. 2027-Q1
+  period        String    @unique
+  /// open | completed
+  status        String    @default("open")
+  dueAt         DateTime
+  escalatedAt   DateTime?
+  completedAt   DateTime?
+  completedById String?
+  createdAt     DateTime  @default(now())
+
+  items AccessReviewItem[]
+}
+
+model AccessReviewItem {
+  id          String    @id @default(cuid())
+  reviewId    String
+  userId      String
+  roleKeys    String[]
+  /// keep | revoke
+  decision    String?
+  decidedById String?
+  decidedAt   DateTime?
+
+  review AccessReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+}
+
+/// IMP-01..04 import batches (validated, previewed, owner-assigned; rollback within 24 h).
+model ImportBatch {
+  id           String    @id @default(cuid())
+  /// leads | companies | renewals | vendors | assets
+  kind         String
+  /// preview | committed | rolled_back
+  status       String    @default("preview")
+  fileName     String
+  totalRows    Int
+  createdRows  Int       @default(0)
+  rows         Json
+  errors       Json      @default("[]")
+  createdById  String
+  committedAt  DateTime?
+  rolledBackAt DateTime?
+  createdAt    DateTime  @default(now())
 }

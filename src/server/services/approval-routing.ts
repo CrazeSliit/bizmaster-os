@@ -17,6 +17,9 @@ export const APPROVAL_TYPES = [
   "refund",
   "payroll_run",
   "tool_request",
+  "invoice_void",
+  "write_off",
+  "asset_write_off",
 ] as const satisfies readonly ApprovalType[];
 
 export const APPROVAL_TYPE_LABELS: Record<ApprovalType, string> = {
@@ -30,6 +33,9 @@ export const APPROVAL_TYPE_LABELS: Record<ApprovalType, string> = {
   refund: "Refund",
   payroll_run: "Payroll run",
   tool_request: "New tool request",
+  invoice_void: "Void an invoice",
+  write_off: "Write off a bad debt",
+  asset_write_off: "Write off a lost or damaged asset",
 };
 
 /** 5.6: "Salary changes and contracts → Owner only"; discount exceptions → Owner (p.14). Not configurable. */
@@ -37,6 +43,10 @@ export const OWNER_ONLY_TYPES: ReadonlySet<ApprovalType> = new Set([
   "salary_change",
   "contract",
   "pricing_discount_exception",
+  // FIN-06: refunds and write-offs → Owner; voiding an issued invoice likewise.
+  "invoice_void",
+  "write_off",
+  "asset_write_off",
 ]);
 
 /** 5.6: approving money / salary / contract types needs a 2FA step-up. */
@@ -50,6 +60,8 @@ export const STEP_UP_TYPES: ReadonlySet<ApprovalType> = new Set([
   "payment",
   "refund",
   "payroll_run",
+  "invoice_void",
+  "write_off",
 ]);
 
 const decimalString = z.string().regex(/^\d+(\.\d{1,2})?$/, "Use a plain amount, e.g. 50000 or 50000.00");

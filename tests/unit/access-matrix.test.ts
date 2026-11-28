@@ -50,13 +50,21 @@ describe("11.1 access matrix — blueprint table", () => {
   });
 });
 
-/** Expected route outcome per role, derived from the matrix + self-service rules (11.2). */
+/**
+ * Expected route outcome per role, derived from the matrix + self-service rules (11.2).
+ * Some screens need Full: limited CRM reads companies, contacts and won deals only (no leads,
+ * proposals); limited Finance sees recurring costs and renewals only (DSH-S2).
+ */
 function expectedOpen(role: RoleKey, routeKey: string): boolean {
   const { route } = getRoute(routeKey);
+  if (route.access?.ownerOnly) return role === "owner";
   if (route.access?.everyone) return true;
   const area = routeArea(route);
-  return !!area && DEFAULT_MATRIX[role][area] !== "none";
+  if (!area) return false;
+  return route.access?.min === "full" ? DEFAULT_MATRIX[role][area] === "full" : DEFAULT_MATRIX[role][area] !== "none";
 }
+
+const FULL_ONLY = ["crm.leads", "crm.proposals", "crm.proposal", "finance.invoices", "finance.invoice", "finance.payments", "finance.cashflow", "finance.close"];
 
 const subject = (role: RoleKey) => ({ access: DEFAULT_MATRIX[role], isOwner: role === "owner" });
 
@@ -83,6 +91,16 @@ describe("11.1 access matrix — every role × every module route", () => {
     }
   });
 
+  it("limited CRM / Finance users are kept out of the full-only screens", () => {
+    for (const key of FULL_ONLY) {
+      expect(getRoute(key).route.access?.min, key).toBe("full");
+      expect(canOpenRoute(subject("admin_ops"), getRoute(key).route), key).toBe(false);
+    }
+    expect(canOpenRoute(subject("finance"), getRoute("finance.invoices").route)).toBe(true);
+    expect(canOpenRoute(subject("admin_ops"), getRoute("finance.recurring").route)).toBe(true);
+    expect(canOpenRoute(subject("finance"), getRoute("crm.companies").route)).toBe(true);
+  });
+
   it("every module has an area, so nothing is open by accident (deny by default)", () => {
     for (const m of MODULES) for (const r of m.routes) expect(routeArea(r), r.key).not.toBeNull();
   });
@@ -94,7 +112,7 @@ describe("11.1 access matrix — every role × every module route", () => {
     const full = { ...getRoute("crm.leads").route, access: { min: "full" as const } };
     expect(canOpenRoute(subject("admin_ops"), full)).toBe(false);
     expect(canOpenRoute(subject("sales"), full)).toBe(true);
-    const orphan = { ...getRoute("crm.leads").route, key: "orphan.route" };
+    const orphan = { ...getRoute("crm.leads").route, key: "orphan.route", access: undefined };
     expect(canOpenRoute(subject("owner"), orphan)).toBe(false);
   });
 });
@@ -103,7 +121,9 @@ describe("route lookup", () => {
   it("maps concrete paths, including dynamic and nested ones", () => {
     expect(routeForPath("/crm/leads")?.key).toBe("crm.leads");
     expect(routeForPath("/crm/leads/")?.key).toBe("crm.leads");
-    expect(routeForPath("/finance/invoices/INV-2026-0001")?.key).toBe("finance.invoices");
+    expect(routeForPath("/finance/invoices/cm1abc")?.key).toBe("finance.invoice");
+    expect(routeForPath("/finance/invoices")?.key).toBe("finance.invoices");
+    expect(routeForPath("/ops/projects/abc/extra")?.key).toBe("ops.project");
     expect(routeForPath("/lifecycle/abc123")?.key).toBe("lifecycle.client");
     expect(routeForPath("/nowhere")).toBeNull();
   });

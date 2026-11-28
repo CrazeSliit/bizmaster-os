@@ -44,3 +44,15 @@ export function formatMoney(amount: DecimalInput, currency: string = BASE_CURREN
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${negative ? "-" : ""}${currency} ${grouped}.${frac}`;
 }
+
+/** Compact display for tiles and charts: "LKR 950", "LKR 12.5K", "LKR 4.2M", "LKR 1.1B". */
+export function formatMoneyCompact(amount: DecimalInput, currency: string = BASE_CURRENCY): string {
+  const n = Number(roundMoney(amount).toFixed(2));
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  const fmt = (v: number, suffix: string) => `${sign}${currency} ${(Math.round(v * 10) / 10).toString()}${suffix}`;
+  if (abs >= 1e9) return fmt(abs / 1e9, "B");
+  if (abs >= 1e6) return fmt(abs / 1e6, "M");
+  if (abs >= 1e4) return fmt(abs / 1e3, "K");
+  return `${sign}${currency} ${Math.round(abs).toLocaleString("en-US")}`;
+}

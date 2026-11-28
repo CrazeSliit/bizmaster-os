@@ -15,6 +15,8 @@ export interface DenyContext {
   action: string;
   entityType: string;
   entityId?: string | null;
+  /** HR / payroll denials are Owner-only in the audit log too (5.8). */
+  sensitivity?: "normal" | "hr";
 }
 
 async function deny(actor: Actor, ctx: DenyContext, reason: string): Promise<never> {
@@ -24,6 +26,7 @@ async function deny(actor: Actor, ctx: DenyContext, reason: string): Promise<nev
     entityType: ctx.entityType,
     entityId: ctx.entityId,
     outcome: "denied",
+    sensitivity: ctx.sensitivity,
     meta: { reason },
   });
   throw new ForbiddenError();

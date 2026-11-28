@@ -47,6 +47,30 @@ export const NOTIFICATION_TYPES = {
     emailByDefault: true,
     mandatory: true,
   },
+  "task.assigned": {
+    label: "Task assigned to you",
+    description: "Someone gave you a task, or the system created a follow-up for you.",
+    emailByDefault: false,
+    mandatory: false,
+  },
+  "task.escalated": {
+    label: "Overdue task escalated",
+    description: "A task you are responsible for, or manage, is overdue more than 7 days.",
+    emailByDefault: true,
+    mandatory: false,
+  },
+  reminder: {
+    label: "Reminders",
+    description: "Reminders you or the system set for a specific time.",
+    emailByDefault: false,
+    mandatory: false,
+  },
+  "renewal.alert": {
+    label: "Renewal due or lapsed",
+    description: "A renewal reached its due date unpaid, or lapsed (REN-S2).",
+    emailByDefault: true,
+    mandatory: false,
+  },
   "digest.daily": {
     label: "Daily digest (07:30)",
     description: "Your approvals waiting and unread notifications, every working morning.",

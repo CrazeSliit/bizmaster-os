@@ -51,3 +51,6 @@ next-env.d.ts
 # local embedded Postgres (pnpm db:local)
 .pgdata/
 .pgtest/
+
+# uploaded files (FILE_STORAGE_DIR default)
+/storage/

@@ -51,3 +51,28 @@ export function int(formData: FormData, key: string): number {
   const n = Number(str(formData, key));
   return Number.isFinite(n) ? n : 0;
 }
+
+/** Empty string → undefined (optional form fields). */
+export function opt(formData: FormData, key: string): string | undefined {
+  const v = str(formData, key);
+  return v === "" ? undefined : v;
+}
+
+export function optInt(formData: FormData, key: string): number | undefined {
+  const v = str(formData, key);
+  if (v === "") return undefined;
+  const n = Number(v);
+  return Number.isInteger(n) ? n : Number.NaN;
+}
+
+export function checked(formData: FormData, key: string): boolean {
+  return formData.get(key) === "on";
+}
+
+/** A local datetime-local value (Asia/Colombo) → instant. */
+export function localDateTime(formData: FormData, key: string): Date | undefined {
+  const v = str(formData, key);
+  if (!v) return undefined;
+  const d = new Date(`${v.length === 16 ? `${v}:00` : v}+05:30`);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
