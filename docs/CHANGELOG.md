@@ -1,5 +1,17 @@
 # Changelog
 
+## PDFs and files on serverless hosts (2026-11-29)
+
+DECISIONS.md E-58. On Netlify, "Generate PDF and send" answered "Something went wrong".
+
+- **PDF fonts and artwork are embedded in the bundle** (`src/pdf/assets.generated.ts`, `pnpm pdf:assets`) instead of
+  being read from `public/` and `node_modules/` at runtime, which a serverless function doesn't have.
+- **File bytes are stored in Postgres** (new model `StoredFileContent`) instead of on local disk, which a serverless
+  function can't write or keep. Uploads and generated PDFs both use it; files saved to `FILE_STORAGE_DIR` before
+  this change still download.
+- **Deploy step:** apply the schema change to the hosted database (`pnpm prisma db push` with its `DATABASE_URL`).
+- Tests: `tests/unit/pdf-assets.test.ts` (2), `tests/integration/files.test.ts` (3).
+
 ## Branded documents (2026-11-29)
 
 DECISIONS.md E-56. Every generated PDF — invoices, credit notes, proposals, payslips, review packs — now carries the

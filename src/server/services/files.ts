@@ -1,10 +1,13 @@
 /**
- * File store (3.1): receipts and imports uploaded through the app live on
- * disk under FILE_STORAGE_DIR until Drive sync (M8). Upload type/size checks
- * (11.4); downloads re-check access to the record the file belongs to.
+ * File store (3.1): receipts, imports and generated PDFs. The bytes live in
+ * Postgres (StoredFileContent, E-58) so every host can keep them — serverless
+ * hosts have no writable, persistent disk; files saved before E-58 are still
+ * read from FILE_STORAGE_DIR. Drive sync (M8) moves them to the shared drive.
+ * Upload type/size checks (11.4); downloads re-check access to the record the
+ * file belongs to.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Tx } from "@/server/db";
 import { prisma } from "@/server/db";
@@ -28,8 +31,14 @@ const SIGNATURES: { type: string; ext: string; test: (b: Buffer) => boolean }[] 
   },
 ];
 
+/** Where files saved before E-58 live on disk; new files are never written here. */
 export function storageDir(): string {
   return resolve(process.env.FILE_STORAGE_DIR || "storage");
+}
+
+/** A new file's unique key, `YYYY-MM/<random>.<ext>`. */
+export function newStorageKey(ext: string): string {
+  return `${new Date().toISOString().slice(0, 7)}/${randomBytes(16).toString("hex")}.${ext}`;
 }
 
 export function detectType(buf: Buffer): { type: string; ext: string } | null {
@@ -72,20 +81,17 @@ export async function saveUpload(
   const detected = detectType(file.bytes);
   if (!detected) throw new ValidationError("Upload a PDF, PNG, JPG or WebP file.");
   const sha256 = createHash("sha256").update(file.bytes).digest("hex");
-  const storageKey = `${new Date().toISOString().slice(0, 7)}/${randomBytes(16).toString("hex")}.${detected.ext}`;
-  const path = join(storageDir(), storageKey);
-  await mkdir(join(storageDir(), storageKey.split("/")[0]), { recursive: true });
-  await writeFile(path, file.bytes, { flag: "wx" });
   const row = await tx.storedFile.create({
     data: {
       fileName: safeName(file.name),
       contentType: detected.type,
       sizeBytes: file.bytes.length,
       sha256,
-      storageKey,
+      storageKey: newStorageKey(detected.ext),
       uploadedById: actor.userId,
       relatedEntityType: related.entityType,
       relatedEntityId: related.entityId,
+      content: { create: { bytes: new Uint8Array(file.bytes) } },
     },
   });
   await writeAudit(tx, {
@@ -101,7 +107,7 @@ export async function saveUpload(
 /** Read a file the actor may see (record-area check + audit for sensitive areas). */
 export async function readStoredFile(actor: Actor, id: string): Promise<{ name: string; type: string; bytes: Buffer }> {
   const user = await requireHuman(actor, { action: "file.download", entityType: "StoredFile", entityId: id });
-  const row = await prisma.storedFile.findUnique({ where: { id } });
+  const row = await prisma.storedFile.findUnique({ where: { id }, include: { content: true } });
   if (!row) throw new NotFoundError("File not found.");
   let area = row.relatedEntityType ? AREA_BY_ENTITY[row.relatedEntityType] : undefined;
   // DOC-S6: a library document follows its folder — 02 Finance and 03 HR are closed to others.
@@ -132,7 +138,8 @@ export async function readStoredFile(actor: Actor, id: string): Promise<{ name: 
       sensitivity: area === "hr" ? "hr" : "normal",
     });
   }
-  const bytes = await readFile(join(storageDir(), row.storageKey));
+  // E-58: bytes from Postgres; a file saved before E-58 has no content row and is still on disk.
+  const bytes = row.content ? Buffer.from(row.content.bytes) : await readFile(join(storageDir(), row.storageKey));
   return { name: row.fileName, type: row.contentType, bytes };
 }
 

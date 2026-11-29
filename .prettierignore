@@ -8,4 +8,5 @@ public
 BUILD_PROMPT.md
 .next-e2e
 .pgdata
+src/pdf/assets.generated.ts
 BIZMASTER_OS_CLAUDE_CODE_PROMPT.md

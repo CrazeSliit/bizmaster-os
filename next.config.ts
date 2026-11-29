@@ -33,8 +33,7 @@ const nextConfig: NextConfig = {
   // `forbidden()` renders app/forbidden.tsx with HTTP 403 (no-permission state, rule 17.9).
   experimental: { authInterrupts: true },
   serverExternalPackages: ["@node-rs/argon2", "pg-boss"],
-  // src/pdf/brand.tsx reads the Inter .woff files by path at runtime, which file tracing can't see (E-34).
-  outputFileTracingIncludes: { "/**/*": ["./node_modules/@fontsource/inter/files/inter-latin-{400,600,700}-normal.woff", "./node_modules/@fontsource/inter/files/inter-latin-400-italic.woff"] },
+  // No runtime file reads to trace: the PDF fonts and artwork are embedded in the bundle (E-58).
   async headers() {
     return [
       {

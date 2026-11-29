@@ -49,6 +49,8 @@ const eslintConfig = [
       "playwright-report/**",
       "test-results/**",
       "next-env.d.ts",
+      // Base64 PDF fonts and artwork (scripts/pdf-assets.ts).
+      "src/pdf/assets.generated.ts",
     ],
   },
 ];

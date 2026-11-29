@@ -605,9 +605,20 @@ model StoredFile {
   driveSyncedAt     DateTime?
   createdAt         DateTime  @default(now())
 
-  uploadedBy User? @relation(fields: [uploadedById], references: [id])
+  uploadedBy User?              @relation(fields: [uploadedById], references: [id])
+  content    StoredFileContent?
 
   @@index([relatedEntityType, relatedEntityId])
+}
+
+/// The file's bytes (E-58). Kept in Postgres so every host can store and serve files — serverless hosts
+/// (Netlify) have no writable, persistent disk. A file without a row here was saved to FILE_STORAGE_DIR
+/// before E-58 and is still read from there. Its own table so StoredFile queries never load the bytes.
+model StoredFileContent {
+  fileId String @id
+  bytes  Bytes
+
+  file StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
 }
 
 // ─── Renewals register (Ch.06, REN-01..09) — M2 ─────────────────────────────

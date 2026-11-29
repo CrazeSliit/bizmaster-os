@@ -5,7 +5,7 @@ x-app-env: &app-env
   env_file: .env
   environment:
     DATABASE_URL: postgresql://${POSTGRES_USER:-bizmaster}:${POSTGRES_PASSWORD:-bizmaster}@postgres:5432/${POSTGRES_DB:-bizmaster}?schema=public
-    # Uploaded and generated files (receipts, invoices, payslips …) — shared by app and worker (E-37).
+    # Files saved before E-58 (receipts, invoices, payslips …); new files are stored in Postgres (E-58).
     FILE_STORAGE_DIR: /app/storage
 
 services:

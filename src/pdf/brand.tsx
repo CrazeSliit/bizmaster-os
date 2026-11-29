@@ -10,11 +10,10 @@
  * Shared building blocks (party block, purple-header table, totals, thank-you line) keep the
  * documents consistent with the approved bill design.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 import { DOCUMENT_FOOTER } from "@/config/brand";
+import { INTER_400, INTER_400_ITALIC, INTER_600, INTER_700, LETTERHEAD_PNG, WATERMARK_PNG } from "@/pdf/assets.generated";
 
 // PDF colours are print values, not UI tokens (the no-hex lint rule covers components only).
 export const PDF = {
@@ -34,29 +33,33 @@ const MARK_W = 330;
 const MARK_H = (MARK_W * 548) / 464;
 const SIDE = 56;
 
+// Fonts and artwork are embedded in the bundle (scripts/pdf-assets.ts), never read by path at runtime:
+// serverless hosts don't ship public/ with the function or run it from the app folder (E-58).
+const woff = (base64: string) => `data:font/woff;base64,${base64}`;
+
 let registered = false;
 function registerFonts() {
   if (registered) return;
-  const dir = join(process.cwd(), "node_modules", "@fontsource", "inter", "files");
   Font.register({
     family: "Inter",
     fonts: [
-      { src: join(dir, "inter-latin-400-normal.woff"), fontWeight: 400 },
-      { src: join(dir, "inter-latin-400-italic.woff"), fontWeight: 400, fontStyle: "italic" },
-      { src: join(dir, "inter-latin-600-normal.woff"), fontWeight: 600 },
-      { src: join(dir, "inter-latin-700-normal.woff"), fontWeight: 700 },
+      { src: woff(INTER_400), fontWeight: 400 },
+      { src: woff(INTER_400_ITALIC), fontWeight: 400, fontStyle: "italic" },
+      { src: woff(INTER_600), fontWeight: 600 },
+      { src: woff(INTER_700), fontWeight: 700 },
     ],
   });
   Font.registerHyphenationCallback((word) => [word]);
   registered = true;
 }
 
-const artwork = new Map<string, Buffer>();
-function png(file: string): { data: Buffer; format: "png" } {
-  let data = artwork.get(file);
+const ARTWORK = { letterhead: LETTERHEAD_PNG, watermark: WATERMARK_PNG };
+const artwork = new Map<keyof typeof ARTWORK, Buffer>();
+function png(name: keyof typeof ARTWORK): { data: Buffer; format: "png" } {
+  let data = artwork.get(name);
   if (!data) {
-    data = readFileSync(join(process.cwd(), "public", file));
-    artwork.set(file, data);
+    data = Buffer.from(ARTWORK[name], "base64");
+    artwork.set(name, data);
   }
   return { data, format: "png" };
 }
@@ -121,9 +124,9 @@ export function BrandedDocument({
       <Page size="A4" style={s.page}>
         {/* Painted first so the content sits on top of it. */}
         {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf Image has no alt */}
-        <Image src={png("Picture1.png")} style={s.watermark} fixed />
+        <Image src={png("watermark")} style={s.watermark} fixed />
         {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf Image has no alt */}
-        <Image src={png("Picture2.png")} style={s.letterhead} fixed />
+        <Image src={png("letterhead")} style={s.letterhead} fixed />
         <View style={s.body}>
           <Text style={s.title}>{title.toUpperCase()}</Text>
           <View style={s.titleRule} />
