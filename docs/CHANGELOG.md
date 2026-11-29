@@ -9,6 +9,8 @@ DECISIONS.md E-58. On Netlify, "Generate PDF and send" answered "Something went 
 - **File bytes are stored in Postgres** (new model `StoredFileContent`) instead of on local disk, which a serverless
   function can't write or keep. Uploads and generated PDFs both use it; files saved to `FILE_STORAGE_DIR` before
   this change still download.
+- `pnpm build` runs `prisma generate` first: Netlify restores a cached `node_modules`, whose Prisma client was built
+  for the old schema ("'content' does not exist in type StoredFileCreateInput").
 - **Deploy step:** apply the schema change to the hosted database (`pnpm prisma db push` with its `DATABASE_URL`).
 - Tests: `tests/unit/pdf-assets.test.ts` (2), `tests/integration/files.test.ts` (3).
 

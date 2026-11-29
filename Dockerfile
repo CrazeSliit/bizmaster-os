@@ -13,7 +13,8 @@ FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT_STANDALONE=1
-RUN pnpm exec prisma generate && pnpm build
+# `pnpm build` runs `prisma generate` first (a host's cached node_modules can hold a client for an older schema).
+RUN pnpm build
 
 # Migrations, seed and the pg-boss worker (needs the Prisma CLI and tsx, which the standalone app image omits).
 FROM build AS tools
