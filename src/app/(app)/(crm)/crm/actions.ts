@@ -360,7 +360,7 @@ export async function proposalStepAction(_: ActionState | null, fd: FormData): P
         return "Sent to the Owner for discount approval.";
       case "send": {
         const r = await sendProposal(actor, id, int(fd, "version"));
-        return r.emailed ? `Sent by email as ${r.fileName}. Follow-up scheduled.` : `Marked sent — download ${r.fileName} and send it to the client. Follow-up scheduled.`;
+        return `Marked sent — ${r.fileName} is filed in Documents. Follow-up scheduled.`;
       }
       case "accepted":
       case "rejected":

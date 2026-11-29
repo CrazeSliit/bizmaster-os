@@ -4,6 +4,7 @@
  *  • lines from the service catalog, discount, taxes, terms, validity → branded PDF named per DOC-02
  *  • versions v1.0 → v1.1 (minor) → v2.0 (major); a new version supersedes the old (CRM-S4)
  *  • discount above the configured % (default 10) needs Owner approval before sending (CRM-09)
+ *  • "Generate PDF" downloads the draft's PDF only; the user sends it, then "Mark as sent" files it (E-59)
  *  • sent → follow-up after 3 working days → +2 escalate (CRM-S5); validity passed → Expired + task (CRM-S6)
  */
 import type { Proposal, ProposalStatus } from "@prisma/client";
@@ -16,7 +17,6 @@ import { requireArea, requireHuman } from "@/server/policies/access";
 import { systemActor, type Actor } from "@/server/policies/actor";
 import { requestApproval } from "@/server/services/approvals";
 import { loadCalendar } from "@/server/services/calendar";
-import { configuredMailer } from "@/server/integrations/email/mailer";
 import { notify } from "@/server/services/notifications";
 import { allocateNumber } from "@/server/services/numbering";
 import { getSetting } from "@/server/services/settings";
@@ -242,10 +242,11 @@ async function discountCleared(p: Proposal, thresholdPct: number): Promise<boole
 }
 
 /**
- * Send: PDF generated with the DOC-02 name, follow-up scheduled 3 working days
- * out (CRM-07). Emails the decision-maker when an email transport is configured.
+ * A draft that may go to the client: open opportunity, priced lines, validity not passed, and a discount over
+ * the threshold already approved by the Owner (CRM-09) — the same gate for the PDF download and for sending,
+ * so a client-facing PDF can never carry an unapproved discount.
  */
-export async function sendProposal(actor: Actor, id: string, version: number, now: Date = new Date()) {
+async function clientReadyDraft(actor: Actor, id: string, now: Date) {
   const p = await prisma.proposal.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } }, opportunity: { include: { company: true } } } });
   if (!p) throw new NotFoundError("Proposal not found.");
   await editableOpportunity(actor, p.opportunityId);
@@ -258,6 +259,11 @@ export async function sendProposal(actor: Actor, id: string, version: number, no
   const todayKey = toDateKey(now, TIME_ZONE);
   if (p.validUntil.toISOString().slice(0, 10) < todayKey) throw new ValidationError("The validity date is in the past — update it first.");
   const contact = p.decisionMakerContactId ? await prisma.contact.findUnique({ where: { id: p.decisionMakerContactId } }) : null;
+  return { p, rules, todayKey, contact };
+}
+
+/** The branded proposal PDF and its DOC-02 file name. */
+async function proposalPdf({ p, todayKey, contact }: Awaited<ReturnType<typeof clientReadyDraft>>) {
   const pdf = await renderProposalPdf({
     number: p.number,
     revision: p.revision,
@@ -277,10 +283,30 @@ export async function sendProposal(actor: Actor, id: string, version: number, no
     notes: p.notes,
   });
   const fileName = documentName({ date: todayKey, party: p.opportunity.company.name, docType: "Proposal", version: p.revision, extension: "pdf" });
+  return { pdf, fileName };
+}
+
+/**
+ * Generate PDF (E-59): the draft's PDF for download only — nothing is stored, emailed or changed, and the
+ * proposal stays a draft. The user sends it to the client themselves, then marks it sent.
+ */
+export async function generateProposalPdf(actor: Actor, id: string, now: Date = new Date()): Promise<{ fileName: string; bytes: Buffer }> {
+  const { pdf, fileName } = await proposalPdf(await clientReadyDraft(actor, id, now));
+  return { fileName, bytes: pdf };
+}
+
+/**
+ * Mark as sent (E-59: the user sent the PDF themselves — nothing is emailed). The PDF as sent is filed with its
+ * DOC-02 name (DOC-S1) and the follow-up is scheduled 3 working days out (CRM-07).
+ */
+export async function sendProposal(actor: Actor, id: string, version: number, now: Date = new Date()) {
+  const draft = await clientReadyDraft(actor, id, now);
+  const { p, rules, contact } = draft;
+  const { pdf, fileName } = await proposalPdf(draft);
   const cal = await loadCalendar();
   const followUpDueAt = addWorkingDays(now, rules.proposalFollowUpWorkingDays, cal);
   const user = actor.kind === "user" ? actor : null;
-  const result = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const fileId = await storeGeneratedFile(tx, user, { name: fileName, bytes: pdf, contentType: "application/pdf" }, { entityType: ENTITY, entityId: id });
     // DOC-S1: filed in 04 Sales/Proposals with a shortcut in the client's folder.
     await fileGeneratedDocument(tx, { title: fileName, category: 4, docType: "Proposal", fileId, ownerId: user?.userId ?? p.ownerId, revision: p.revision, linkedEntityType: ENTITY, linkedEntityId: id }, { companyId: p.opportunity.companyId });
@@ -297,18 +323,6 @@ export async function sendProposal(actor: Actor, id: string, version: number, no
     await emitEvent(tx, { type: "proposal.sent", entityType: ENTITY, entityId: id, actor, payload: { opportunityId: p.opportunityId } });
     return { fileId, fileName };
   });
-  let emailed = false;
-  const mailer = configuredMailer();
-  if (mailer && contact?.email) {
-    await mailer.send({
-      to: contact.email,
-      subject: `Proposal ${p.number} v${p.revision} — ${p.opportunity.title}`,
-      text: `Dear ${contact.name},\n\nPlease find our proposal attached. It is valid until ${p.validUntil.toISOString().slice(0, 10)}.\n\nBIZmaster Solutions | More Scale. Less Complexity.`,
-      attachments: [{ filename: fileName, content: pdf, contentType: "application/pdf" }],
-    });
-    emailed = true;
-  }
-  return { ...result, emailed };
 }
 
 export async function decideProposal(actor: Actor, id: string, outcome: "accepted" | "rejected", version: number, now: Date = new Date()) {

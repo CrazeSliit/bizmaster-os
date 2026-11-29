@@ -18,7 +18,7 @@ import {
   runLeadSpeedChecks,
   updateOpportunity,
 } from "@/server/services/crm/pipeline";
-import { createProposal, requestDiscountApproval, reviseProposal, runProposalJobs, sendProposal } from "@/server/services/crm/proposals";
+import { createProposal, generateProposalPdf, requestDiscountApproval, reviseProposal, runProposalJobs, sendProposal } from "@/server/services/crm/proposals";
 import { resetDb, userWithActor } from "./helpers";
 
 beforeEach(resetDb);
@@ -171,6 +171,27 @@ describe("CRM-S4 / CRM-09 proposals: versions, discount approval, sending", () =
     const opp = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
     expect(filed[1]).toMatchObject({ linkedEntityType: "Company", linkedEntityId: opp.companyId, namingCompliant: true });
     expect(after.followUpDueAt!.toISOString()).toBe(at("2026-12-09T10:00:00").toISOString()); // 3 working days
+  });
+
+  it("CRM-09 Generate PDF only downloads (E-59): nothing is stored, emailed or changed; an unapproved discount blocks it", async () => {
+    const { owner, sales } = await team();
+    const res = await newLead(sales.actor);
+    const p = await createProposal(sales.actor, res.opportunityId, { lines: [{ description: "AI WhatsApp Chatbot", quantity: "1", unitPrice: "200000" }], discountPct: "15", validUntil: "2026-12-31" }, at("2026-11-23T12:00:00"));
+    const now = at("2026-12-04T10:00:00");
+    await expect(generateProposalPdf(sales.actor, p.id, now)).rejects.toThrow(/needs Owner approval/);
+    const approval = await requestDiscountApproval(sales.actor, p.id);
+    await decideApproval(owner.actor, approval.id, { decision: "approve", version: approval.version });
+    await dispatchPendingEvents();
+    const before = await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } });
+
+    const pdf = await generateProposalPdf(sales.actor, p.id, now);
+    expect(pdf.fileName).toBe("2026-12-04_LankaTiles_Proposal_v1.0.pdf");
+    expect(pdf.bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const after = await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } });
+    expect({ status: after.status, version: after.version, fileId: after.fileId }).toEqual({ status: "draft", version: before.version, fileId: null });
+    expect(await prisma.storedFile.count()).toBe(0);
+    expect(await prisma.documentLink.count()).toBe(0);
+    expect(await prisma.domainEvent.count({ where: { type: "proposal.sent" } })).toBe(0);
   });
 });
 

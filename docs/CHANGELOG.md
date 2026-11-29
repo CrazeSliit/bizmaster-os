@@ -1,5 +1,15 @@
 # Changelog
 
+## Proposals: Generate PDF without sending (2026-11-29)
+
+DECISIONS.md E-59. A draft proposal now has **Generate PDF** (downloads the PDF; nothing is saved, emailed or
+changed — it stays Draft) and **Mark as sent** (after you have sent it yourself: files the PDF in Documents, sets
+Sent, schedules the follow-up). Proposals are no longer emailed by the system. An over-threshold discount still needs
+the Owner's approval before either button appears or works (CRM-09). Invoices are unchanged.
+
+- Tests: `tests/integration/crm.test.ts` (+1). Checked on a production build (`next start`, no writable disk): the
+  download is a valid PDF and the draft stays Draft; Mark as sent files it and the filed copy downloads from Postgres.
+
 ## PDFs and files on serverless hosts (2026-11-29)
 
 DECISIONS.md E-58. On Netlify, "Generate PDF and send" answered "Something went wrong".

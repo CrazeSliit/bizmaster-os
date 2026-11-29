@@ -7,6 +7,7 @@ import { prisma } from "@/server/db";
 import { getProposal } from "@/server/services/crm/proposals";
 import { PageHeader } from "@/components/shared/page-header";
 import { Disclosure } from "@/components/shared/disclosure";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
@@ -164,7 +165,15 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {p.status === "draft" && needsApproval && !discountCleared && <ProposalStep id={p.id} version={p.version} step="approval" label="Request discount approval" variant="primary" />}
-              {p.status === "draft" && discountCleared && <ProposalStep id={p.id} version={p.version} step="send" label="Generate PDF and send" variant="primary" />}
+              {/* E-59: download the PDF and send it yourself, then mark it sent — nothing is emailed. */}
+              {p.status === "draft" && discountCleared && (
+                <>
+                  <a href={`/api/proposals/${p.id}/pdf`} download className={buttonVariants({ variant: "primary", size: "sm" })}>
+                    Generate PDF
+                  </a>
+                  <ProposalStep id={p.id} version={p.version} step="send" label="Mark as sent" />
+                </>
+              )}
               {(p.status === "sent" || p.status === "viewed") && (
                 <>
                   <ProposalStep id={p.id} version={p.version} step="accepted" label="Client accepted" variant="primary" />
