@@ -7,13 +7,12 @@ import { prisma } from "@/server/db";
 import { getProposal } from "@/server/services/crm/proposals";
 import { PageHeader } from "@/components/shared/page-header";
 import { Disclosure } from "@/components/shared/disclosure";
-import { buttonVariants } from "@/components/ui/button";
 import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { PROPOSAL_STATUS } from "../../proposal-status";
-import { ProposalBuilder, ProposalStep } from "../../forms";
+import { GeneratePdfButton, ProposalBuilder, ProposalStep } from "../../forms";
 
 export const metadata: Metadata = { title: "Proposal" };
 
@@ -168,9 +167,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               {/* E-59: download the PDF and send it yourself, then mark it sent — nothing is emailed. */}
               {p.status === "draft" && discountCleared && (
                 <>
-                  <a href={`/api/proposals/${p.id}/pdf`} download className={buttonVariants({ variant: "primary", size: "sm" })}>
-                    Generate PDF
-                  </a>
+                  <GeneratePdfButton href={`/api/proposals/${p.id}/pdf`} label="Generate PDF" />
                   <ProposalStep id={p.id} version={p.version} step="send" label="Mark as sent" />
                 </>
               )}

@@ -1,14 +1,17 @@
 import { requireActor } from "@/server/auth/next";
 import { DomainError } from "@/server/errors";
+import { logger } from "@/server/logger";
 import { generateProposalPdf } from "@/server/services/crm/proposals";
 
 export const dynamic = "force-dynamic";
 
+const text = (body: string, status: number) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+
 /** "Generate PDF" on a draft proposal (E-59): downloads the PDF; nothing is stored, emailed or changed. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   try {
     const actor = await requireActor();
-    const { id } = await params;
     const file = await generateProposalPdf(actor, id);
     return new Response(new Uint8Array(file.bytes), {
       headers: {
@@ -19,8 +22,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       },
     });
   } catch (e) {
-    // A rule the draft doesn't meet yet (validity passed, discount awaiting approval …) is shown as plain text.
-    if (e instanceof DomainError) return new Response(e.message, { status: e.status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-    return new Response(null, { status: 500 });
+    // A rule the draft doesn't meet yet (validity passed, discount awaiting approval …) is shown to the user.
+    if (e instanceof DomainError) return text(e.message, e.status);
+    logger.error({ err: e, proposalId: id }, "proposal PDF failed");
+    return text("The PDF couldn't be generated. Please try again.", 500);
   }
 }

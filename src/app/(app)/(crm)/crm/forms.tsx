@@ -652,6 +652,52 @@ export function ProposalBuilder({
   );
 }
 
+/**
+ * "Generate PDF" (E-59): fetches the draft's PDF and saves it. A refusal (discount awaiting approval, validity
+ * passed …) or a server error is shown here instead of the browser saving the error as a file.
+ */
+export function GeneratePdfButton({ href, label }: { href: string; label: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function generate() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(href, { cache: "no-store" });
+      if (!res.ok) {
+        const body = res.headers.get("Content-Type")?.startsWith("text/plain") ? (await res.text()).trim() : "";
+        setError(body || "The PDF couldn't be generated. Please try again.");
+        return;
+      }
+      const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name ? decodeURIComponent(name) : "proposal.pdf";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      setError("The PDF couldn't be generated — check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <Button variant="primary" size="sm" onClick={generate} disabled={busy} aria-busy={busy}>
+          {busy ? "Generating…" : label}
+        </Button>
+      </div>
+      {error && (
+        <Callout tone="danger" role="alert">
+          {error}
+        </Callout>
+      )}
+    </div>
+  );
+}
+
 export function ProposalStep({ id, version, step, label, variant = "outline" }: { id: string; version: number; step: string; label: string; variant?: "primary" | "outline" | "ghost" | "destructive" }) {
   return (
     <ActionForm action={proposalStepAction} aria-label={label}>
