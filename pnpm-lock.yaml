@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  unicode-properties@2.0.2:
+    hash: e46c88450a9215b131f47e75db668359feb9283c4a38912123a3e0fccd7cb354
+    path: patches/unicode-properties@2.0.2.patch
+
 importers:
 
   .:
@@ -4202,7 +4207,7 @@ snapshots:
       '@react-pdf/hyphenate': 0.1.1
       '@types/fontkit': 2.0.9
       bidi-js: 1.1.0
-      unicode-properties: 2.0.2
+      unicode-properties: 2.0.2(patch_hash=e46c88450a9215b131f47e75db668359feb9283c4a38912123a3e0fccd7cb354)
 
   '@react-pdf/types@2.15.0':
     dependencies:
@@ -5497,7 +5502,7 @@ snapshots:
       dfa: 2.0.0
       fflate: 0.8.3
       restructure: 3.0.2
-      unicode-properties: 2.0.2
+      unicode-properties: 2.0.2(patch_hash=e46c88450a9215b131f47e75db668359feb9283c4a38912123a3e0fccd7cb354)
       unicode-trie: 3.0.0
 
   for-each@0.3.5:
@@ -6817,7 +6822,7 @@ snapshots:
 
   undici@8.13.1: {}
 
-  unicode-properties@2.0.2:
+  unicode-properties@2.0.2(patch_hash=e46c88450a9215b131f47e75db668359feb9283c4a38912123a3e0fccd7cb354):
     dependencies:
       unicode-trie: 3.0.0
 

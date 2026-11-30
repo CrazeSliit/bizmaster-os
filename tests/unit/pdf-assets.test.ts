@@ -1,4 +1,5 @@
 /** E-58: PDF fonts and artwork travel inside the bundle, so PDFs render on serverless hosts (Netlify). */
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,5 +45,27 @@ describe("E-58 embedded PDF assets", () => {
       process.chdir(cwd);
       rmSync(elsewhere, { recursive: true, force: true });
     }
+  });
+
+  it("renders when unicode-properties' data.trie can't be read (patches/unicode-properties@2.0.2.patch)", () => {
+    // The server loads @react-pdf/renderer from node_modules at runtime (Next.js keeps it external). Unpatched,
+    // unicode-properties reads data.trie beside itself while loading — a file a Netlify function may not have.
+    // A fresh Node process makes every read of that file fail, then renders, exactly as the server would.
+    const script = `
+      import fs from "node:fs";
+      import { syncBuiltinESMExports } from "node:module";
+      const real = fs.readFileSync;
+      fs.readFileSync = function (p, ...rest) {
+        if (String(p).includes("data.trie")) throw Object.assign(new Error("ENOENT: data.trie (simulated)"), { code: "ENOENT" });
+        return real.call(this, p, ...rest);
+      };
+      syncBuiltinESMExports();
+      const { createElement: h } = await import("react");
+      const { Document, Page, Text, renderToBuffer } = await import("@react-pdf/renderer");
+      const pdf = await renderToBuffer(h(Document, null, h(Page, null, h(Text, null, "Proposal QUO-2026-0001"))));
+      process.stdout.write(pdf.subarray(0, 5).toString("latin1"));
+    `;
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: process.cwd(), encoding: "latin1", timeout: 60_000 });
+    expect(out).toBe("%PDF-");
   });
 });

@@ -1,0 +1,15 @@
+diff --git a/binaryTrie.node.js b/binaryTrie.node.js
+index 89e331384ab2b4b7c26a2f3ad9076722b662e842..c12faab6f5de7f256133eeb1e03c9ddadbba9b97 100644
+--- a/binaryTrie.node.js
++++ b/binaryTrie.node.js
+@@ -1,5 +1,4 @@
+-import { readFileSync } from 'node:fs';
+-
+-export function getBinaryTrie() {
+-  return readFileSync(new URL('./data.trie', import.meta.url));  
+-}
+\ No newline at end of file
++// Patched for BIZmaster OS (docs/DECISIONS.md E-58): use the embedded copy of data.trie (the same bytes the
++// browser build loads) instead of readFileSync(new URL('./data.trie', import.meta.url)). A serverless function
++// bundle (Netlify) may not have the file beside this module at runtime, and then every PDF render failed.
++export { getBinaryTrie } from './binaryTrie.browser.js';

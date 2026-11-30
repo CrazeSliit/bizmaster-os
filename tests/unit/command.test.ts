@@ -1,11 +1,62 @@
 /** Command Centre v2 pure rules (v1.1 guide, pages 16A–16G). */
 import { describe, expect, it } from "vitest";
-import { funnelStep, hrTeam, instalmentKind, isSaleDone, monthsIn, percent, projectState, reached, resolveRange, rupees, yearToDate, type FunnelFacts, type FunnelInvoice } from "@/lib/command";
+import { RENEWAL_WINDOWS, TEN_STAGES, daysBetween, expenseState, funnelStep, hrTeam, instalmentKind, isSaleDone, monthsIn, percent, projectState, reached, renewalWindow, resolveRange, rupees, tenStage, yearToDate, type FunnelFacts, type FunnelInvoice, type StageEvents } from "@/lib/command";
 import { dec } from "@/lib/money";
 
 const NOW = new Date("2026-11-27T10:00:00+05:30");
 const inv = (kind: FunnelInvoice["kind"], status: string, issued = true): FunnelInvoice => ({ kind, status, issued });
 const facts = (f: Partial<FunnelFacts> = {}): FunnelFacts => ({ firstSentAt: null, activityAt: [], dealCancelled: false, invoices: [], ...f });
+
+describe("p.14 the ten stages move on events", () => {
+  const events = (e: Partial<StageEvents> = {}): StageEvents => ({ twoWay: false, qualified: false, visitDone: false, sentAmounts: [], won: false, invoices: [], delivered: false, ...e });
+
+  it("each event moves it one stage on, and the last one closes the sale", () => {
+    const steps: Partial<StageEvents>[] = [
+      {},
+      { twoWay: true },
+      { qualified: true },
+      { visitDone: true },
+      { sentAmounts: [dec(0)] },
+      { sentAmounts: [dec(0), dec(100)] },
+      { won: true },
+      { invoices: [inv("advance", "paid"), inv("final", "draft", false)] },
+      { delivered: true },
+      { invoices: [inv("advance", "paid"), inv("final", "paid")] },
+    ];
+    let e = events();
+    const reachedStages = steps.map((s) => tenStage((e = { ...e, ...s })));
+    expect(reachedStages).toEqual([...TEN_STAGES]);
+  });
+
+  it("is the furthest event: a proposal sent before qualifying is still a quotation sent", () => {
+    expect(tenStage(events({ sentAmounts: [dec("1500.50")] }))).toBe("quotation_sent");
+  });
+
+  it("goes back when an event is undone, and a recurring invoice is never a payment for the deal", () => {
+    expect(tenStage(events({ won: true, invoices: [inv("advance", "sent"), inv("final", "draft", false)] }))).toBe("accepted");
+    expect(tenStage(events({ won: true, invoices: [inv("recurring", "paid"), inv("final", "sent")] }))).toBe("accepted");
+  });
+
+  it("payment and delivery count only for a won deal", () => {
+    expect(tenStage(events({ delivered: true, invoices: [inv("final", "paid")] }))).toBe("new_lead");
+  });
+});
+
+describe("16I renewals and expenses", () => {
+  it("every number of days is in exactly one window", () => {
+    expect([-1, 0, 7, 8, 30, 31, 60, 61, 90, 91].map(renewalWindow)).toEqual(["overdue", "d7", "d7", "d30", "d30", "d60", "d60", "d90", "d90", "later"]);
+    expect(new Set([-1, 7, 30, 60, 90, 91].map(renewalWindow))).toEqual(new Set(RENEWAL_WINDOWS));
+  });
+
+  it("counts whole days across a month end", () => {
+    expect(daysBetween("2026-11-27", "2026-12-04")).toBe(7);
+    expect(daysBetween("2026-11-27", "2026-11-20")).toBe(-7);
+  });
+
+  it("puts every expense status in one group", () => {
+    expect(["draft", "pending_approval", "approved", "paid", "rejected", "void"].map(expenseState)).toEqual(["pending", "pending", "approved", "paid", "rejected", "rejected"]);
+  });
+});
 
 describe("16A shared period filter", () => {
   it("opens on the financial year to date, January by default", () => {

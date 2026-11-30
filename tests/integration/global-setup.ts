@@ -2,16 +2,17 @@
  * Integration test database (Section 14: "integration tests (test DB)").
  *
  * Default: a throwaway PostgreSQL 16 cluster (embedded-postgres) in a temp
- * directory, migrated with the real migrations — the same SQL as production,
- * including the audit-log trigger and check constraints.
+ * directory: the current Prisma schema (`db push`, as on the hosted database) plus
+ * database-rules.sql — the audit-log triggers and check constraints (E-66).
  * CI or developers can instead point TEST_DATABASE_URL at an empty database.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
+import { Client } from "pg";
 import type { TestProject } from "vitest/node";
 
 function freePort(): Promise<number> {
@@ -24,11 +25,25 @@ function freePort(): Promise<number> {
   });
 }
 
-function migrate(url: string) {
-  execFileSync(process.execPath, [join("node_modules", "prisma", "build", "index.js"), "migrate", "deploy"], {
+/** The tests truncate every table and `db push` rewrites the schema, so this must never be a shared database. */
+function assertLocal(url: string) {
+  const { hostname } = new URL(url);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname)) throw new Error("TEST_DATABASE_URL must be a local, empty database.");
+}
+
+async function prepare(url: string) {
+  assertLocal(url);
+  execFileSync(process.execPath, [join("node_modules", "prisma", "build", "index.js"), "db", "push", "--skip-generate"], {
     env: { ...process.env, DATABASE_URL: url },
     stdio: "pipe",
   });
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query(readFileSync(join("tests", "integration", "database-rules.sql"), "utf8"));
+  } finally {
+    await client.end();
+  }
 }
 
 export default async function setup(project: TestProject) {
@@ -67,7 +82,7 @@ export default async function setup(project: TestProject) {
     };
   }
 
-  migrate(url);
+  await prepare(url);
   project.provide("databaseUrl", url);
 
   return async () => {

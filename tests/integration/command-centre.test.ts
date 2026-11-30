@@ -5,13 +5,18 @@ import { prisma } from "@/server/db";
 import { ConflictError, ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
 import { emitEvent } from "@/server/events/outbox";
 import { visibleTabs } from "@/server/policies/command";
+import { applyInvoiceKinds, planInvoiceKinds } from "@/server/services/command-centre/backfill";
+import { clients, clientsTables } from "@/server/services/command-centre/clients";
+import { expenses, expensesTables } from "@/server/services/command-centre/expenses";
 import { operation } from "@/server/services/command-centre/operation";
 import { people } from "@/server/services/command-centre/people";
 import { performance, performanceTables, sumTallies } from "@/server/services/command-centre/performance";
+import { pipeline, pipelineTables, reassignLead } from "@/server/services/command-centre/pipeline";
+import { renewals, renewalsTables } from "@/server/services/command-centre/renewals";
 import { exportTab, reportCsv, tabReport } from "@/server/services/command-centre/report";
 import { sales, splitByLines } from "@/server/services/command-centre/sales";
-import { createLead, PAYMENT_TERMS } from "@/server/services/crm/pipeline";
-import { createInvoiceDraft } from "@/server/services/finance/invoices";
+import { createLead, logActivity, markLost, PAYMENT_TERMS, updateOpportunity } from "@/server/services/crm/pipeline";
+import { createInvoiceDraft, duplicateInvoice } from "@/server/services/finance/invoices";
 import { onboardDeal } from "@/server/services/ops/onboarding";
 import { saveSalesTeam } from "@/server/services/sales-teams";
 import { dec } from "@/lib/money";
@@ -282,11 +287,11 @@ describe("16A access by role", () => {
   it("shows each role its own tabs", async () => {
     const t = await team();
     const tabs = async (id: string) => visibleTabs(await actorFor(id, { now: NOW }));
-    expect(await visibleTabs(t.owner.actor)).toEqual(["business", "operation", "hr"]);
-    expect(await visibleTabs(t.ops.actor)).toEqual(["business", "operation"]);
+    expect(await visibleTabs(t.owner.actor)).toEqual(["pipeline", "business", "operation", "clients", "hr", "renewals", "expenses"]);
+    expect(await visibleTabs(t.ops.actor)).toEqual(["pipeline", "business", "operation", "clients", "renewals"]);
     expect(await visibleTabs(t.hr.actor)).toEqual(["hr"]);
-    expect(await visibleTabs(t.finance.actor)).toEqual([]);
-    expect(await tabs(t.a1.id)).toEqual(["business"]);
+    expect(await visibleTabs(t.finance.actor)).toEqual(["expenses"]);
+    expect(await tabs(t.a1.id)).toEqual(["pipeline", "business"]);
     expect(await tabs(t.a2.id)).toEqual([]);
     const pm = await userWithActor(["project_team"], { now: NOW });
     expect(await visibleTabs(pm.actor)).toEqual([]);
@@ -331,7 +336,7 @@ describe("16A access by role", () => {
     const row = await prisma.salesTeam.findUniqueOrThrow({ where: { id: t.alpha } });
     await saveSalesTeam(t.owner.actor, { name: row.name, leadId: t.a2.id, memberIds: [t.a1.id] }, { id: row.id, version: row.version }, NOW);
     expect(await visibleTabs(await actorFor(t.a1.id, { now: NOW }))).toEqual([]);
-    expect(await visibleTabs(await actorFor(t.a2.id, { now: NOW }))).toEqual(["business"]);
+    expect(await visibleTabs(await actorFor(t.a2.id, { now: NOW }))).toEqual(["pipeline", "business"]);
     await saveSalesTeam(t.owner.actor, { name: row.name, leadId: t.a2.id, memberIds: [], active: false }, { id: row.id, version: row.version + 1 }, NOW);
     expect(await visibleTabs(await actorFor(t.a2.id, { now: NOW }))).toEqual([]);
   });
@@ -359,6 +364,10 @@ describe("16A exports", () => {
     ["business", "sales"],
     ["operation", "performance"],
     ["hr", "performance"],
+    ["pipeline", "performance"],
+    ["clients", "performance"],
+    ["renewals", "performance"],
+    ["expenses", "performance"],
   ] as const)("%s (%s) exports as a real PDF and a CSV", async (tab, view) => {
     const t = await team();
     await world(t);
@@ -371,6 +380,11 @@ describe("16A exports", () => {
     expect(audit[0].sensitivity).toBe(tab === "hr" ? "hr" : "normal");
   });
 
+  it("writes a negative change as a number, and still disarms a formula", async () => {
+    const report = { tab: "business" as const, title: "Sales", period: "Nov 2026", tables: [{ key: "t", title: "T", columns: [{ label: "A" }], rows: [["-20.8%"], ["+7.9%"], ["-1,250"], ["=1+1"], ["-2+3"]] }] };
+    expect(reportCsv(report).split("\r\n").slice(2, 7)).toEqual(["-20.8%", "7.9%", "-1250", "'=1+1", "'-2+3"]);
+  });
+
   it("needs a fresh 2FA step-up and the tab's own access", async () => {
     const t = await team();
     const stale = await actorFor(t.owner.user.id, { now: NOW, verifiedAgoMs: 20 * 60_000 });
@@ -378,6 +392,176 @@ describe("16A exports", () => {
     await expect(exportTab(t.finance.actor, "hr", "performance", YTD, "csv", NOW)).rejects.toThrow(ForbiddenError);
     await expect(exportTab(t.owner.actor, "hr", "performance", YTD, "xlsx", NOW)).rejects.toThrow(ValidationError);
     expect(await auditEntries({ action: "export" })).toHaveLength(0);
+  });
+});
+
+describe("p.14 / 16I pipeline", () => {
+  const counts = (p: Awaited<ReturnType<typeof pipeline>>) => Object.fromEntries(p.stages.map((s) => [s.stage, s.count]).filter(([, c]) => c));
+
+  it("the stages add up to the list, agree with Performance and Sales, and filter it", async () => {
+    const t = await team();
+    await world(t);
+    // A priced quotation, as the app's own builder makes it.
+    await prisma.proposal.updateMany({ data: { amount: "1000" } });
+    const p = await pipeline(t.owner.actor, YTD, NOW);
+    expect(counts(p)).toEqual({ new_lead: 1, quotation_sent: 3, payment_done: 2, sale_closed: 3 });
+    expect(p.stages.reduce((n, s) => n + s.count, 0)).toBe(p.rows.length);
+    expect(p.stages.reduce((v, s) => v.plus(s.value), dec(0)).toFixed(2)).toBe(p.rows.reduce((v, o) => v.plus(o.value), dec(0)).toFixed(2));
+    expect(p.stages.at(-1)!.count).toBe((await sales(t.owner.actor, YTD, NOW)).deals);
+    expect(p.stages.at(-1)!.count).toBe((await performance(t.owner.actor, YTD, NOW)).company.done);
+    const one = await pipeline(t.owner.actor, { ...YTD, state: "payment_done" }, NOW);
+    expect(one.rows).toHaveLength(2);
+    expect(pipelineTables(one)[1].total).toEqual(["2 in total", "", "", "", "", "130,000", "", ""]);
+    expect(pipelineTables(one)[0].total).toEqual(["Total without side exits", "", "9", "370,000"]);
+  });
+
+  it("a closed sale belongs to the period it was settled in; open work is always shown", async () => {
+    const t = await team();
+    await world(t);
+    const sept = await pipeline(t.owner.actor, { period: "2026-09" }, NOW);
+    expect(sept.stages.at(-1)).toMatchObject({ count: 1 });
+    expect(sept.stages.find((s) => s.stage === "payment_done")!.count).toBe(2);
+    expect((await pipeline(t.owner.actor, { period: "2026-08" }, NOW)).stages.at(-1)).toMatchObject({ count: 0 });
+  });
+
+  it("moves as the work is recorded, with nothing dragged", async () => {
+    const t = await team();
+    const { opp } = await lead(t.a1.id);
+    const stage = async () => (await pipeline(t.owner.actor, YTD, NOW)).rows[0].stage;
+    const log = (type: "call" | "meeting", occurredAt: string, twoWay: boolean) => logActivity(t.owner.actor, { type, subject: "Talk", occurredAt: at(occurredAt), twoWay, outcome: twoWay ? "Interested" : "no answer", companyId: opp.companyId, opportunityId: opp.id, nextAction: "Next step", nextFollowUpAt: at("2026-12-02T10:00:00") }, NOW);
+    const update = async (data: Omit<Parameters<typeof updateOpportunity>[2], "version">) => updateOpportunity(t.owner.actor, opp.id, { ...data, version: (await prisma.opportunity.findUniqueOrThrow({ where: { id: opp.id } })).version });
+
+    expect(await stage()).toBe("new_lead");
+    await log("call", "2026-11-20T10:00:00", false);
+    expect(await stage()).toBe("new_lead");
+    await log("call", "2026-11-21T10:00:00", true);
+    expect(await stage()).toBe("contacted");
+    await update({ needKnown: true, needText: "Site", budgetKnown: true, budgetText: "1M", decisionMakerKnown: true, decisionMakerText: "Nimal", timelineKnown: true, timelineText: "Q1" });
+    expect(await stage()).toBe("qualified");
+    await update({ requirement: "An e-commerce website with a payment gateway and delivery.", potentialValue: "800000", expectedCloseDate: "2027-01-31" });
+    // A meeting that is only planned is not a visit done.
+    await log("meeting", "2026-12-01T10:00:00", false);
+    expect(await stage()).toBe("qualified");
+    await log("meeting", "2026-11-24T10:00:00", false);
+    expect(await stage()).toBe("visit_done");
+    await prisma.proposal.create({ data: { number: n("QUO"), opportunityId: opp.id, validUntil: day("2026-12-31"), ownerId: t.a1.id, status: "superseded", amount: "800000", sentAt: at("2026-11-25T10:00:00") } });
+    expect(await stage()).toBe("quotation_sent");
+  });
+
+  it("a delivered deal is provisioned until it is paid, and a cancelled one leaves the board", async () => {
+    const t = await team();
+    const a = await lead(t.a1.id, { invoices: [{ kind: "advance", amount: "10", status: "paid", paidOn: "2026-11-05" }, { kind: "final", amount: "10", status: "sent" }], stage: "support" });
+    expect(counts(await pipeline(t.owner.actor, YTD, NOW))).toEqual({ provisioned: 1 });
+    await prisma.deal.update({ where: { id: a.deal!.id }, data: { cancelledAt: NOW } });
+    expect((await pipeline(t.owner.actor, YTD, NOW)).rows).toEqual([]);
+  });
+
+  it("lost and nurture are side exits of the period", async () => {
+    const t = await team();
+    const reason = await prisma.lostReason.findUniqueOrThrow({ where: { key: "price" } });
+    for (const reengageOn of [undefined, "2027-06-01"]) {
+      const { opp } = await lead(t.a1.id);
+      await markLost(t.owner.actor, opp.id, { lostReasonId: reason.id, lostNotes: "Too expensive", reengageOn, version: opp.version }, NOW);
+    }
+    const p = await pipeline(t.owner.actor, YTD, NOW);
+    expect(p.exits.map((e) => [e.key, e.count])).toEqual([["nurture", 1], ["lost", 1]]);
+    expect(p.rows).toEqual([]);
+    expect((await pipeline(t.owner.actor, { period: "2026-10" }, NOW)).exits.map((e) => e.count)).toEqual([0, 0]);
+  });
+
+  it("a team lead sees and reassigns inside their own team only; Admin/Ops looks but can't change (CRM-S14)", async () => {
+    const t = await team();
+    const mine = await lead(t.a1.id);
+    const other = await lead(t.b1.id);
+    const leadActor = await actorFor(t.a1.id, { now: NOW });
+    expect((await pipeline(leadActor, YTD, NOW)).rows.map((o) => o.id)).toEqual([mine.opp.id]);
+    await expect(pipeline(leadActor, { ...YTD, teamId: t.beta }, NOW)).rejects.toThrow("own teams");
+
+    expect(await reassignLead(leadActor, { opportunityId: mine.opp.id, ownerId: t.a2.id, version: mine.opp.version })).toBe("Kasun");
+    const after = await prisma.opportunity.findUniqueOrThrow({ where: { id: mine.opp.id } });
+    expect(after.ownerId).toBe(t.a2.id);
+    expect(await auditEntries({ action: "opportunity.update", outcome: "success" })).toHaveLength(1);
+    expect(await prisma.notification.count({ where: { userId: t.a2.id, title: "Opportunity assigned to you" } })).toBe(1);
+
+    await expect(reassignLead(leadActor, { opportunityId: mine.opp.id, ownerId: t.b1.id, version: after.version })).rejects.toThrow("may assign");
+    await expect(reassignLead(leadActor, { opportunityId: other.opp.id, ownerId: t.a2.id, version: other.opp.version })).rejects.toThrow("not found");
+    await expect(reassignLead(leadActor, { opportunityId: mine.opp.id, ownerId: t.a1.id, version: mine.opp.version })).rejects.toThrow(ConflictError);
+    await expect(reassignLead(t.ops.actor, { opportunityId: mine.opp.id, ownerId: t.a1.id, version: after.version })).rejects.toThrow(ForbiddenError);
+    await expect(reassignLead(t.owner.actor, { opportunityId: mine.opp.id, ownerId: t.hr.user.id, version: after.version })).rejects.toThrow(ValidationError);
+    expect((await pipeline(t.ops.actor, YTD, NOW)).canOpenAll).toBe(false);
+  });
+});
+
+describe("16A clients", () => {
+  it("shows stage, services, the balance in LKR and the earliest payment", async () => {
+    const t = await team();
+    const c = await lead(t.a1.id, { invoices: [{ kind: "advance", amount: "100", status: "paid", paidOn: "2026-11-05" }, { kind: "final", amount: "100", status: "sent" }], fxRate: "300", stage: "execution" });
+    const draft = await lead(t.a1.id, { invoices: [{ kind: "final", amount: "900", status: "draft" }], stage: "planning" });
+    await prisma.invoice.updateMany({ where: { dealId: c.deal!.id, status: "sent" }, data: { amountPaid: "18", creditApplied: "20", dueDate: day("2026-11-10") } });
+    await prisma.renewalItem.create({ data: { kind: "hosting", name: "Web hosting", provider: "Host", cost: "1000", billingCycle: "annual", renewalDate: day("2027-01-01"), ownership: "client_billable", clientCompanyId: c.company.id, ownerId: t.a1.id, ...NEXT } });
+
+    const x = await clients(t.ops.actor, NOW);
+    const row = x.rows.find((r) => r.name === c.company.name)!;
+    expect(row).toMatchObject({ stage: "Payment done", owner: "Nimal", next: { on: "2026-11-10", late: true } });
+    expect(row.services).toEqual([expect.any(String), "Web hosting"]);
+    // 118 − 18 paid − 20 credit = USD 80 × 300.
+    expect(row.balance.toFixed(2)).toBe("24000.00");
+    // A draft isn't owed yet.
+    expect(x.rows.find((r) => r.name === draft.company.name)).toMatchObject({ next: null });
+    expect(x.total.toFixed(2)).toBe(x.rows.reduce((v, r) => v.plus(r.balance), dec(0)).toFixed(2));
+    expect(x.late).toBe(1);
+    expect(clientsTables(x)[0].total![4]).toBe("24,000");
+    await expect(clients(t.finance.actor, NOW)).rejects.toThrow(ForbiddenError);
+    await expect(clients(await actorFor(t.a1.id, { now: NOW }), NOW)).rejects.toThrow(ForbiddenError);
+  });
+});
+
+describe("16I renewals", () => {
+  it("puts each live renewal in one window; the cards add up to the list and filter it", async () => {
+    const t = await team();
+    const add = (name: string, on: string, o: { status?: "active" | "lapsed" | "cancelled" | "draft"; fxRate?: string } = {}) => prisma.renewalItem.create({ data: { kind: "domain", name, provider: "LK Domain", cost: "100", billingCycle: "annual", renewalDate: day(on), ownerId: t.ops.user.id, status: o.status ?? "active", ...(o.fxRate ? { currency: "USD", fxRate: o.fxRate } : {}), ...NEXT } });
+    await add("late.lk", "2026-11-20", { status: "lapsed" });
+    await add("week.lk", "2026-12-04");
+    await add("month.lk", "2026-12-20", { fxRate: "300" });
+    await add("far.lk", "2027-11-27");
+    await add("gone.lk", "2026-12-01", { status: "cancelled" });
+    await add("draft.lk", "2026-12-01", { status: "draft" });
+
+    const x = await renewals(t.ops.actor, {}, NOW);
+    expect(x.windows.map((w) => [w.window, w.count])).toEqual([["overdue", 1], ["d7", 1], ["d30", 1], ["d60", 0], ["d90", 0], ["later", 1]]);
+    expect(x.windows.reduce((s, w) => s + w.count, 0)).toBe(x.rows.length);
+    expect(x.rows.map((r) => [r.name, r.daysLeft])).toEqual([["late.lk", -7], ["week.lk", 7], ["month.lk", 23], ["far.lk", 365]]);
+    const month = await renewals(t.ops.actor, { state: "d30" }, NOW);
+    expect(renewalsTables(month)[0].total![7]).toBe("30,000");
+    await expect(renewals(t.finance.actor, {}, NOW)).rejects.toThrow(ForbiddenError);
+  });
+});
+
+describe("16I expenses", () => {
+  it("groups by approval status in the period, and the total leaves out rejected ones", async () => {
+    const t = await team();
+    const category = await prisma.expenseCategory.findFirstOrThrow();
+    const add = (status: "pending_approval" | "approved" | "paid" | "rejected" | "void", amount: string, on = "2026-11-10") =>
+      prisma.expense.create({ data: { number: n("EXP"), date: day(on), categoryId: category.id, payeeName: "Vendor", description: "Cost", amount, baseAmount: amount, paymentMethod: "bank", responsibleUserId: t.finance.user.id, status, ...NEXT } });
+    await add("pending_approval", "100");
+    await add("approved", "200");
+    await add("paid", "300");
+    await add("rejected", "5000");
+    await add("void", "7000");
+    await add("paid", "999", "2025-12-31");
+    const vendor = await prisma.vendor.create({ data: { number: n("VEN"), name: "Landlord", serviceProvided: "Rent", status: "approved" } });
+    for (const [name, cycle, amount] of [["Rent", "monthly", "50000"], ["Insurance", "annual", "120000"], ["Audit", "quarterly", "30000"]]) {
+      await prisma.recurringExpense.create({ data: { name, vendorId: vendor.id, categoryId: category.id, amount, cycle, nextDueDate: day("2026-12-01"), ownerId: t.finance.user.id } });
+    }
+
+    const x = await expenses(t.finance.actor, YTD, NOW);
+    expect(x.states.map((s) => [s.state, s.count, s.value.toFixed(0)])).toEqual([["pending", 1, "100"], ["approved", 1, "200"], ["paid", 1, "300"], ["rejected", 2, "12000"]]);
+    const [list, recurring] = expensesTables(x);
+    expect(list.total![6]).toBe("600");
+    expect(recurring.total!.at(-1)).toBe("70,000");
+    expect(expensesTables(await expenses(t.owner.actor, { ...YTD, state: "rejected" }, NOW))[0].total![6]).toBe("12,000");
+    await expect(expenses(t.ops.actor, YTD, NOW)).rejects.toThrow(ForbiddenError);
+    await expect(expenses(t.hr.actor, YTD, NOW)).rejects.toThrow(ForbiddenError);
   });
 });
 
@@ -435,6 +619,40 @@ describe("16I lead source and invoice kind", () => {
     });
     const drafts = await prisma.invoice.findMany({ where: { dealId: deal.id }, orderBy: { createdAt: "asc" } });
     expect(drafts.map((i) => i.kind).sort()).toEqual([...kinds].sort());
+  });
+
+  it("gives invoices from before the upgrade their kind, once, and reports the ones it can't place", async () => {
+    const t = await team();
+    const { opp, company } = await lead(t.a1.id, { sent: true });
+    const deal = await prisma.deal.create({ data: { number: n("DEAL"), opportunityId: opp.id, outcome: "won", finalValue: "100", paymentTerms: "30_40_30", paymentSchedule: PAYMENT_TERMS["30_40_30"].schedule, wonAt: NOW } });
+    const add = (o: { scheduleLabel?: string; dealId?: string; renewalId?: string; status?: "void" }) => prisma.invoice.create({ data: { companyId: company.id, dueDate: day("2026-12-31"), subtotal: "1", total: "1", ownerId: t.a1.id, ...NEXT, ...o } });
+    const ids = [];
+    for (const s of PAYMENT_TERMS["30_40_30"].schedule) ids.push((await add({ dealId: deal.id, scheduleLabel: s.label })).id);
+    const renewal = await prisma.renewalItem.create({ data: { kind: "hosting", name: "Hosting", provider: "Host", cost: "1", billingCycle: "annual", renewalDate: day("2027-01-01"), ownerId: t.a1.id, ...NEXT } });
+    ids.push((await add({ renewalId: renewal.id, scheduleLabel: "Renewal 2027" })).id);
+    const edited = await add({ dealId: deal.id, scheduleLabel: "First part" });
+    await add({ dealId: deal.id, scheduleLabel: "Old", status: "void" });
+    const manual = await add({});
+
+    const plan = await planInvoiceKinds();
+    expect(plan.changes.map((c) => c.to)).toEqual(["advance", "interim", "recurring"]);
+    expect(plan.unmatched.map((u) => u.id)).toEqual([edited.id]);
+    expect(await prisma.invoice.count({ where: { kind: { not: "final" } } })).toBe(0);
+
+    await applyInvoiceKinds();
+    const kindOf = new Map((await prisma.invoice.findMany()).map((i) => [i.id, i.kind]));
+    expect(ids.map((id) => kindOf.get(id))).toEqual(["advance", "interim", "final", "recurring"]);
+    expect([kindOf.get(edited.id), kindOf.get(manual.id)]).toEqual(["final", "final"]);
+    expect((await applyInvoiceKinds()).changes).toEqual([]);
+    expect(await auditEntries({ action: "invoice.kind_backfill" })).toHaveLength(1);
+  });
+
+  it("a corrected copy of an advance invoice is still the advance", async () => {
+    const t = await team();
+    const { deal } = await lead(t.a1.id, { invoices: [{ kind: "advance", amount: "1000", status: "sent" }, { kind: "final", amount: "1000", status: "draft" }] });
+    const original = await prisma.invoice.findFirstOrThrow({ where: { dealId: deal!.id, kind: "advance" } });
+    await prisma.invoiceLine.create({ data: { invoiceId: original.id, description: "Advance", quantity: 1, unitPrice: "1000", lineTotal: "1000" } });
+    expect((await duplicateInvoice(t.finance.actor, original.id, NOW)).kind).toBe("advance");
   });
 
   it("an invoice made by hand is final, and one for a renewal is recurring", async () => {

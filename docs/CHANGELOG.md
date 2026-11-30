@@ -1,11 +1,40 @@
 # Changelog
 
+## Command Centre v2 (2026-11-30)
+
+Guide v1.1, pages 16A–16I; DECISIONS.md E-60..E-65. `/command` now has tabs, shown by role:
+
+- **Pipeline** — ten stages with count and value, worked out from what has happened; side exits; reassign a lead.
+- **Business / Sales** — Performance (funnel by team and member, prospect mix, operation stage) and Sales (monthly,
+  cumulative, by product, with a Monthly | Cumulative switch).
+- **Operation** — projects in four states with alerts. **Clients** — stage, services, balance, next payment.
+- **HR** — three teams with leave and attendance, every view audited. **Renewals** — by window (90 / 60 / 30 / 7).
+- **Expenses** — by approval status, plus the recurring schedules.
+- Today (Owner) also shows revenue this month, receivables and the open pipeline.
+
+Every tab has a JSON endpoint (`GET /api/dashboards/admin/{tab}?period=`) and exports to CSV and PDF with a 2FA
+step-up and an audit entry. Sales teams are managed on Admin › Users (Owner).
+
+**Fixed:** a corrected copy of an advance or interim invoice became "final"; negative percentages in a CSV export
+were written as text.
+
+**Not in this release:** the Partners and Finance (pay) tabs (E-65), and replacing the CRM's eight stored stages (E-64).
+
+**Deploy steps, in this order** — the new code can't read the database before the first one:
+
+1. `pnpm exec prisma db push` with the hosted `DATABASE_URL` (additive: new columns, one table, two enums).
+2. `pnpm upgrade:command-centre` to see what it would change, then again with `--apply`.
+3. Deploy. Locally: `pnpm exec prisma generate`, then restart `pnpm dev`.
+
 ## Proposals: Generate PDF without sending (2026-11-29)
 
 DECISIONS.md E-59. A draft proposal now has **Generate PDF** (downloads the PDF; nothing is saved, emailed or
 changed — it stays Draft) and **Mark as sent** (after you have sent it yourself: files the PDF in Documents, sets
 Sent, schedules the follow-up). Proposals are no longer emailed by the system. An over-threshold discount still needs
 the Owner's approval before either button appears or works (CRM-09). Invoices are unchanged.
+
+If the PDF can't be made, the reason is shown under the button (not saved by the browser as `pdf.txt`), and an
+unexpected failure is logged on the server as `proposal PDF failed` with the proposal id and the error.
 
 - Tests: `tests/integration/crm.test.ts` (+1). Checked on a production build (`next start`, no writable disk): the
   download is a valid PDF and the draft stays Draft; Mark as sent files it and the filed copy downloads from Postgres.
