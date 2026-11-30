@@ -1,5 +1,19 @@
 # Changelog
 
+## Command Centre: Finance tab (2026-11-30)
+
+Guide v1.1, page 16H; DECISIONS.md E-67. **Finance** (Owner and Finance) shows salary, commission, incentive, bonus and
+promotion per person and month, for the sales team and everyone else, with a suggested commission and pay entries:
+add, approve (Finance, and the CEO for a bonus or above the limit), reject or withdraw, correct, record as paid.
+
+**Set up (Owner):** Settings > Commission and pay approval. Both start at 0: no suggestion, and every entry needs the CEO.
+
+**Not included:** the partner team (E-65). Recording an entry as paid moves no money and books no expense.
+
+**Fixed:** a table header could print alone at the foot of a PDF page; the browser tests expected the removed migrations.
+
+**Deploy:** `pnpm exec prisma db push` first (one new table and two enums; no existing table changes).
+
 ## Command Centre v2 (2026-11-30)
 
 Guide v1.1, pages 16A–16I; DECISIONS.md E-60..E-65. `/command` now has tabs, shown by role:

@@ -88,6 +88,11 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
     ],
   },
   {
+    key: "finance.staffPay",
+    description: "Sales commission is suggested as this share of sales fully paid in the month, before tax (0 = no suggestion). Pay entries above the limit also need the CEO (0 = every entry); bonuses always do.",
+    fields: [pct("commissionPct", "Commission on sales"), { name: "approvalLimit", label: "CEO approval above (LKR)", kind: "number" }],
+  },
+  {
     key: "command.dashboard",
     description: "The month the financial year starts. Year to date and the running sales total reset there.",
     fields: [{ name: "financialYearStartMonth", label: "First month (1 = January)", kind: "number" }],

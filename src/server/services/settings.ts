@@ -121,6 +121,8 @@ export const SETTING_SCHEMAS = {
   "automation.global": z.object({ enabled: z.boolean() }),
   /** OPS-08 support SLAs in working hours by priority. */
   "ops.slaHours": z.object({ urgent: z.number().min(1), high: z.number().min(1), normal: z.number().min(1), low: z.number().min(1) }),
+  /** E-67: suggested commission as a share of sales value, and the LKR amount above which the CEO approves too (0 = every entry). */
+  "finance.staffPay": z.object({ commissionPct: z.number().min(0).max(100), approvalLimit: z.number().min(0).max(1_000_000_000) }),
   /** v1.1 16D: the month the financial year starts — year to date and the running total reset there. */
   "command.dashboard": z.object({ financialYearStartMonth: z.number().int().min(1).max(12) }),
 } as const;
@@ -161,6 +163,7 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   // urgent 4 working hours · high 1 working day · normal 3 · low 5 (9-hour days).
   "ops.slaHours": { urgent: 4, high: 9, normal: 27, low: 45 },
   "command.dashboard": { financialYearStartMonth: 1 },
+  "finance.staffPay": { commissionPct: 0, approvalLimit: 0 },
 };
 
 /** Who may change each key. Owner-only keys affect money routing or document numbers. */
@@ -176,6 +179,7 @@ const OWNER_ONLY: ReadonlySet<SettingKey> = new Set([
   "hr.statutory",
   "health.targets",
   "command.dashboard",
+  "finance.staffPay",
 ]);
 
 export const SETTING_LABELS: Record<SettingKey, string> = {
@@ -197,6 +201,7 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   "hr.payroll": "Pay day and lateness",
   "ops.slaHours": "Support SLAs",
   "command.dashboard": "Command Centre financial year",
+  "finance.staffPay": "Commission and pay approval",
 };
 
 export interface LoadedSetting<K extends SettingKey> {

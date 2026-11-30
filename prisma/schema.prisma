@@ -1961,6 +1961,7 @@ model Employee {
   assignments   AssetAssignment[]
   documents     EmployeeDocument[]
   offboarding   OffboardingCase?
+  staffPayments StaffPayment[]
 }
 
 model EmployeeDocument {
@@ -2092,6 +2093,62 @@ model PayrollRun {
   version                 Int       @default(1)
 
   payslips Payslip[]
+}
+
+enum StaffPaymentType {
+  commission
+  incentive
+  bonus
+}
+
+enum StaffPaymentStatus {
+  pending_finance
+  pending_owner
+  approved
+  paid
+  rejected
+}
+
+/// v1.1 16H: commission, incentive and bonus entries. Append-only: a correction is a new entry (correctsId).
+/// Amounts are AES-256-GCM encrypted (HR-S8). Salary and promotion stay in payroll and Compensation (E-67).
+model StaffPayment {
+  id                  String             @id @default(cuid())
+  employeeId          String
+  type                StaffPaymentType
+  /// YYYY-MM
+  month               String             @db.VarChar(7)
+  amountEncrypted     String
+  reason              String             @db.VarChar(300)
+  correctsId          String?
+  /// Set when made: a bonus, or above the approval limit of that day.
+  ownerRequired       Boolean
+  status              StaffPaymentStatus @default(pending_finance)
+  createdById         String
+  financeApprovedById String?
+  financeApprovedAt   DateTime?
+  ownerApprovedById   String?
+  ownerApprovedAt     DateTime?
+  rejectedById        String?
+  rejectedAt          DateTime?
+  rejectReason        String?            @db.VarChar(300)
+  paidOn              DateTime?          @db.Date
+  /// payroll | payout
+  paidVia             String?            @db.VarChar(20)
+  paidById            String?
+  /// P-2: who acts next while it is open.
+  ownerId             String?
+  nextAction          String?            @db.VarChar(200)
+  nextActionDueAt     DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  version             Int                @default(1)
+
+  employee    Employee       @relation(fields: [employeeId], references: [id])
+  corrects    StaffPayment?  @relation("StaffPaymentCorrection", fields: [correctsId], references: [id])
+  corrections StaffPayment[] @relation("StaffPaymentCorrection")
+
+  @@index([month, status])
+  @@index([employeeId, month])
 }
 
 /// All amounts AES-256-GCM encrypted (field-level, HR-S8).

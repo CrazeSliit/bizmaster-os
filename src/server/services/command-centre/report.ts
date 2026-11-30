@@ -5,9 +5,11 @@
  */
 import { ValidationError } from "@/server/errors";
 import type { Actor } from "@/server/policies/actor";
+import { PAY_AND_HR } from "@/server/policies/command";
 import { requireSensitiveExport } from "@/server/services/audit-query";
 import { clients, clientsTables } from "@/server/services/command-centre/clients";
 import { expenses, expensesTables } from "@/server/services/command-centre/expenses";
+import { pay, payTables } from "@/server/services/command-centre/pay";
 import { operation, operationTables } from "@/server/services/command-centre/operation";
 import { people, peopleTables } from "@/server/services/command-centre/people";
 import { performance, performanceTables } from "@/server/services/command-centre/performance";
@@ -50,6 +52,10 @@ export async function tabReport(actor: Actor, tab: CommandTab, view: BusinessVie
       const p = await people(actor, now);
       return { tab, title: TAB_LABELS.hr, period: p.month, tables: peopleTables(p) };
     }
+    case "finance": {
+      const p = await pay(actor, f, now);
+      return { tab, title: TAB_LABELS.finance, period: p.label, tables: payTables(p) };
+    }
     case "renewals":
       return { tab, title: TAB_LABELS.renewals, period: asAt, tables: renewalsTables(await renewals(actor, f, now)) };
     case "expenses": {
@@ -90,7 +96,7 @@ export async function exportTab(actor: Actor, tab: CommandTab, view: BusinessVie
   const r = await tabReport(actor, tab, view, f, now);
   await requireSensitiveExport(
     actor,
-    { entityType: "CommandCentre", description: `${r.title} ${r.period} (${format})`, rowCount: r.tables.reduce((n, t) => n + t.rows.length, 0), sensitivity: tab === "hr" ? "hr" : "normal" },
+    { entityType: "CommandCentre", description: `${r.title} ${r.period} (${format})`, rowCount: r.tables.reduce((n, t) => n + t.rows.length, 0), sensitivity: PAY_AND_HR.includes(tab) ? "hr" : "normal" },
     now,
   );
   const name = `${toDateKey(now, TIME_ZONE)}_BIZmaster_${r.title.replace(/[^A-Za-z]+/g, "-")}.${format}`;

@@ -10,6 +10,7 @@ import { visibleTabs } from "@/server/policies/command";
 import { ceoDashboard, myDay } from "@/server/services/command";
 import { getSetting } from "@/server/services/settings";
 import type { CommandParams } from "@/components/command/filter-bar";
+import { FinanceTab } from "@/components/command/finance-tab";
 import { BusinessTab, ClientsTab, ExpensesTab, HrTab, OperationTab, PipelineTab, RenewalsTab } from "@/components/command/tabs";
 import { PageHeader } from "@/components/shared/page-header";
 import { LinkTabs } from "@/components/shared/link-tabs";
@@ -64,11 +65,12 @@ const TAB_HINTS: Record<CommandTab, string> = {
   operation: "Every project from sale to after-service.",
   clients: "Every client with stage, services, balance and next payment.",
   hr: "The sales, back office and admin teams.",
+  finance: "Salary, commission, incentive, bonus and promotion by person.",
   renewals: "Domains, hosting, licences and contracts by days left.",
   expenses: "One-off and recurring expenses with their approval status.",
 };
 
-const TABS: Record<CommandTab, typeof BusinessTab> = { pipeline: PipelineTab, business: BusinessTab, operation: OperationTab, clients: ClientsTab, hr: HrTab, renewals: RenewalsTab, expenses: ExpensesTab };
+const TABS: Record<CommandTab, typeof BusinessTab> = { pipeline: PipelineTab, business: BusinessTab, operation: OperationTab, clients: ClientsTab, hr: HrTab, finance: FinanceTab, renewals: RenewalsTab, expenses: ExpensesTab };
 
 /** One Command Centre tab (v1.1 16A). The service decides who may read it; a refusal is the 403 page. */
 async function TabPage({ actor, tab, params, tabBar }: { actor: UserActor; tab: CommandTab; params: CommandParams; tabBar: React.ReactNode }) {

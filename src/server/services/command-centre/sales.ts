@@ -24,6 +24,8 @@ const COLOURED_PRODUCTS = 7;
 
 export interface ClosedSale {
   dealId: string;
+  /** The salesperson: the opportunity's owner. */
+  ownerId: string;
   /** YYYY-MM-DD the sale was settled. */
   doneOn: string;
   value: Decimal;
@@ -50,7 +52,7 @@ export function settledOn(invoices: { allocations: { payment: { receivedOn: Date
   return days.sort().at(-1);
 }
 
-async function closedSales(r: Pick<DashboardRange, "fromKey" | "toKey">, people: Prisma.UserWhereInput): Promise<ClosedSale[]> {
+export async function closedSales(r: Pick<DashboardRange, "fromKey" | "toKey">, people: Prisma.UserWhereInput): Promise<ClosedSale[]> {
   const dates = { gte: dateOnly(r.fromKey), lt: dateOnly(r.toKey) };
   const instants = { gte: atLocalTime(r.fromKey, "00:00", TIME_ZONE), lt: atLocalTime(r.toKey, "00:00", TIME_ZONE) };
   // Any deal touched by money in the range may have been settled in it; the exact date is checked below.
@@ -67,7 +69,7 @@ async function closedSales(r: Pick<DashboardRange, "fromKey" | "toKey">, people:
   const ids = touched.map((t) => t.dealId!);
   if (!ids.length) return [];
   const [deals, invoices] = await Promise.all([
-    prisma.deal.findMany({ where: { id: { in: ids }, cancelledAt: null, opportunity: { owner: people } }, select: { id: true, lines: { select: { catalogItemId: true, lineTotal: true } } } }),
+    prisma.deal.findMany({ where: { id: { in: ids }, cancelledAt: null, opportunity: { owner: people } }, select: { id: true, opportunity: { select: { ownerId: true } }, lines: { select: { catalogItemId: true, lineTotal: true } } } }),
     prisma.invoice.findMany({
       where: { dealId: { in: ids }, kind: { not: "recurring" }, status: { not: "void" } },
       select: {
@@ -90,7 +92,7 @@ async function closedSales(r: Pick<DashboardRange, "fromKey" | "toKey">, people:
     const doneOn = settledOn(inv);
     if (!doneOn || doneOn < r.fromKey || doneOn >= r.toKey) continue;
     const value = inv.reduce((t, i) => t.plus(roundMoney(i.subtotal.minus(i.discountTotal).minus(i.creditNotes.reduce((c, n) => c.plus(n.amount), dec(0))).times(i.fxRate))), dec(0));
-    out.push({ dealId: d.id, doneOn, value, products: splitByLines(value, d.lines.map((l) => ({ productId: l.catalogItemId ?? OTHER_PRODUCT, amount: l.lineTotal }))) });
+    out.push({ dealId: d.id, ownerId: d.opportunity.ownerId, doneOn, value, products: splitByLines(value, d.lines.map((l) => ({ productId: l.catalogItemId ?? OTHER_PRODUCT, amount: l.lineTotal }))) });
   }
   return out;
 }

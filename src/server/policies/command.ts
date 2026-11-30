@@ -6,6 +6,7 @@
  *  • Pipeline, Business / Sales — Owner and Admin/Ops see every team; a team's lead sees their own teams only
  *  • Operation, Clients, Renewals — Owner and Admin/Ops (Clients shows balances, so it needs Finance access too)
  *  • HR                         — Owner and HR (Finance's limited HR access is for payroll, not this tab)
+ *  • Finance                    — Owner and Finance: pay is HR data too, so it needs both areas (E-67)
  *  • Expenses                   — Owner and Finance
  */
 import { prisma } from "@/server/db";
@@ -20,6 +21,9 @@ export interface TabScope {
   /** Sales tabs: the teams this person may see; null = all of them. */
   teamIds: string[] | null;
 }
+
+/** Tabs whose refusals and exports are HR entries in the audit log (5.8). */
+export const PAY_AND_HR: readonly CommandTab[] = ["hr", "finance"];
 
 async function teamsLed(user: UserActor): Promise<string[]> {
   if (!hasArea(user, "crm", "limited")) return [];
@@ -40,6 +44,8 @@ async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | nu
       return user.isAdmin && hasArea(user, "projects", "full") && hasArea(user, "finance", "limited") ? { user, teamIds: null } : null;
     case "renewals":
       return user.isAdmin && hasArea(user, "renewals", "full") ? { user, teamIds: null } : null;
+    case "finance":
+      return hasArea(user, "finance", "full") && hasArea(user, "hr", "limited") ? { user, teamIds: null } : null;
     case "expenses":
       return hasArea(user, "finance", "full") ? { user, teamIds: null } : null;
     case "hr":
@@ -48,7 +54,7 @@ async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | nu
 }
 
 export async function requireTab(actor: Actor, tab: CommandTab): Promise<TabScope> {
-  const ctx = { action: "command.tab", entityType: "Dashboard", entityId: tab, sensitivity: tab === "hr" ? ("hr" as const) : undefined };
+  const ctx = { action: "command.tab", entityType: "Dashboard", entityId: tab, sensitivity: PAY_AND_HR.includes(tab) ? ("hr" as const) : undefined };
   const user = await requireHuman(actor, ctx);
   const scope = await scopeFor(user, tab);
   if (!scope) {

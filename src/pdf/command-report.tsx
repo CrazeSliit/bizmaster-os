@@ -16,8 +16,8 @@ function Table({ t }: { t: ReportTable }) {
   // The first column names the row, so it gets the most room; plain numbers need the least.
   const cell = (i: number) => ({ flex: i === 0 ? 2.2 : t.columns[i].align === "right" ? 1 : 1.6, textAlign: t.columns[i].align ?? ("left" as const), fontSize, paddingVertical: 3.5, paddingHorizontal: 3 });
   return (
-    <View style={{ marginTop: 14 }}>
-      <View wrap={false}>
+    <View style={{ marginTop: 14 }} minPresenceAhead={90}>
+      <View wrap={false} minPresenceAhead={60}>
         <Text style={s.h2}>{t.title}</Text>
         {t.note && <Text style={[s.muted, { fontSize: 7.5, marginBottom: 4 }]}>{t.note}</Text>}
       </View>
