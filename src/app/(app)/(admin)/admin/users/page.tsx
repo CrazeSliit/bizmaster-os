@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getRoute } from "@/config/modules";
 import { requirePage } from "@/server/auth/next";
+import { listSalesTeams } from "@/server/services/sales-teams";
 import { listUsers } from "@/server/services/users";
 import { ROLES } from "@/server/policies/matrix";
 import { PageHeader } from "@/components/shared/page-header";
@@ -10,12 +11,13 @@ import { StatusBadge } from "@/components/ui/status";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/dates";
 import { InviteForm, UserActions } from "./forms";
+import { SalesTeamForm } from "./team-form";
 
 export const metadata: Metadata = { title: getRoute("admin.users").route.label };
 
 export default async function UsersPage() {
   const actor = await requirePage("app", "admin.users");
-  const users = await listUsers(actor);
+  const [users, { teams, people }] = await Promise.all([listUsers(actor), listSalesTeams(actor)]);
   const { route } = getRoute("admin.users");
   const now = new Date();
   const roleOptions = ROLES.map((r) => ({ key: r.key, name: r.name, isAdmin: r.isAdmin }));
@@ -30,6 +32,32 @@ export default async function UsersPage() {
             description="One email, one person — no shared accounts. Google Workspace sign-in is preferred; a temporary password is the fallback. Everyone sets up 2FA on first sign-in."
           />
           <InviteForm roles={roleOptions} isOwner={actor.isOwner} />
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Sales teams"
+            description="A team's lead sees its Business / Sales tab in the Command Centre. A person is in one team; adding them here moves them."
+          />
+          <div className="flex flex-col gap-6">
+            {teams.length === 0 && !actor.isOwner && (
+              <p className="text-sm text-muted-foreground">No sales teams yet. Ask an Owner to create the first one.</p>
+            )}
+            {teams.map((t) =>
+              actor.isOwner ? (
+                <SalesTeamForm key={`${t.id}-${t.version}`} team={t} people={people} teams={teams} />
+              ) : (
+                <p key={t.id} className="text-sm">
+                  <span className="font-medium">{t.name}</span>{" "}
+                  <span className="text-muted-foreground">
+                    · {t.memberIds.length} member{t.memberIds.length === 1 ? "" : "s"}
+                    {t.active ? "" : " · closed"}
+                  </span>
+                </p>
+              ),
+            )}
+            {actor.isOwner && <SalesTeamForm people={people} teams={teams} />}
+          </div>
         </Card>
 
         {users.length === 0 ? (

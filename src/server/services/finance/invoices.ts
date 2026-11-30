@@ -66,6 +66,8 @@ export const invoiceInput = z.object({
   milestoneId: z.string().optional(),
   renewalId: z.string().optional(),
   scheduleLabel: z.string().trim().max(80).optional(),
+  /** v1.1 16I; by default a renewal invoice is recurring and any other one is final. */
+  kind: z.enum(["advance", "interim", "final", "recurring"]).optional(),
   dueDate: z.string().regex(DATE, "Pick the due date"),
   currency: z.string().default(BASE_CURRENCY),
   fxRate: z.string().regex(/^\d+(\.\d{1,6})?$/, "Rate to LKR").optional(),
@@ -130,6 +132,7 @@ export async function createInvoiceDraftTx(tx: Tx, actor: Actor, raw: InvoiceInp
       milestoneId: input.milestoneId ?? null,
       renewalId: input.renewalId ?? null,
       scheduleLabel: input.scheduleLabel ?? null,
+      kind: input.kind ?? (input.renewalId ? "recurring" : "final"),
       dueDate: dateOnly(input.dueDate),
       currency: input.currency,
       fxRate: dec(input.currency === BASE_CURRENCY ? "1" : input.fxRate!),
@@ -387,6 +390,8 @@ export async function duplicateInvoice(actor: Actor, id: string, now: Date = new
         dealId: inv.dealId ?? undefined,
         projectId: inv.projectId ?? undefined,
         scheduleLabel: inv.scheduleLabel ?? undefined,
+        // A corrected copy stays the same instalment.
+        kind: inv.kind,
         dueDate: keyOf(inv.dueDate) < dueKey ? dueKey : keyOf(inv.dueDate),
         currency: inv.currency,
         fxRate: inv.currency === BASE_CURRENCY ? undefined : inv.fxRate.toString(),

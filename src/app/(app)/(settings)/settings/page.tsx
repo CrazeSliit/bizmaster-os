@@ -88,6 +88,11 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
     ],
   },
   {
+    key: "command.dashboard",
+    description: "The month the financial year starts. Year to date and the running sales total reset there.",
+    fields: [{ name: "financialYearStartMonth", label: "First month (1 = January)", kind: "number" }],
+  },
+  {
     key: "ops.slaHours",
     description: "OPS-08: first-response SLA per ticket priority, in working hours.",
     fields: [

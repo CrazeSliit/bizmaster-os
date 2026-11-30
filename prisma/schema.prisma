@@ -99,6 +99,13 @@ model User {
   decisionsOwned         Decision[]         @relation("DecisionOwner")
   risksOwned             Risk[]             @relation("RiskOwner")
   toolsOwned             ToolInventory[]    @relation("ToolOwner")
+
+  /// v1.1 16I: the one sales team this person belongs to, and the teams they lead.
+  salesTeamId   String?
+  salesTeam     SalesTeam?  @relation("SalesTeamMembers", fields: [salesTeamId], references: [id])
+  salesTeamsLed SalesTeam[] @relation("SalesTeamLead")
+
+  @@index([salesTeamId])
 }
 
 /// The six blueprint roles (11.1). Keys are stable; names are display labels.
@@ -821,12 +828,37 @@ enum ConsentStatus {
   withdrawn
 }
 
+/// v1.1 16B: the prospect column a source counts in.
+enum LeadSourceGroup {
+  observation
+  referral
+  contact
+}
+
 model LeadSource {
-  id        String  @id @default(cuid())
-  key       String  @unique
+  id        String          @id @default(cuid())
+  key       String          @unique
   label     String
-  active    Boolean @default(true)
-  sortOrder Int     @default(0)
+  group     LeadSourceGroup @default(contact)
+  active    Boolean         @default(true)
+  sortOrder Int             @default(0)
+}
+
+/// v1.1 16I. Leading an active team opens the Business tab for it (E-61).
+model SalesTeam {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  leadId    String?
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  version   Int      @default(1)
+
+  lead    User?  @relation("SalesTeamLead", fields: [leadId], references: [id])
+  members User[] @relation("SalesTeamMembers")
+
+  @@index([leadId, active])
 }
 
 model LostReason {
@@ -913,6 +945,8 @@ model Lead {
   sourceId          String?
   /// Further sources ticked on the lead — shown on it, not counted in reports.
   extraSourceIds    String[]  @default([])
+  /// v1.1 16B: the client, partner or colleague who referred this lead.
+  referredBy        String?   @db.VarChar(200)
   /// manual | webhook | whatsapp | csv
   channel           String    @default("manual")
   ownerId           String
@@ -935,6 +969,7 @@ model Lead {
   company Company? @relation(fields: [companyId], references: [id])
 
   @@index([status, firstContactDueAt])
+  @@index([createdAt, ownerId])
 }
 
 /// The pipeline record (CRM-02). Open stages need owner · next action · due date (P-2, check constraint).
@@ -1451,6 +1486,14 @@ enum InvoiceStatus {
   written_off
 }
 
+/// v1.1 16I. interim = a middle instalment, e.g. the 40% of 30/40/30.
+enum InvoiceKind {
+  advance
+  interim
+  final
+  recurring
+}
+
 enum PaymentMethod {
   bank
   cash
@@ -1486,6 +1529,7 @@ model Invoice {
   renewalId           String?
   /// Label from the payment schedule, e.g. "50% advance".
   scheduleLabel       String?
+  kind                InvoiceKind   @default(final)
   issueDate           DateTime?     @db.Date
   dueDate             DateTime      @db.Date
   currency            String        @default("LKR")
@@ -1525,6 +1569,7 @@ model Invoice {
 
   @@index([status, dueDate])
   @@index([companyId])
+  @@index([dealId])
 }
 
 model InvoiceLine {

@@ -27,6 +27,7 @@ export type DomainEventType =
   | "security.account_locked"
   | "access_matrix.changed"
   | "settings.changed"
+  | "sales_team.saved"
   | "task.created"
   | "renewal.created"
   | "renewal.stage_reached"

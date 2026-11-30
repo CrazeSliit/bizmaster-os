@@ -26,6 +26,7 @@ import { createInvoiceDraftTx } from "@/server/services/finance/invoices";
 import { createProjectTx } from "@/server/services/ops/projects";
 import type { PaymentScheduleItem } from "@/server/services/crm/pipeline";
 import { BASE_CURRENCY, TIME_ZONE } from "@/config/brand";
+import { instalmentKind } from "@/lib/command";
 import { roundMoney } from "@/lib/money";
 import { dateOnly } from "@/lib/periods";
 import { addDaysToKey, addWorkingDays, toDateKey } from "@/lib/workdays";
@@ -114,6 +115,7 @@ export async function onboardDeal(tx: Tx, e: DomainEvent, now: Date = new Date()
         projectId: project.id,
         milestoneId: s.trigger === "on_golive" && goLive ? goLive.id : undefined,
         scheduleLabel: s.label,
+        kind: instalmentKind(i, schedule.length),
         dueDate: dueKey,
         currency: deal.currency,
         fxRate: deal.currency === BASE_CURRENCY ? undefined : deal.fxRate.toString(),

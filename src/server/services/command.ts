@@ -238,7 +238,7 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
     Promise.all([
       readKpis(
         user,
-        ["finance.revenue", "finance.revenue_collected", "finance.expenses", "finance.net_position", "finance.outstanding", "sales.new_leads", "sales.closed_revenue", "sales.win_rate", "sales.pipeline_weighted", "renewals.value_90"],
+        ["finance.revenue", "finance.revenue_collected", "finance.expenses", "finance.net_position", "finance.outstanding", "sales.new_leads", "sales.closed_revenue", "sales.win_rate", "sales.pipeline_value", "sales.pipeline_weighted", "renewals.value_90"],
         month,
         now,
       ),

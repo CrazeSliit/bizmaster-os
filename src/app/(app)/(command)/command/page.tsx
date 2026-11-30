@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { forbidden } from "next/navigation";
 import { getRoute } from "@/config/modules";
 import { requirePage } from "@/server/auth/next";
+import { prisma } from "@/server/db";
+import { ForbiddenError, ValidationError } from "@/server/errors";
 import type { UserActor } from "@/server/policies/actor";
+import { visibleTabs } from "@/server/policies/command";
 import { ceoDashboard, myDay } from "@/server/services/command";
+import { getSetting } from "@/server/services/settings";
+import type { CommandParams } from "@/components/command/filter-bar";
+import { BusinessTab, ClientsTab, ExpensesTab, HrTab, OperationTab, PipelineTab, RenewalsTab } from "@/components/command/tabs";
 import { PageHeader } from "@/components/shared/page-header";
 import { LinkTabs } from "@/components/shared/link-tabs";
 import { KpiTile } from "@/components/shared/kpi-tile";
@@ -11,6 +18,7 @@ import { AttentionList } from "@/components/shared/attention-list";
 import { PipelineChart } from "@/components/shared/pipeline-chart";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
+import { TAB_LABELS, isCommandTab, type CommandTab } from "@/lib/command";
 import { formatDate, formatDateTime, localTime, relativeDue } from "@/lib/dates";
 import { formatMoney, formatMoneyCompact } from "@/lib/money";
 
@@ -28,15 +36,72 @@ function greeting(now: Date): string {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-export default async function CommandPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+type SearchParams = Record<string, string | string[] | undefined>;
+
+export default async function CommandPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const actor = await requirePage("app", "command.home");
-  const sp = await searchParams;
+  const raw = await searchParams;
+  // A repeated parameter arrives as a list; only single values mean anything here.
+  const sp = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string")) as CommandParams;
+  const tabs = await visibleTabs(actor);
+  const tabBar =
+    tabs.length > 0 ? (
+      <LinkTabs
+        label="Command Centre tabs"
+        current={isCommandTab(sp.tab) ? sp.tab : "today"}
+        items={[{ key: "today", label: actor.isOwner ? "Today" : "My Day", href: "/command" }, ...tabs.map((t) => ({ key: t, label: TAB_LABELS[t], href: `/command?tab=${t}` }))]}
+      />
+    ) : null;
+  if (isCommandTab(sp.tab)) return <TabPage actor={actor} tab={sp.tab} params={sp} tabBar={tabBar} />;
   const view: View = VIEWS.some((v) => v.key === sp.view) ? (sp.view as View) : "today";
-  // MGT-S8: only the Owner sees the CEO dashboard; everyone else lands on their own My Day.
-  return actor.isOwner ? <CeoDashboard actor={actor} view={view} /> : <MyDayView actor={actor} view={view === "month" ? "today" : view} />;
+  // MGT-S8: only the Owner sees the CEO dashboard; everyone else lands on their own My Day. The tabs open by role (E-61).
+  return actor.isOwner ? <CeoDashboard actor={actor} view={view} tabBar={tabBar} /> : <MyDayView actor={actor} view={view === "month" ? "today" : view} tabBar={tabBar} />;
 }
 
-async function CeoDashboard({ actor, view }: { actor: UserActor; view: View }) {
+const TAB_HINTS: Record<CommandTab, string> = {
+  pipeline: "Ten stages that move by themselves when the work happens.",
+  business: "The sales journey by team and member, and what it brought in.",
+  operation: "Every project from sale to after-service.",
+  clients: "Every client with stage, services, balance and next payment.",
+  hr: "The sales, back office and admin teams.",
+  renewals: "Domains, hosting, licences and contracts by days left.",
+  expenses: "One-off and recurring expenses with their approval status.",
+};
+
+const TABS: Record<CommandTab, typeof BusinessTab> = { pipeline: PipelineTab, business: BusinessTab, operation: OperationTab, clients: ClientsTab, hr: HrTab, renewals: RenewalsTab, expenses: ExpensesTab };
+
+/** One Command Centre tab (v1.1 16A). The service decides who may read it; a refusal is the 403 page. */
+async function TabPage({ actor, tab, params, tabBar }: { actor: UserActor; tab: CommandTab; params: CommandParams; tabBar: React.ReactNode }) {
+  const now = new Date();
+  const { financialYearStartMonth: startMonth } = await getSetting(prisma, "command.dashboard");
+  const props = { actor, params, startMonth, now, filters: { period: params.period, from: params.from, to: params.to, teamId: params.team, memberId: params.member, productId: params.product, state: params.state } };
+  let body: React.ReactNode;
+  try {
+    // Awaited here, not rendered as components, so a refusal or a bad filter is caught by this page.
+    body = await TABS[tab](props);
+  } catch (e) {
+    if (e instanceof ForbiddenError) forbidden();
+    if (!(e instanceof ValidationError)) throw e;
+    body = (
+      <Callout tone="warning" role="alert" title={e.message}>
+        <Link href={`/command?tab=${tab}`} className="underline">
+          Show the year to date
+        </Link>
+      </Callout>
+    );
+  }
+  return (
+    <>
+      <PageHeader eyebrow="Command Centre · Ch.02" title={TAB_LABELS[tab]} description={TAB_HINTS[tab]} icon="gauge" accent="management" />
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
+        {tabBar}
+        {body}
+      </div>
+    </>
+  );
+}
+
+async function CeoDashboard({ actor, view, tabBar }: { actor: UserActor; view: View; tabBar: React.ReactNode }) {
   const now = new Date();
   const d = await ceoDashboard(actor, now);
   const { route } = getRoute("command.home");
@@ -44,6 +109,7 @@ async function CeoDashboard({ actor, view }: { actor: UserActor; view: View }) {
     <>
       <PageHeader eyebrow="Command Centre · Ch.02" title={`${greeting(now)}, ${actor.name.split(" ")[0]}`} description={`${formatDate(now)} — today's priorities, the pipeline and what needs you.`} icon="gauge" accent="management" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
+        {tabBar}
         {d.lapsed.length > 0 && (
           <Callout tone="danger" role="alert" title={`${d.lapsed.length} renewal${d.lapsed.length === 1 ? "" : "s"} lapsed — renew today`}>
             {d.lapsed.map((r, i) => (
@@ -58,6 +124,11 @@ async function CeoDashboard({ actor, view }: { actor: UserActor; view: View }) {
           </Callout>
         )}
 
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <KpiTile label="Revenue this month" value={monthMoney(d, "finance.revenue")} hint={`Collected ${monthMoney(d, "finance.revenue_collected")}`} href="/finance/invoices" accent="finance" />
+          <KpiTile label="Receivables" value={monthMoney(d, "finance.outstanding")} href="/finance/invoices?view=outstanding" accent="finance" />
+          <KpiTile label="Open pipeline" value={monthMoney(d, "sales.pipeline_value")} hint={`Weighted ${monthMoney(d, "sales.pipeline_weighted")}`} href="/command?tab=pipeline" accent="crm" />
+        </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KpiTile label="Overdue tasks" value={d.tiles.overdueTasks} href="/tasks?view=team" accent="management" alert={d.tiles.overdueTasks > 0} />
           <KpiTile label="Meetings today" value={d.tiles.meetingsToday} href="/crm/activities?view=all&type=meeting" accent="crm" />
@@ -262,12 +333,14 @@ function WeekView({ d, now }: { d: Ceo; now: Date }) {
   );
 }
 
+const monthMoney = (d: Ceo, key: string) => {
+  const value = d.month.kpis.find((k) => k.kpi.key === key)?.value;
+  return value ? formatMoneyCompact(value) : "—";
+};
+
 function MonthView({ d }: { d: Ceo }) {
   const v = (key: string) => d.month.kpis.find((k) => k.kpi.key === key);
-  const money = (key: string) => {
-    const k = v(key);
-    return k?.value ? formatMoneyCompact(k.value) : "—";
-  };
+  const money = (key: string) => monthMoney(d, key);
   const pctOf = (key: string) => {
     const k = v(key);
     return k?.value ? `${k.value.toString()}%` : "—";
@@ -314,7 +387,7 @@ function MonthView({ d }: { d: Ceo }) {
   );
 }
 
-async function MyDayView({ actor, view }: { actor: UserActor; view: "today" | "week" }) {
+async function MyDayView({ actor, view, tabBar }: { actor: UserActor; view: "today" | "week"; tabBar: React.ReactNode }) {
   const now = new Date();
   const d = await myDay(actor, now);
   const list = view === "today" ? d.today : d.thisWeek;
@@ -322,6 +395,7 @@ async function MyDayView({ actor, view }: { actor: UserActor; view: "today" | "w
     <>
       <PageHeader eyebrow="My Day · MGT-11" title={`${greeting(now)}, ${actor.name.split(" ")[0]}`} description={`${formatDate(now)} — your own tasks, follow-ups and approvals.`} icon="gauge" accent="management" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
+        {tabBar}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KpiTile label="Overdue" value={d.counts.overdue} href="/tasks" accent="management" alert={d.counts.overdue > 0} />
           <KpiTile label="Due today" value={d.counts.today} href="/tasks" accent="management" />

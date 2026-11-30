@@ -1,0 +1,65 @@
+/**
+ * Who may open which Command Centre tab (v1.1 guide 16A, E-61). A tab needs the module's
+ * area in the access matrix AND one of the people the guide names, so editing the matrix
+ * can only narrow a tab, never widen it past the guide. Denials are audited (SEC-S4).
+ *
+ *  • Pipeline, Business / Sales — Owner and Admin/Ops see every team; a team's lead sees their own teams only
+ *  • Operation, Clients, Renewals — Owner and Admin/Ops (Clients shows balances, so it needs Finance access too)
+ *  • HR                         — Owner and HR (Finance's limited HR access is for payroll, not this tab)
+ *  • Expenses                   — Owner and Finance
+ */
+import { prisma } from "@/server/db";
+import { writeAudit } from "@/server/audit/logger";
+import { ForbiddenError } from "@/server/errors";
+import { hasArea, requireHuman } from "@/server/policies/access";
+import type { Actor, UserActor } from "@/server/policies/actor";
+import { COMMAND_TABS, type CommandTab } from "@/lib/command";
+
+export interface TabScope {
+  user: UserActor;
+  /** Sales tabs: the teams this person may see; null = all of them. */
+  teamIds: string[] | null;
+}
+
+async function teamsLed(user: UserActor): Promise<string[]> {
+  if (!hasArea(user, "crm", "limited")) return [];
+  return (await prisma.salesTeam.findMany({ where: { leadId: user.userId, active: true }, select: { id: true } })).map((t) => t.id);
+}
+
+async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | null> {
+  switch (tab) {
+    case "pipeline":
+    case "business": {
+      if (user.isAdmin && hasArea(user, "crm", "limited")) return { user, teamIds: null };
+      const ids = await teamsLed(user);
+      return ids.length ? { user, teamIds: ids } : null;
+    }
+    case "operation":
+      return user.isAdmin && hasArea(user, "projects", "full") ? { user, teamIds: null } : null;
+    case "clients":
+      return user.isAdmin && hasArea(user, "projects", "full") && hasArea(user, "finance", "limited") ? { user, teamIds: null } : null;
+    case "renewals":
+      return user.isAdmin && hasArea(user, "renewals", "full") ? { user, teamIds: null } : null;
+    case "expenses":
+      return hasArea(user, "finance", "full") ? { user, teamIds: null } : null;
+    case "hr":
+      return hasArea(user, "hr", "full") ? { user, teamIds: null } : null;
+  }
+}
+
+export async function requireTab(actor: Actor, tab: CommandTab): Promise<TabScope> {
+  const ctx = { action: "command.tab", entityType: "Dashboard", entityId: tab, sensitivity: tab === "hr" ? ("hr" as const) : undefined };
+  const user = await requireHuman(actor, ctx);
+  const scope = await scopeFor(user, tab);
+  if (!scope) {
+    await writeAudit(prisma, { ...ctx, actor, outcome: "denied", meta: { reason: `not allowed to open the ${tab} tab` } });
+    throw new ForbiddenError();
+  }
+  return scope;
+}
+
+/** The tabs to show in the tab bar. Hiding is a courtesy; `requireTab` is the rule. */
+export async function visibleTabs(user: UserActor): Promise<CommandTab[]> {
+  const scopes = await Promise.all(COMMAND_TABS.map((t) => scopeFor(user, t)));
+  return COMMAND_TABS.filter((_, i) => scopes[i] !== null);
+}

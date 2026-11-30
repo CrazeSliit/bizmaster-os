@@ -5,6 +5,7 @@ import { int, runAction, str } from "@/server/actions/run";
 import { ValidationError } from "@/server/errors";
 import { AREAS, ROLE_KEYS, isRoleKey, type RoleKey } from "@/server/policies/matrix";
 import { updateMatrix } from "@/server/services/access-matrix";
+import { saveSalesTeam } from "@/server/services/sales-teams";
 import { exportAuditCsv } from "@/server/services/audit-query";
 import {
   changeUserRoles,
@@ -125,6 +126,26 @@ export async function saveMatrixAction(_: ActionState | null, fd: FormData): Pro
       { routeKey: "admin.roles" },
     ),
     "/admin/roles",
+  );
+}
+
+/** v1.1 16I: sales teams — Owner, with a step-up (the service enforces both). */
+export async function saveSalesTeamAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  return done(
+    await runAction(
+      fd,
+      async (actor) => {
+        const id = str(fd, "id");
+        const name = str(fd, "name");
+        await saveSalesTeam(
+          actor,
+          { name, leadId: str(fd, "leadId"), memberIds: fd.getAll("memberIds").map(String), active: id ? fd.get("active") === "on" : true },
+          id ? { id, version: int(fd, "version") } : undefined,
+        );
+        return `${name} saved.`;
+      },
+      USERS,
+    ),
   );
 }
 

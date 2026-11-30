@@ -84,6 +84,9 @@ export function LeadForm({ users, sources, units }: { users: Option[]; sources: 
               hint="Tick every source that applies. The first one ticked (top of the list) is the main source — it decides auto-assignment and the reports."
               error={fieldError(state, "sourceKey")}
             />
+            <Field label="Referred by" htmlFor="lead-referred" hint="For a referral: the client, partner or colleague" error={fieldError(state, "referredBy")}>
+              <Input id="lead-referred" name="referredBy" maxLength={200} />
+            </Field>
             <CheckboxGroup
               id="lead-unit"
               legend="Business unit"

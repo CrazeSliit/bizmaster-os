@@ -51,6 +51,15 @@
   --chart-pipeline: #7a3aa8;
   --chart-won: #16a34a;
   --chart-lost: #666666;
+  /* categorical chart series, fixed order (Command Centre 16C, 16E) — dataviz validator passes on --card in both themes */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
   --font-sans: "Inter Variable", "Inter", "Open Sans", sans-serif;
   --font-serif: "Merriweather", serif;
   --font-mono: Menlo, monospace;
@@ -108,6 +117,14 @@
   --chart-pipeline: #9d6bc9;
   --chart-won: #22a355;
   --chart-lost: #9a9a9a;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
 }
 
 /* Expose tokens as Tailwind utilities: bg-primary, text-muted-foreground, border-module-crm … */

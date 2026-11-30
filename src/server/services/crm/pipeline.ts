@@ -111,6 +111,8 @@ export const leadInput = z
     sourceKey: z.string().trim().max(60).optional(),
     /** Further sources ticked — stored and shown, not counted (E-54). */
     extraSourceKeys: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+    /** v1.1 16B: who referred them. */
+    referredBy: z.string().trim().max(200).optional(),
     requirement: z.string().trim().max(5000).optional(),
     ownerId: z.string().optional(),
     /** Primary business unit (revenue by unit). */
@@ -250,6 +252,7 @@ export async function createLead(
         email,
         industry: input.industry || null,
         sourceId: source?.id ?? null,
+        referredBy: input.referredBy || null,
         channel,
         ownerId,
         status: linked ? "duplicate" : "converted",

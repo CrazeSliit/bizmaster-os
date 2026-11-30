@@ -26,16 +26,18 @@ export const EXPENSE_CATEGORIES: { key: string; name: string; isDirect?: boolean
   { key: "other", name: "Other" },
 ];
 
-export const LEAD_SOURCES = [
-  { key: "website", label: "Website form" },
-  { key: "whatsapp", label: "WhatsApp bot" },
-  { key: "referral", label: "Referral" },
-  { key: "social", label: "Social media" },
-  { key: "event", label: "Event / forum" },
-  { key: "cold_outreach", label: "Outbound" },
-  { key: "existing_client", label: "Existing client" },
-  { key: "import", label: "Imported list" },
-  { key: "other", label: "Other" },
+/** `group` is the prospect column on the Performance tab (v1.1 16B). */
+export const LEAD_SOURCES: { key: string; label: string; group: "observation" | "referral" | "contact" }[] = [
+  { key: "website", label: "Website form", group: "contact" },
+  { key: "whatsapp", label: "WhatsApp bot", group: "contact" },
+  { key: "referral", label: "Referral", group: "referral" },
+  { key: "social", label: "Social media", group: "contact" },
+  { key: "event", label: "Event / forum", group: "contact" },
+  { key: "cold_outreach", label: "Outbound", group: "contact" },
+  { key: "existing_client", label: "Existing client", group: "contact" },
+  { key: "import", label: "Imported list", group: "contact" },
+  { key: "other", label: "Other", group: "contact" },
+  { key: "observation", label: "Observation (spotted by the rep)", group: "observation" },
 ];
 
 export const LOST_REASONS = [
@@ -267,7 +269,7 @@ export async function seedModules(db: PrismaClient): Promise<void> {
   for (const [i, c] of EXPENSE_CATEGORIES.entries()) {
     await db.expenseCategory.upsert({ where: { key: c.key }, create: { ...c, isDirect: c.isDirect ?? false, sortOrder: i }, update: {} });
   }
-  for (const [i, s] of LEAD_SOURCES.entries()) await db.leadSource.upsert({ where: { key: s.key }, create: { ...s, sortOrder: i }, update: {} });
+  for (const [i, s] of LEAD_SOURCES.entries()) await db.leadSource.upsert({ where: { key: s.key }, create: { ...s, sortOrder: i }, update: { group: s.group } });
   for (const [i, r] of LOST_REASONS.entries()) await db.lostReason.upsert({ where: { key: r.key }, create: { ...r, sortOrder: i }, update: {} });
   for (const [i, s] of SERVICE_CATALOG.entries()) await db.serviceCatalogItem.upsert({ where: { key: s.key }, create: { ...s, sortOrder: i }, update: {} });
   for (const t of TAX_RATES) {

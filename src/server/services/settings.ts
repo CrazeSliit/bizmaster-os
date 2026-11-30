@@ -121,6 +121,8 @@ export const SETTING_SCHEMAS = {
   "automation.global": z.object({ enabled: z.boolean() }),
   /** OPS-08 support SLAs in working hours by priority. */
   "ops.slaHours": z.object({ urgent: z.number().min(1), high: z.number().min(1), normal: z.number().min(1), low: z.number().min(1) }),
+  /** v1.1 16D: the month the financial year starts — year to date and the running total reset there. */
+  "command.dashboard": z.object({ financialYearStartMonth: z.number().int().min(1).max(12) }),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -158,6 +160,7 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "hr.payroll": { payDay: 25, lateAfterMinutes: 15 },
   // urgent 4 working hours · high 1 working day · normal 3 · low 5 (9-hour days).
   "ops.slaHours": { urgent: 4, high: 9, normal: 27, low: 45 },
+  "command.dashboard": { financialYearStartMonth: 1 },
 };
 
 /** Who may change each key. Owner-only keys affect money routing or document numbers. */
@@ -172,6 +175,7 @@ const OWNER_ONLY: ReadonlySet<SettingKey> = new Set([
   "automation.global",
   "hr.statutory",
   "health.targets",
+  "command.dashboard",
 ]);
 
 export const SETTING_LABELS: Record<SettingKey, string> = {
@@ -192,6 +196,7 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   "hr.statutory": "EPF / ETF rates (verify with the accountant)",
   "hr.payroll": "Pay day and lateness",
   "ops.slaHours": "Support SLAs",
+  "command.dashboard": "Command Centre financial year",
 };
 
 export interface LoadedSetting<K extends SettingKey> {

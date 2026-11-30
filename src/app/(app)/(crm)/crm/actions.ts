@@ -46,6 +46,7 @@ export async function createLeadAction(_: ActionState | null, fd: FormData): Pro
         // Several may be ticked (E-54): the first, in list order, is the primary one.
         sourceKey: ticked(fd, "sourceKey")[0],
         extraSourceKeys: ticked(fd, "sourceKey").slice(1),
+        referredBy: opt(fd, "referredBy"),
         requirement: opt(fd, "requirement"),
         ownerId: opt(fd, "ownerId"),
         businessUnitId: ticked(fd, "businessUnitId")[0],
