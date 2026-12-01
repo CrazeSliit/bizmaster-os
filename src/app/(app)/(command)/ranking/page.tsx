@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Icon } from "@/components/shared/icon";
 import { LinkTabs } from "@/components/shared/link-tabs";
-import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
+import { Card, CardHeader, td, th } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
@@ -33,13 +33,14 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
         ) : (
           <Card>
             <CardHeader title={period?.label ?? LABELS.all} description="A success is a won deal whose advance the client has paid. It counts on the day the advance came in. Most successes first, then the higher sales value." />
-            <TableWrap label="Sales ranking">
+            {/* No minimum width, unlike TableWrap: on a phone the value moves under the name so nothing is off-screen. */}
+            <table className="w-full border-collapse text-sm" aria-label="Sales ranking">
               <thead>
                 <tr>
-                  <th className={cn(th, "w-20")}>Rank</th>
+                  <th className={cn(th, "w-16 sm:w-20")}>Rank</th>
                   <th className={th}>Salesperson</th>
                   <th className={cn(th, "text-right")}>Successes</th>
-                  <th className={cn(th, "text-right")}>Sales value</th>
+                  <th className={cn(th, "hidden text-right sm:table-cell")}>Sales value</th>
                 </tr>
               </thead>
               <tbody>
@@ -56,13 +57,14 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
                         {r.name}
                         {r.isYou && <Badge>You</Badge>}
                       </span>
+                      <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{formatMoney(r.value)}</span>
                     </td>
                     <td className={cn(td, "text-right tabular-nums")}>{r.successes}</td>
-                    <td className={cn(td, "text-right tabular-nums")}>{formatMoney(r.value)}</td>
+                    <td className={cn(td, "hidden text-right tabular-nums sm:table-cell")}>{formatMoney(r.value)}</td>
                   </tr>
                 ))}
               </tbody>
-            </TableWrap>
+            </table>
           </Card>
         )}
       </div>

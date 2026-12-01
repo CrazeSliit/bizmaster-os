@@ -69,7 +69,8 @@ describe("E-75 what counts as a success", () => {
     await deal(a.id, [paid("advance", "1000", "2026-11-30")]);
     await deal(a.id, [paid("advance", "1000", "2026-03-01")]);
     await deal(a.id, [paid("advance", "1000", "2025-12-31")]);
-    const counts = async () => Object.fromEntries(await Promise.all((["month", "quarter", "year", "all"] as const).map(async (v) => [v, (await salesRanking((await userWithActor(["hr"])).actor, v, NOW)).rows[0].successes])));
+    const { actor } = await userWithActor(["hr"]);
+    const counts = async () => Object.fromEntries(await Promise.all((["month", "quarter", "year", "all"] as const).map(async (v) => [v, (await salesRanking(actor, v, NOW)).rows[0].successes])));
     expect(await counts()).toEqual({ month: 1, quarter: 2, year: 3, all: 4 });
   });
 });
