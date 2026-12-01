@@ -18,7 +18,7 @@ interface FakeElement {
 }
 
 /** The few browser objects the helper touches (the unit project runs in Node). */
-function browser({ pdfViewer = true, coarse = false, print = () => {} }: { pdfViewer?: boolean; coarse?: boolean; print?: () => void } = {}) {
+function browser({ pdfViewer = true, touchOnly = false, print = () => {} }: { pdfViewer?: boolean; touchOnly?: boolean; print?: () => void } = {}) {
   const saved: string[] = [];
   const frames: FakeElement[] = [];
   const doc = {
@@ -42,7 +42,7 @@ function browser({ pdfViewer = true, coarse = false, print = () => {} }: { pdfVi
   };
   vi.stubGlobal("document", doc);
   vi.stubGlobal("navigator", { pdfViewerEnabled: pdfViewer });
-  vi.stubGlobal("window", { matchMedia: () => ({ matches: coarse }) });
+  vi.stubGlobal("window", { matchMedia: (q: string) => ({ matches: q === "(any-pointer: fine)" && !touchOnly }) });
   return { doc, saved, frames };
 }
 
@@ -92,7 +92,7 @@ describe("E-70 print a generated PDF", () => {
 
   it.each([
     ["has no PDF viewer", { pdfViewer: false }],
-    ["is a phone or tablet", { coarse: true }],
+    ["is a phone or tablet", { touchOnly: true }],
   ])("saves the file when the browser %s", (_, opts) => {
     const b = browser(opts);
     printPdf(PDF, NAME);

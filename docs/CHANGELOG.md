@@ -1,5 +1,20 @@
 # Changelog
 
+## Files in an S3 bucket (2026-12-01)
+
+DECISIONS.md E-71. New files (sent proposals, invoices, credit notes, receipts, contracts, uploaded documents) are saved in
+a private S3 bucket; the database keeps the record. Who may open a file, and the audit of it, is unchanged.
+
+**Set up:** create a private bucket (Block Public Access on, versioning on) and an access key that may only `s3:PutObject`
+and `s3:GetObject` on `arn:aws:s3:::<bucket>/*`. Set `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
+on the host (and `S3_ENDPOINT` for a service other than AWS), then redeploy. Until then files stay in Postgres, as now.
+
+- Files saved earlier stay where they are and still open. Keep the variables set: files in the bucket can't be read without.
+- Draft proposals, payslips, review packs and exports are still made on request and not stored.
+- No database change. New dependency: `@aws-sdk/client-s3`.
+- Printing: a touchscreen laptop now gets the print dialog too, not a download (E-70).
+- Tests: `tests/integration/file-bucket.test.ts`, with the real AWS client against a stand-in bucket.
+
 ## Print dialog for generated PDFs (2026-12-01)
 
 DECISIONS.md E-70. **Generate PDF** on a draft proposal, **PDF** on every Command Centre tab, and the PDF link on payslips

@@ -20,7 +20,8 @@ export function saveFile(file: Blob, name: string) {
 }
 
 function canPrint(): boolean {
-  return navigator.pdfViewerEnabled === true && !window.matchMedia("(pointer: coarse)").matches;
+  // any-pointer: a laptop with a touchscreen has a mouse or trackpad too; a phone has neither.
+  return navigator.pdfViewerEnabled === true && window.matchMedia("(any-pointer: fine)").matches;
 }
 
 let restoreTitle = () => {};

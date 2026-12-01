@@ -618,7 +618,7 @@ model StoredFile {
   @@index([relatedEntityType, relatedEntityId])
 }
 
-/// The file's bytes (E-58). Kept in Postgres so every host can store and serve files — serverless hosts
+/// The file's bytes (E-58), unless they are in the S3 bucket (E-71: storageKey starts with "s3:"). Kept in Postgres so every host can store and serve files — serverless hosts
 /// (Netlify) have no writable, persistent disk. A file without a row here was saved to FILE_STORAGE_DIR
 /// before E-58 and is still read from there. Its own table so StoredFile queries never load the bytes.
 model StoredFileContent {
