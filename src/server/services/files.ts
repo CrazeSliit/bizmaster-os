@@ -42,7 +42,7 @@ export function storageDir(): string {
 }
 
 /** Marks a storageKey whose bytes are in the bucket; the rest of it is the object's key. */
-const S3_PREFIX = "s3:";
+export const S3_PREFIX = "s3:";
 
 /** A new file's unique key, `YYYY-MM/<random>.<ext>` — no client or staff name ever reaches the bucket. */
 function newStorageKey(ext: string): string {
@@ -65,8 +65,16 @@ export async function placeBytes(file: { bytes: Buffer; contentType: string; ext
 
 async function readBytes(row: { id: string; storageKey: string; sha256: string; content: { bytes: Uint8Array } | null }): Promise<Buffer> {
   if (row.content) return Buffer.from(row.content.bytes);
-  // Saved to disk before E-58.
-  if (!row.storageKey.startsWith(S3_PREFIX)) return readFile(join(storageDir(), row.storageKey));
+  if (!row.storageKey.startsWith(S3_PREFIX)) {
+    // Saved to disk before E-58: only the computer that has that folder can read it, until it is restored (E-74).
+    try {
+      return await readFile(join(storageDir(), row.storageKey));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      logger.error({ fileId: row.id }, "file was saved to another computer's disk before E-58: run `pnpm files:restore` there");
+      throw new NotFoundError("This file was saved on another computer before files moved into the database, so it can't be opened here yet. Ask an administrator to restore it.");
+    }
+  }
   const store = configuredObjectStore();
   if (!store) {
     logger.error({ fileId: row.id }, "file is in the bucket but S3_BUCKET is not set");

@@ -1,11 +1,8 @@
 import { requireActor } from "@/server/auth/next";
-import { DomainError } from "@/server/errors";
-import { logger } from "@/server/logger";
+import { downloadError } from "@/server/download-error";
 import { generateProposalPdf } from "@/server/services/crm/proposals";
 
 export const dynamic = "force-dynamic";
-
-const text = (body: string, status: number) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
 /** "Generate PDF" on a draft proposal (E-59): the PDF, for the print dialog (E-70); nothing is stored, emailed or changed. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -23,8 +20,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     });
   } catch (e) {
     // A rule the draft doesn't meet yet (validity passed, discount awaiting approval …) is shown to the user.
-    if (e instanceof DomainError) return text(e.message, e.status);
-    logger.error({ err: e, proposalId: id }, "proposal PDF failed");
-    return text("The PDF couldn't be generated. Please try again.", 500);
+    return downloadError(e, "proposal PDF", { proposalId: id });
   }
 }

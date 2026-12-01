@@ -1,14 +1,14 @@
 import { requireActor } from "@/server/auth/next";
-import { DomainError } from "@/server/errors";
+import { downloadError } from "@/server/download-error";
 import { readStoredFile } from "@/server/services/files";
 
 export const dynamic = "force-dynamic";
 
 /** Download a stored file (receipts …) after a record-access check. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   try {
     const actor = await requireActor();
-    const { id } = await params;
     const file = await readStoredFile(actor, id);
     return new Response(new Uint8Array(file.bytes), {
       headers: {
@@ -19,7 +19,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       },
     });
   } catch (e) {
-    const status = e instanceof DomainError ? e.status : 500;
-    return new Response(null, { status });
+    return downloadError(e, "file download", { fileId: id });
   }
 }

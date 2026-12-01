@@ -36,6 +36,7 @@
     "docs:trace": "node scripts/traceability.mjs && prettier --write docs/TRACEABILITY.md",
     "pdf:assets": "tsx scripts/pdf-assets.ts",
     "pdf:trace": "node scripts/check-pdf-trace.mjs",
+    "files:restore": "tsx scripts/restore-files.ts",
     "upgrade:command-centre": "tsx scripts/upgrade-command-centre.ts"
   },
   "dependencies": {
