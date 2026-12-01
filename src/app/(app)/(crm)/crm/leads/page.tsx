@@ -3,7 +3,9 @@ import Link from "next/link";
 import { getRoute } from "@/config/modules";
 import { requirePage } from "@/server/auth/next";
 import { prisma } from "@/server/db";
-import { activeUserOptions } from "@/server/services/users";
+import { ownWorkOnly } from "@/server/policies/crm-scope";
+import { listLeads } from "@/server/services/crm/pipeline";
+import { crmOwnerOptions } from "@/server/services/users";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
@@ -17,14 +19,10 @@ export const metadata: Metadata = { title: getRoute("crm.leads").route.label };
 export default async function LeadsPage() {
   const actor = await requirePage("app", "crm.leads");
   const [users, sources, units, leads] = await Promise.all([
-    activeUserOptions(actor),
+    crmOwnerOptions(actor),
     prisma.leadSource.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.lead.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: { owner: { select: { name: true } } },
-    }),
+    listLeads(actor),
   ]);
   const { route } = getRoute("crm.leads");
   const now = new Date();
@@ -39,7 +37,7 @@ export default async function LeadsPage() {
               title="Add a lead"
               description="Creates (or links) the company, the contact and an opportunity in New lead, assigns an owner, and starts the 1-working-day first-contact clock. Website and WhatsApp leads arrive by themselves through the signed webhook."
             />
-            <LeadForm users={users} sources={sources.map((s) => ({ key: s.key, label: s.label }))} units={units} />
+            <LeadForm users={users} sources={sources.map((s) => ({ key: s.key, label: s.label }))} units={units} selfId={ownWorkOnly(actor) ? actor.userId : undefined} />
           </Card>
         {leads.length === 0 ? (
           <EmptyState icon="user-plus" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />

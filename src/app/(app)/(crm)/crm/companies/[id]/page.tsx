@@ -3,8 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePage } from "@/server/auth/next";
 import { NotFoundError } from "@/server/errors";
-import { prisma } from "@/server/db";
-import { getCompany } from "@/server/services/crm/companies";
+import { companyOptions, getCompany } from "@/server/services/crm/companies";
 import { activeUserOptions } from "@/server/services/users";
 import { PageHeader } from "@/components/shared/page-header";
 import { Disclosure } from "@/components/shared/disclosure";
@@ -34,9 +33,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
   const full = actor.access.crm === "full";
   const [users, others] = await Promise.all([
     full ? activeUserOptions(actor) : Promise.resolve([]),
-    full
-      ? prisma.company.findMany({ where: { deletedAt: null, id: { not: company.id } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 })
-      : Promise.resolve([]),
+    full ? companyOptions(actor, company.id) : Promise.resolve([]),
   ]);
   const contacts = company.contacts.map((c) => ({ id: c.id, name: c.name }));
 

@@ -14,6 +14,7 @@ import { emitEvent } from "@/server/events/outbox";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { requireArea, requireHuman, requireOwner, requireStepUp } from "@/server/policies/access";
 import type { Actor } from "@/server/policies/actor";
+import { crmPeople } from "@/server/policies/crm-scope";
 import { ROLES, ROLE_KEYS, type RoleKey } from "@/server/policies/matrix";
 import { hashSecret, passwordProblem } from "@/server/security/password";
 import { normalizeEmail } from "@/server/services/auth";
@@ -434,6 +435,13 @@ export async function endDelegation(actor: Actor, id: string, now: Date = new Da
 }
 
 /** For pickers (delegate, approver). Names only — no PII beyond what the team directory shows. */
+/** People who may own a lead or opportunity this person works with: a salesperson sees themselves and their team (E-73). */
+export async function crmOwnerOptions(actor: Actor) {
+  const user = await requireHuman(actor, { action: "user.options", entityType: "User" });
+  const people = crmPeople(user);
+  return prisma.user.findMany({ where: { status: "active", ...(people ? { id: { in: people } } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+}
+
 export async function activeUserOptions(actor: Actor) {
   await requireHuman(actor, { action: "user.options", entityType: "User" });
   return prisma.user.findMany({

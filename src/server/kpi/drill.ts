@@ -135,6 +135,18 @@ export const DRILLS: Record<string, DrillFn> = {
     (await db.task.findMany({ where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: new Date(asAt(p, now).getTime() - 7 * 86400_000) } }, include: { owner: { select: { name: true } } } })).map((t) => (t.isPrivate ? { label: "Private task", detail: t.owner?.name } : { label: t.title, detail: t.owner?.name, href: `/tasks?focus=${t.id}` })),
 };
 
+/** E-73: the lists a salesperson may open, narrowed to their own rows (src/server/services/dashboards.ts). */
+export const OWN_ROWS: Record<string, (db: Db, p: Period, now: Date, ownerIds: string[]) => Promise<DrillRow[]>> = {
+  "health.overdue_tasks_7d": async (db, p, now, ownerIds) =>
+    (await db.task.findMany({ where: { deletedAt: null, ownerId: { in: ownerIds }, isPrivate: false, status: OPEN_TASK, dueAt: { lt: new Date(asAt(p, now).getTime() - 7 * 86400_000) } }, include: { owner: { select: { name: true } } } })).map((t) => ({ label: t.title, detail: t.owner?.name, href: `/tasks?focus=${t.id}` })),
+  "health.open_opps_complete": async (db, _p, _now, ownerIds) =>
+    (await db.opportunity.findMany({ where: { deletedAt: null, stage: { in: OPEN_STAGES }, ownerId: { in: ownerIds } }, include: { company: { select: { name: true } } }, orderBy: { createdAt: "desc" } })).map((o) => ({ label: `${o.number} ${o.company.name}`, detail: o.nextAction ?? "no next action", href: `/crm/opportunities/${o.id}`, included: !!o.nextAction && !!o.nextActionDueAt })),
+  "health.leads_contacted_1wd": async (db, p, now, ownerIds) =>
+    (await db.lead.findMany({ where: { createdAt: inRange(p), ownerId: { in: ownerIds } } }))
+      .filter((l) => l.firstContactedAt || l.firstContactDueAt <= now)
+      .map((l) => ({ label: `${l.number} ${l.companyName}`, detail: l.firstContactedAt ? `contacted ${day(l.firstContactedAt)}` : "not contacted", href: l.opportunityId ? `/crm/opportunities/${l.opportunityId}` : undefined, included: !!l.firstContactedAt && l.firstContactedAt <= l.firstContactDueAt })),
+};
+
 export function drillTotal(rows: DrillRow[], unit: string): Prisma.Decimal | null {
   if (unit === "count") return dec(rows.length);
   if (unit === "lkr") return rows.reduce((t, r) => t.plus(r.amount ?? 0), dec(0));

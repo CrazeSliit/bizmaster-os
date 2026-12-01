@@ -4,7 +4,7 @@ import { getRoute } from "@/config/modules";
 import { requirePage } from "@/server/auth/next";
 import { prisma } from "@/server/db";
 import { listOpportunities, pipelineValue } from "@/server/services/crm/pipeline";
-import { activeUserOptions } from "@/server/services/users";
+import { crmOwnerOptions } from "@/server/services/users";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiTile } from "@/components/shared/kpi-tile";
@@ -35,7 +35,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const full = actor.access.crm === "full";
   const [rows, users, units, sources] = await Promise.all([
     listOpportunities(actor, sp),
-    activeUserOptions(actor),
+    crmOwnerOptions(actor),
     prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
     prisma.leadSource.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
   ]);

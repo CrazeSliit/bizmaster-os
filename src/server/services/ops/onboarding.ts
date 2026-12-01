@@ -16,6 +16,7 @@ import { writeAudit } from "@/server/audit/logger";
 import { emitEvent } from "@/server/events/outbox";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { requireArea, requireHuman } from "@/server/policies/access";
+import { opportunityScope } from "@/server/policies/crm-scope";
 import type { Actor } from "@/server/policies/actor";
 import { requestApproval } from "@/server/services/approvals";
 import { loadCalendar } from "@/server/services/calendar";
@@ -191,7 +192,7 @@ export async function cancelDeal(actor: Actor, dealId: string, reason: string, n
   await requireArea(actor, "crm", "full", ctx);
   if (!user.isOwner && !user.roleKeys.includes("sales")) throw new ForbiddenError("Only Sales or an Owner can cancel a deal.");
   if (reason.trim().length < 10) throw new ValidationError("Explain the cancellation (at least 10 characters).", { reason: "Required" });
-  const deal = await prisma.deal.findUnique({ where: { id: dealId }, include: { opportunity: { select: { companyId: true, title: true } } } });
+  const deal = await prisma.deal.findFirst({ where: { id: dealId, opportunity: opportunityScope(user) }, include: { opportunity: { select: { companyId: true, title: true } } } });
   if (!deal) throw new NotFoundError("Deal not found.");
   if (deal.cancelledAt) throw new ValidationError("This deal is already cancelled.");
   const delivered = await prisma.project.findFirst({ where: { dealId, stage: { in: ["support", "renewal", "closed"] } } });

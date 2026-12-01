@@ -83,6 +83,8 @@ Before ending a milestone run: `pnpm lint && pnpm typecheck && pnpm test && pnpm
   `updateMany({ where: { id, version } })` → `ConflictError`. Handlers in src/server/events/handlers.ts.
 - New module area? Add it to `AREAS` in src/server/policies/matrix.ts (with defaults), set `area` on the module in
   src/config/modules.ts. The access-matrix tests (unit + E2E) pick it up automatically.
+- CRM reads and edits: add the scope of src/server/policies/crm-scope.ts (`opportunityScope(actor)` …) — a salesperson works
+  with their own records only (E-73), and tests/integration/own-work.test.ts checks every path.
 - Working days: `loadCalendar()` + src/lib/workdays.ts. Numbers: `allocateNumber(tx, "INV")` inside the creating tx.
 - Approvals: `requestApproval(actor, { type, subjectType, subjectId, … })`; react to `approval.approved` events.
 - Tests: integration helpers in tests/integration/helpers.ts (`resetDb`, `userWithActor`, `actorFor`).

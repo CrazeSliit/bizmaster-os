@@ -15,6 +15,7 @@ import { emitEvent } from "@/server/events/outbox";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
 import { requireArea, requireHuman } from "@/server/policies/access";
 import { systemActor, type Actor } from "@/server/policies/actor";
+import { opportunityScope, proposalScope } from "@/server/policies/crm-scope";
 import { requestApproval } from "@/server/services/approvals";
 import { loadCalendar } from "@/server/services/calendar";
 import { notify } from "@/server/services/notifications";
@@ -72,7 +73,7 @@ async function editableOpportunity(actor: Actor, opportunityId: string) {
   const ctx = { action: "proposal.edit", entityType: ENTITY };
   await requireHuman(actor, ctx);
   await requireArea(actor, "crm", "full", ctx);
-  const opp = await prisma.opportunity.findFirst({ where: { id: opportunityId, deletedAt: null }, include: { company: true } });
+  const opp = await prisma.opportunity.findFirst({ where: { id: opportunityId, deletedAt: null, AND: opportunityScope(actor) }, include: { company: true } });
   if (!opp) throw new NotFoundError("Opportunity not found.");
   if (opp.stage === "WON" || opp.stage === "LOST") throw new ValidationError("The opportunity is closed.");
   return opp;
@@ -344,6 +345,7 @@ export async function listProposals(actor: Actor, filter: { status?: ProposalSta
   const q = filter.q?.trim();
   return prisma.proposal.findMany({
     where: {
+      AND: proposalScope(actor),
       ...(filter.status ? { status: filter.status } : { status: { not: "superseded" } }),
       ...(q ? { OR: [{ number: { contains: q } }, { opportunity: { company: { name: { contains: q, mode: "insensitive" } } } }] } : {}),
     },
@@ -355,8 +357,8 @@ export async function listProposals(actor: Actor, filter: { status?: ProposalSta
 
 export async function getProposal(actor: Actor, id: string) {
   await requireArea(actor, "crm", "full", { action: "proposal.view", entityType: ENTITY, entityId: id });
-  const p = await prisma.proposal.findUnique({
-    where: { id },
+  const p = await prisma.proposal.findFirst({
+    where: { id, AND: proposalScope(actor) },
     include: {
       lines: { orderBy: { sortOrder: "asc" } },
       opportunity: { include: { company: { include: { contacts: { where: { deletedAt: null } } } } } },

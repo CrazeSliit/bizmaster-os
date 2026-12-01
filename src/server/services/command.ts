@@ -52,10 +52,10 @@ export interface PipelineBar {
 }
 
 /** Open stages as they stand now; Won and Lost closed in the month (C-1 chart groups). */
-export async function pipelineByStage(now: Date): Promise<PipelineBar[]> {
+export async function pipelineByStage(now: Date, ownerIds: string[] | null = null): Promise<PipelineBar[]> {
   const month = periodContaining("month", now);
   const opps = await prisma.opportunity.findMany({
-    where: { deletedAt: null, OR: [{ stage: { in: OPEN_STAGES } }, { stage: { in: ["WON", "LOST"] }, closedAt: { gte: month.from, lt: month.to } }] },
+    where: { deletedAt: null, ...(ownerIds ? { ownerId: { in: ownerIds } } : {}), OR: [{ stage: { in: OPEN_STAGES } }, { stage: { in: ["WON", "LOST"] }, closedAt: { gte: month.from, lt: month.to } }] },
     select: { stage: true, potentialValue: true, fxRate: true, deal: { select: { finalValue: true, fxRate: true } } },
   });
   return CHART_GROUPS.map((g) => {

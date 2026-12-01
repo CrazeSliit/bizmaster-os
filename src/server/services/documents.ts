@@ -19,6 +19,7 @@ import { writeAudit } from "@/server/audit/logger";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { hasArea, requireArea, requireHuman } from "@/server/policies/access";
 import type { Actor, UserActor } from "@/server/policies/actor";
+import { documentScope } from "@/server/policies/document-scope";
 import type { Area } from "@/server/policies/matrix";
 import { loadCalendar } from "@/server/services/calendar";
 import { saveUpload } from "@/server/services/files";
@@ -153,6 +154,7 @@ export async function listDocuments(actor: Actor, filter: { q?: string; category
   const allowed = allowedCategories(user);
   const q = filter.q?.trim();
   const where: Prisma.DocumentLinkWhereInput = {
+    AND: await documentScope(user),
     docType: { not: "folder" },
     category: filter.category ? (allowed.includes(filter.category) ? filter.category : -1) : { in: allowed },
     ...(filter.docType ? { docType: filter.docType } : {}),

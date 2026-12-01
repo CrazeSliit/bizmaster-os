@@ -42,7 +42,8 @@ function Options({ items, empty }: { items: Option[]; empty?: string }) {
 
 // ─── Leads (CRM-01, CRM-10, CRM-S10) ─────────────────────────────────────────
 
-export function LeadForm({ users, sources, units }: { users: Option[]; sources: { key: string; label: string }[]; units: Option[] }) {
+/** `selfId`: a salesperson's own leads (E-73), so the owner starts as them and nothing is auto-assigned. */
+export function LeadForm({ users, sources, units, selfId }: { users: Option[]; sources: { key: string; label: string }[]; units: Option[]; selfId?: string }) {
   const [link, setLink] = useState<{ companyId?: string; contactId?: string; label: string } | null>(null);
   return (
     <ActionForm action={createLeadAction} aria-label="New lead">
@@ -70,9 +71,9 @@ export function LeadForm({ users, sources, units }: { users: Option[]; sources: 
               <Field label="Industry" htmlFor="lead-industry" error={fieldError(state, "industry")}>
                 <Input id="lead-industry" name="industry" required maxLength={120} />
               </Field>
-              <Field label="Owner" htmlFor="lead-owner" hint="Empty = auto-assign (round-robin)">
-                <Select id="lead-owner" name="ownerId" defaultValue="">
-                  <Options items={users} empty="Auto-assign" />
+              <Field label="Owner" htmlFor="lead-owner" hint={selfId ? undefined : "Empty = auto-assign (round-robin)"}>
+                <Select id="lead-owner" name="ownerId" defaultValue={selfId ?? ""}>
+                  <Options items={users} empty={selfId ? undefined : "Auto-assign"} />
                 </Select>
               </Field>
             </div>

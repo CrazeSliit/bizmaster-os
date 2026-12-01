@@ -1,5 +1,15 @@
 # Changelog
 
+## Salespeople see only their own work (2026-12-01)
+
+DECISIONS.md E-73. When a salesperson signs in, the CRM shows their own leads, opportunities, proposals, activities, companies
+and contacts, and nobody else's. The same holds for edits, PDFs, files, documents and the Sales dashboard.
+
+- The lead of a sales team also sees their team (Admin > Users > Sales teams). The Owner sees everything, as before.
+- A lead a salesperson adds is theirs. Website and WhatsApp leads are still shared out in turn.
+- To hand work over, the Owner changes the opportunity's owner; the new owner then sees it and the old one doesn't.
+- No database change. Tests: `tests/integration/own-work.test.ts` (9), with several sessions open at once.
+
 ## PDFs on Netlify (2026-12-01)
 
 DECISIONS.md E-72. **Fixed:** Generate PDF answered "500 Internal Server Error" on Netlify. Two files the PDF library loads

@@ -17,6 +17,8 @@ export interface UserActor {
   isOwner: boolean;
   /** Holds a role counted by the "two admins" rule (Owner or Admin/Ops). */
   isAdmin: boolean;
+  /** Members of the active sales teams this person leads (E-73); loaded with the user, so scoping costs no query. */
+  teamMemberIds?: string[];
   sessionId: string | null;
   twoFactorVerifiedAt: Date | null;
   stepUpAt: Date | null;
@@ -59,7 +61,10 @@ export function emptyAccess(): Record<Area, AccessLevel> {
 }
 
 /** What an actor is built from — one joined query (relationJoins). */
-export const ACTOR_INCLUDE = { roles: { include: { role: { include: { permissions: true } } } } } as const satisfies Prisma.UserInclude;
+export const ACTOR_INCLUDE = {
+  roles: { include: { role: { include: { permissions: true } } } },
+  salesTeamsLed: { where: { active: true }, select: { members: { select: { id: true } } } },
+} as const satisfies Prisma.UserInclude;
 export type ActorUser = Prisma.UserGetPayload<{ include: typeof ACTOR_INCLUDE }>;
 
 /** Load an active user's actor; null if missing or deactivated. */
@@ -93,6 +98,7 @@ export function actorFromUser(user: ActorUser, session: SessionContext = NO_SESS
     access,
     isOwner: roleKeys.includes("owner"),
     isAdmin: user.roles.some((r) => r.role.isAdmin),
+    teamMemberIds: user.salesTeamsLed.flatMap((t) => t.members.map((m) => m.id)),
     theme: user.theme,
     ...session,
   };

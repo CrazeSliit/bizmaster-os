@@ -8,17 +8,19 @@
  *  • CRM-03 activities carry the next action forward to the opportunity (P-2).
  *  • CRM-S7 Won needs contract + terms + value + lines; CRM-S8 Lost needs a reason; CRM-S9 reopen links the old one.
  *  • CRM-S11 a lead from an existing client links to it, type Upsell. CRM-S13 foreign currency with LKR equivalent.
+ *  • E-73 a salesperson sees and changes only their own work (src/server/policies/crm-scope.ts).
  */
 import type { ActivityType, Opportunity, OpportunityStage, OpportunityType, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma, type Db, type Tx } from "@/server/db";
 import { writeAudit } from "@/server/audit/logger";
 import { emitEvent } from "@/server/events/outbox";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
 import { requireArea, requireHuman } from "@/server/policies/access";
 import { systemActor, type Actor, type UserActor } from "@/server/policies/actor";
+import { activityScope, assertAssignable, companyScope, contactScope, leadScope, opportunityScope, ownWorkOnly } from "@/server/policies/crm-scope";
 import { loadCalendar } from "@/server/services/calendar";
-import { findDuplicates, type DuplicateHit } from "@/server/services/crm/companies";
+import { assertOwnDuplicates, findDuplicates, type DuplicateHit } from "@/server/services/crm/companies";
 import { saveUpload } from "@/server/services/files";
 import { notify } from "@/server/services/notifications";
 import { allocateNumber } from "@/server/services/numbering";
@@ -162,9 +164,14 @@ export async function createLead(
 
   let linkCompanyId = input.linkCompanyId ?? null;
   let linkContactId = input.linkContactId ?? null;
+  // E-73: a salesperson links only to their own records, and the lead they add is theirs.
+  if (linkContactId && !(await prisma.contact.findFirst({ where: { id: linkContactId, AND: contactScope(actor) }, select: { id: true } }))) throw new NotFoundError("Contact not found.");
+  if (linkCompanyId && !(await prisma.company.findFirst({ where: { id: linkCompanyId, AND: companyScope(actor) }, select: { id: true } }))) throw new NotFoundError("Company not found.");
+  if (input.ownerId) assertAssignable(actor, input.ownerId);
   if (!linkCompanyId && !linkContactId) {
     const dups = await findDuplicates(prisma, { companyName: input.companyName, email, phone });
     if (dups.length) {
+      if (channel === "manual") await assertOwnDuplicates(actor, dups);
       if (channel === "manual") return { status: "duplicate", duplicates: dups };
       const contactHit = dups.find((d) => d.contactId);
       linkCompanyId = (contactHit ?? dups[0]).companyId;
@@ -177,7 +184,7 @@ export async function createLead(
   const unitIds = unique([input.businessUnitId, ...(input.extraUnitIds ?? [])].filter((x): x is string => !!x));
   // The owner is resolved with the other lookups, outside the transaction (each statement inside one is a round trip).
   const resolveOwner = async () => {
-    if (!input.ownerId) return assignOwner(prisma, input.sourceKey ?? null, now);
+    if (!input.ownerId) return ownWorkOnly(actor) ? actor.userId : assignOwner(prisma, input.sourceKey ?? null, now);
     const u = await prisma.user.findUnique({ where: { id: input.ownerId }, select: { status: true } });
     if (u?.status !== "active") throw new ValidationError("The owner must be an active user.", { ownerId: "Not active" });
     return input.ownerId;
@@ -286,6 +293,12 @@ export async function createLead(
   return { status: "created", ...result };
 }
 
+/** The newest leads this person may see (E-73: a salesperson's own). */
+export async function listLeads(actor: Actor) {
+  await requireArea(actor, "crm", "limited", { action: "lead.list", entityType: "Lead" });
+  return prisma.lead.findMany({ where: leadScope(actor), orderBy: { createdAt: "desc" }, take: 100, include: { owner: { select: { name: true } } } });
+}
+
 /** CRM-S2 job: reminder at the deadline; +4 working hours → escalate to the Owners. */
 export async function runLeadSpeedChecks(now: Date = new Date()): Promise<{ reminded: number; escalated: number }> {
   const [cal, rules] = await Promise.all([loadCalendar(), getSetting(prisma, "crm.rules")]);
@@ -348,8 +361,9 @@ export async function logActivity(actor: Actor, raw: ActivityInput, now: Date = 
   const p = activityInput.safeParse(raw);
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid activity");
   const input = p.data;
-  const opp = input.opportunityId ? await prisma.opportunity.findFirst({ where: { id: input.opportunityId, deletedAt: null } }) : null;
+  const opp = input.opportunityId ? await prisma.opportunity.findFirst({ where: { id: input.opportunityId, deletedAt: null, AND: opportunityScope(actor) } }) : null;
   if (input.opportunityId && !opp) throw new NotFoundError("Opportunity not found.");
+  if (!opp && ownWorkOnly(actor) && !(await prisma.company.findFirst({ where: { id: input.companyId, deletedAt: null, AND: companyScope(actor) }, select: { id: true } }))) throw new NotFoundError("Company not found.");
   if (opp && opp.companyId !== input.companyId) throw new ValidationError("That opportunity belongs to another company.");
   const openOpp = opp && OPEN_STAGES.includes(opp.stage);
   // CRM-03 / P-2: an activity on an open opportunity always sets the next action and follow-up date.
@@ -401,6 +415,7 @@ export async function listActivities(actor: Actor, filter: { mine?: boolean; typ
       ...(q ? { OR: [{ subject: { contains: q, mode: "insensitive" } }, { company: { name: { contains: q, mode: "insensitive" } } }] } : {}),
       // Limited CRM (Admin/Ops, Finance): activities on won deals only (11.2).
       ...(user.access.crm === "full" ? {} : { opportunity: { stage: "WON" } }),
+      AND: activityScope(user),
     },
     include: { company: { select: { id: true, name: true } }, owner: { select: { name: true } }, opportunity: { select: { id: true, title: true } } },
     orderBy: { occurredAt: "desc" },
@@ -467,7 +482,7 @@ export async function updateOpportunity(actor: Actor, id: string, raw: z.input<t
   const p = opportunityUpdate.safeParse(raw);
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid opportunity");
   const { version, ...c } = p.data;
-  const before = await prisma.opportunity.findFirst({ where: { id, deletedAt: null } });
+  const before = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
   if (!before) throw new NotFoundError("Opportunity not found.");
   if (!OPEN_STAGES.includes(before.stage)) throw new ValidationError("This opportunity is closed.");
   const currency = c.currency ?? before.currency;
@@ -476,6 +491,7 @@ export async function updateOpportunity(actor: Actor, id: string, raw: z.input<t
   const fxRate = currency === BASE_CURRENCY ? "1" : c.fxRate || (before.currency === currency ? before.fxRate.toString() : "");
   if (currency !== BASE_CURRENCY && (!fxRate || Number(fxRate) <= 0)) throw new ValidationError("A foreign currency needs today's exchange rate (CRM-S13).", { fxRate: "Required" });
   if (c.ownerId && c.ownerId !== before.ownerId) {
+    assertAssignable(user, c.ownerId);
     const u = await prisma.user.findUnique({ where: { id: c.ownerId }, select: { status: true } });
     if (u?.status !== "active") throw new ValidationError("The owner must be an active user.");
   }
@@ -510,7 +526,7 @@ export async function updateOpportunity(actor: Actor, id: string, raw: z.input<t
 export async function moveStage(actor: Actor, id: string, to: OpportunityStage, version: number, note?: string, now: Date = new Date()) {
   const user = await requireCrmEdit(actor, { action: "opportunity.stage", entityId: id });
   if (to === "WON" || to === "LOST") throw new ValidationError(`Use “Mark ${to === "WON" ? "won" : "lost"}” — it captures what that stage needs.`);
-  const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null } });
+  const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
   if (!opp) throw new NotFoundError("Opportunity not found.");
   const facts = await stageFacts(prisma, opp);
   const check = checkStageMove(opp.stage, to, facts);
@@ -581,7 +597,7 @@ export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonI
   const p = wonInput.safeParse(raw);
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid deal");
   const input = p.data;
-  const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null } });
+  const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
   if (!opp) throw new NotFoundError("Opportunity not found.");
   const facts = await stageFacts(prisma, opp);
   const check = checkStageMove(opp.stage, "WON", {
@@ -646,7 +662,7 @@ export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonI
 /** CRM-S8: lost needs a reason; an optional re-engage date creates a future task (CRM-13). */
 export async function markLost(actor: Actor, id: string, input: { lostReasonId: string; lostNotes: string; reengageOn?: string; version: number }, now: Date = new Date()) {
   const user = await requireCrmEdit(actor, { action: "opportunity.lost", entityId: id });
-  const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null } });
+  const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
   if (!opp) throw new NotFoundError("Opportunity not found.");
   const reason = input.lostReasonId ? await prisma.lostReason.findUnique({ where: { id: input.lostReasonId } }) : null;
   const check = checkStageMove(opp.stage, "LOST", { ...(await stageFacts(prisma, opp)), lostReasonCaptured: !!reason && input.lostNotes.trim().length >= 3 });
@@ -694,7 +710,7 @@ export async function markLost(actor: Actor, id: string, input: { lostReasonId: 
 /** CRM-S9: a revived lost deal becomes a NEW opportunity linked to the old one; won/lost stats are not rewritten. */
 export async function reopenOpportunity(actor: Actor, id: string, now: Date = new Date()) {
   const user = await requireCrmEdit(actor, { action: "opportunity.reopen", entityId: id });
-  const old = await prisma.opportunity.findFirst({ where: { id, deletedAt: null } });
+  const old = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
   if (!old) throw new NotFoundError("Opportunity not found.");
   if (old.stage !== "LOST") throw new ValidationError("Only a lost opportunity can be reopened.");
   const cal = await loadCalendar();
@@ -743,6 +759,7 @@ export interface PipelineFilter {
 function filterWhere(user: UserActor, f: PipelineFilter): Prisma.OpportunityWhereInput {
   return {
     deletedAt: null,
+    AND: opportunityScope(user),
     // 11.2: limited CRM (Admin/Ops, Finance) sees won deals only — no pipeline.
     ...(user.access.crm === "full" ? (f.includeClosed ? {} : { stage: { in: OPEN_STAGES } }) : { stage: "WON" }),
     ...(f.ownerId ? { ownerId: f.ownerId } : {}),
@@ -791,7 +808,7 @@ export async function getOpportunity(actor: Actor, id: string) {
   const user = await requireHuman(actor, { action: "opportunity.view", entityType: ENTITY, entityId: id });
   await requireArea(actor, "crm", "limited", { action: "opportunity.view", entityType: ENTITY, entityId: id });
   const opp = await prisma.opportunity.findFirst({
-    where: { id, deletedAt: null, ...(user.access.crm === "full" ? {} : { stage: "WON" }) },
+    where: { id, deletedAt: null, AND: opportunityScope(user), ...(user.access.crm === "full" ? {} : { stage: "WON" }) },
     include: {
       company: { include: { contacts: { where: { deletedAt: null }, orderBy: { name: "asc" } } } },
       owner: { select: { id: true, name: true } },
@@ -812,8 +829,3 @@ export async function getOpportunity(actor: Actor, id: string) {
 
 export { STAGE_LABELS, OPEN_STAGES };
 export type { MissingItem };
-
-export async function assertCanViewOpportunity(user: UserActor, opp: Opportunity) {
-  if (user.access.crm === "none") throw new ForbiddenError();
-  if (user.access.crm === "limited" && opp.stage !== "WON") throw new ForbiddenError();
-}

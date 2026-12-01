@@ -18,6 +18,8 @@ import { configuredObjectStore } from "@/server/integrations/storage/s3";
 import { logger } from "@/server/logger";
 import { hasArea, requireHuman } from "@/server/policies/access";
 import type { Actor, UserActor } from "@/server/policies/actor";
+import { companyScope, opportunityScope, ownWorkOnly, proposalScope } from "@/server/policies/crm-scope";
+import { documentScope } from "@/server/policies/document-scope";
 import type { Area } from "@/server/policies/matrix";
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -136,6 +138,24 @@ export async function saveUpload(
   return row.id;
 }
 
+/** E-73: a salesperson opens files of their own CRM records only. Other records keep their area's rule. */
+async function ownRecord(user: UserActor, type: string | null, id: string | null): Promise<boolean> {
+  if (!ownWorkOnly(user) || !type || !id) return true;
+  const one = { select: { id: true } } as const;
+  switch (type) {
+    case "Proposal":
+      return !!(await prisma.proposal.findFirst({ where: { id, AND: proposalScope(user) }, ...one }));
+    case "Opportunity":
+      return !!(await prisma.opportunity.findFirst({ where: { id, AND: opportunityScope(user) }, ...one }));
+    case "Company":
+      return !!(await prisma.company.findFirst({ where: { id, AND: companyScope(user) }, ...one }));
+    case "DocumentLink":
+      return !!(await prisma.documentLink.findFirst({ where: { id, AND: await documentScope(user) }, ...one }));
+    default:
+      return true;
+  }
+}
+
 /** Read a file the actor may see (record-area check + audit for sensitive areas). */
 export async function readStoredFile(actor: Actor, id: string): Promise<{ name: string; type: string; bytes: Buffer }> {
   const user = await requireHuman(actor, { action: "file.download", entityType: "StoredFile", entityId: id });
@@ -150,7 +170,7 @@ export async function readStoredFile(actor: Actor, id: string): Promise<{ name: 
   const own = row.uploadedById === user.userId;
   // Employee files (contracts, IDs) need full HR — Finance's limited HR covers payroll amounts only.
   const min = area === "hr" ? "full" : "limited";
-  if (!own && (!area || !hasArea(user, area, min))) {
+  if (!own && (!area || !hasArea(user, area, min) || !(await ownRecord(user, row.relatedEntityType, row.relatedEntityId)))) {
     await writeAudit(prisma, {
       actor,
       action: "file.download",

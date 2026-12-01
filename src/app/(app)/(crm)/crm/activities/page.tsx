@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { ActivityType } from "@prisma/client";
 import { getRoute } from "@/config/modules";
 import { requirePage } from "@/server/auth/next";
-import { prisma } from "@/server/db";
+import { crmPeople } from "@/server/policies/crm-scope";
+import { companyOptions } from "@/server/services/crm/companies";
 import { listActivities } from "@/server/services/crm/pipeline";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -35,8 +36,10 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
   const type = TYPES.some((t) => t.value === sp.type) ? (sp.type as ActivityType) : undefined;
   const [rows, companies] = await Promise.all([
     listActivities(actor, { mine, type, q: sp.q }),
-    full ? prisma.company.findMany({ where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1000 }) : Promise.resolve([]),
+    full ? companyOptions(actor) : Promise.resolve([]),
   ]);
+  // E-73: without a team to look at, "everyone" would show a salesperson only their own again.
+  const others = full && (crmPeople(actor)?.length ?? 2) > 1;
   const { route } = getRoute("crm.activities");
   const qs = (view: string) => `/crm/activities?view=${view}${type ? `&type=${type}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
 
@@ -50,13 +53,13 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
             <ActivityForm companies={companies} />
           </Disclosure>
         )}
-        {full && (
+        {others && (
           <LinkTabs
             label="Activity views"
             current={mine ? "mine" : "all"}
             items={[
               { key: "mine", label: "Mine", href: qs("mine") },
-              { key: "all", label: "Everyone", href: qs("all") },
+              { key: "all", label: crmPeople(actor) ? "My team" : "Everyone", href: qs("all") },
             ]}
           />
         )}

@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getRoute } from "@/config/modules";
 import { requirePage } from "@/server/auth/next";
-import { prisma } from "@/server/db";
-import { listContacts } from "@/server/services/crm/companies";
+import { companyOptions, listContacts } from "@/server/services/crm/companies";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Disclosure } from "@/components/shared/disclosure";
@@ -23,7 +22,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const full = actor.access.crm === "full";
   const [rows, companies] = await Promise.all([
     listContacts(actor, { q: sp.q }),
-    full ? prisma.company.findMany({ where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1000 }) : Promise.resolve([]),
+    full ? companyOptions(actor) : Promise.resolve([]),
   ]);
   const { route } = getRoute("crm.contacts");
 

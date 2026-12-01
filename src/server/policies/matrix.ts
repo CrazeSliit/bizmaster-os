@@ -48,7 +48,7 @@ export const ROLES: RoleDef[] = [
     description: "Runs operations, documents, renewals, assets and vendors; limited Mgmt, CRM and Finance.",
     isAdmin: true,
   },
-  { key: "sales", name: "Sales", description: "Full CRM; projects and documents of own accounts.", isAdmin: false },
+  { key: "sales", name: "Sales", description: "CRM, projects and documents of their own accounts.", isAdmin: false },
   {
     key: "finance",
     name: "Finance",

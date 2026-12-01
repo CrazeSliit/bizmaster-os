@@ -5,7 +5,7 @@ import { requirePage } from "@/server/auth/next";
 import { NotFoundError } from "@/server/errors";
 import { prisma } from "@/server/db";
 import { getOpportunity } from "@/server/services/crm/pipeline";
-import { activeUserOptions } from "@/server/services/users";
+import { crmOwnerOptions } from "@/server/services/users";
 import { paymentBadgeForDeal } from "@/server/services/finance/payment-badge";
 import { PageHeader } from "@/components/shared/page-header";
 import { Disclosure } from "@/components/shared/disclosure";
@@ -37,7 +37,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
   const { opp, facts, lead, lostReason, canEdit } = data;
   const open = OPEN_STAGES.includes(opp.stage);
   const [users, units, reasons, catalog, taxRates, rules, badge] = await Promise.all([
-    canEdit ? activeUserOptions(actor) : Promise.resolve([]),
+    canEdit ? crmOwnerOptions(actor) : Promise.resolve([]),
     prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
     prisma.lostReason.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, label: true } }),
     prisma.serviceCatalogItem.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),

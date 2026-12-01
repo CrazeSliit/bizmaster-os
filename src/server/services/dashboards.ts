@@ -6,6 +6,7 @@
  *  • limited Finance (Admin/Ops) sees only the recurring-costs and renewals widgets (DSH-S2)
  *  • every KPI tile drills into the records behind it, which add up to the number (DSH-S3)
  *  • filterable by period; the Sales dashboard also by owner and business unit
+ *  • E-73: a salesperson's Sales dashboard counts their own work; company-wide CRM and project numbers are closed
  */
 import type { OpportunityStage } from "@prisma/client";
 import { prisma } from "@/server/db";
@@ -13,9 +14,10 @@ import { writeAudit } from "@/server/audit/logger";
 import { ForbiddenError, ValidationError } from "@/server/errors";
 import { hasArea, requireArea, requireHuman } from "@/server/policies/access";
 import type { Actor, UserActor } from "@/server/policies/actor";
+import { crmPeople, ownWorkOnly } from "@/server/policies/crm-scope";
 import type { Area } from "@/server/policies/matrix";
 import { KPI_BY_KEY, meetsTarget } from "@/server/kpi/definitions";
-import { DRILLS, drillTotal } from "@/server/kpi/drill";
+import { DRILLS, OWN_ROWS, drillTotal } from "@/server/kpi/drill";
 import { kpiValue } from "@/server/kpi/cached";
 import { pipelineByStage } from "@/server/services/command";
 import { receivables } from "@/server/services/finance/invoices";
@@ -35,8 +37,13 @@ export const DOMAINS = {
 } as const;
 export type Domain = keyof typeof DOMAINS;
 
+/** E-73: company-wide customer and project numbers are not a salesperson's own work. */
+function companyWideOnly(user: UserActor, area: Area, domain?: Domain): boolean {
+  return ownWorkOnly(user) && domain !== "sales" && (area === "crm" || (area === "projects" && user.access.projects !== "full"));
+}
+
 export function visibleDomains(user: UserActor): Domain[] {
-  return (Object.keys(DOMAINS) as Domain[]).filter((d) => hasArea(user, DOMAINS[d].area, "limited"));
+  return (Object.keys(DOMAINS) as Domain[]).filter((d) => hasArea(user, DOMAINS[d].area, "limited") && !companyWideOnly(user, DOMAINS[d].area, d));
 }
 
 export function periodOptions(now: Date): Period[] {
@@ -53,20 +60,25 @@ export function resolvePeriod(key: string | undefined, now: Date): Period {
   }
 }
 
-/** Leads created in the period, for one owner and/or unit. A lead keeps only its opportunity's id (no relation), so a unit filter finds that unit's opportunities first. */
-async function leadsIn(p: Period, scope: { ownerId?: string; businessUnitId?: string }, unit: object): Promise<number> {
-  const where = { createdAt: { gte: p.from, lt: p.to }, ...(scope.ownerId ? { ownerId: scope.ownerId } : {}) };
+interface SalesScope {
+  ownerIds?: string[];
+  businessUnitId?: string;
+}
+
+/** Leads created in the period, for some owners and/or one unit. A lead keeps only its opportunity's id (no relation), so a unit filter finds that unit's opportunities first. */
+async function leadsIn(p: Period, scope: SalesScope, unit: object): Promise<number> {
+  const where = { createdAt: { gte: p.from, lt: p.to }, ...(scope.ownerIds ? { ownerId: { in: scope.ownerIds } } : {}) };
   if (!scope.businessUnitId) return prisma.lead.count({ where });
   const ids = (await prisma.opportunity.findMany({ where: { deletedAt: null, ...unit }, select: { id: true } })).map((o) => o.id);
   return prisma.lead.count({ where: { ...where, opportunityId: { in: ids } } });
 }
 
-/** Sales figures for one owner and/or business unit (the registry KPIs are company-wide). */
-async function salesScoped(p: Period, scope: { ownerId?: string; businessUnitId?: string }) {
+/** Sales figures for some owners and/or one business unit (the registry KPIs are company-wide). */
+async function salesScoped(p: Period, scope: SalesScope) {
   // E-54: counts match the main unit or any extra unit ticked; money (pipeline value, closed revenue)
   // stays with the main unit only, as in the P&L — so unit totals never exceed the company total.
   const unit = scope.businessUnitId ? { OR: [{ businessUnitId: scope.businessUnitId }, { extraUnitIds: { has: scope.businessUnitId } }] } : {};
-  const owner = scope.ownerId ? { ownerId: scope.ownerId } : {};
+  const owner = scope.ownerIds ? { ownerId: { in: scope.ownerIds } } : {};
   const opp = { deletedAt: null, ...owner, ...unit };
   const oppMoney = { deletedAt: null, ...owner, ...(scope.businessUnitId ? { businessUnitId: scope.businessUnitId } : {}) };
   const [leads, open, closed, deals, proposals] = await Promise.all([
@@ -95,16 +107,23 @@ export async function dashboard(actor: Actor, domain: Domain, periodKey: string 
   await requireArea(actor, "insight", "limited", ctx);
   const def = DOMAINS[domain];
   if (!def) throw new ValidationError("Unknown dashboard.");
-  if (!hasArea(user, def.area, "limited")) {
+  if (!hasArea(user, def.area, "limited") || companyWideOnly(user, def.area, domain)) {
     await writeAudit(prisma, { ...ctx, actor, outcome: "denied", meta: { area: def.area } });
     throw new ForbiddenError(`The ${def.label} dashboard needs ${def.label} access.`);
   }
   const p = resolvePeriod(periodKey, now);
   const limitedFinance = domain === "finance" && user.access.finance !== "full";
-  const scoped = domain === "sales" && (scope.ownerId || scope.businessUnitId);
+  // E-73: a salesperson's own numbers; picking another owner is refused, not ignored.
+  const people = crmPeople(user);
+  if (domain === "sales" && people && scope.ownerId && !people.includes(scope.ownerId)) {
+    await writeAudit(prisma, { ...ctx, actor, outcome: "denied", meta: { reason: "owner outside own work" } });
+    throw new ForbiddenError("You can only see your own work.");
+  }
+  const ownerIds = scope.ownerId ? [scope.ownerId] : (people ?? undefined);
+  const scoped = domain === "sales" && !!(ownerIds || scope.businessUnitId);
   // Tiles and widgets load together.
   const [values, widgetData] = await Promise.all([
-    limitedFinance ? Promise.resolve([]) : scoped ? salesScoped(p, scope) : Promise.all(def.kpis.map(async (key) => ({ key, value: await kpiValue(key, p, now) }))),
+    limitedFinance ? Promise.resolve([]) : scoped ? salesScoped(p, { ownerIds, businessUnitId: scope.businessUnitId }) : Promise.all(def.kpis.map(async (key) => ({ key, value: await kpiValue(key, p, now) }))),
     widgets(user, domain, p, limitedFinance, now),
   ]);
   const tiles: { key: string; label: string; unit: string; value: string | null; target?: { value: number; direction: string }; ok: boolean | null; drill: boolean }[] = values.map((v) => {
@@ -119,9 +138,9 @@ async function widgets(user: UserActor, domain: Domain, p: Period, limitedFinanc
   switch (domain) {
     case "sales": {
       const [leads, sourceRows, pipeline] = await Promise.all([
-        prisma.lead.groupBy({ by: ["sourceId"], where: { createdAt: { gte: p.from, lt: p.to } }, _count: { _all: true } }),
+        prisma.lead.groupBy({ by: ["sourceId"], where: { createdAt: { gte: p.from, lt: p.to }, ...(crmPeople(user) ? { ownerId: { in: crmPeople(user)! } } : {}) }, _count: { _all: true } }),
         prisma.leadSource.findMany(),
-        pipelineByStage(now),
+        pipelineByStage(now, crmPeople(user)),
       ]);
       const sources = new Map(sourceRows.map((s) => [s.id, s.label]));
       return { pipeline, leadsBySource: leads.map((l) => ({ label: l.sourceId ? sources.get(l.sourceId) ?? "Other" : "Not set", count: l._count._all })).sort((a, b) => b.count - a.count) };
@@ -187,19 +206,28 @@ export async function drillDown(actor: Actor, key: string, periodKey: string | u
   const k = KPI_BY_KEY.get(key);
   const fn = DRILLS[key];
   if (!k || !fn) throw new ValidationError("This number has no list behind it.");
-  if (!hasArea(user, k.area, "limited")) {
+  // E-73: these lists name everyone's leads, opportunities and tasks; a salesperson gets their own rows where there
+  // are any to give, and otherwise no list.
+  const ownRows = ownWorkOnly(user) ? OWN_ROWS[key] : undefined;
+  if (!hasArea(user, k.area, "limited") || (ownWorkOnly(user) && !ownRows && (companyWideOnly(user, k.area) || k.area === "adoption"))) {
     await writeAudit(prisma, { actor, action: "kpi.drill", entityType: "Kpi", entityId: key, outcome: "denied" });
     throw new ForbiddenError();
   }
   const p = resolvePeriod(periodKey, now);
+  if (ownRows) {
+    const rows = await ownRows(prisma, p, now, crmPeople(user)!);
+    const total = drillTotal(rows, k.unit)?.toString() ?? null;
+    return { kpi: k, period: p, rows, value: total, total };
+  }
   const [rows, value] = await Promise.all([fn(prisma, p, now), k.compute(prisma, p, now)]);
   return { kpi: k, period: p, rows, value: value?.toString() ?? null, total: drillTotal(rows, k.unit)?.toString() ?? null };
 }
 
 export async function dashboardFilters(actor: Actor) {
-  await requireHuman(actor, { action: "dashboard.filters", entityType: "Dashboard" });
+  const user = await requireHuman(actor, { action: "dashboard.filters", entityType: "Dashboard" });
+  const people = crmPeople(user);
   const [owners, units] = await Promise.all([
-    prisma.user.findMany({ where: { status: "active", roles: { some: { role: { key: { in: ["sales", "owner"] } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { status: "active", ...(people ? { id: { in: people } } : {}), roles: { some: { role: { key: { in: ["sales", "owner"] } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
   ]);
   return { owners, units };
