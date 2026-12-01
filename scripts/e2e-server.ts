@@ -41,6 +41,7 @@ async function main() {
     AUTH_GOOGLE_ID: "",
     AUTH_GOOGLE_SECRET: "",
     SMTP_URL: "",
+    S3_BUCKET: "", // never the real bucket from .env (E-71)
     APP_URL: `http://127.0.0.1:${PORT}`,
     // Built by `pnpm build:e2e` — separate from .next so a running `pnpm dev` can't overwrite it.
     NEXT_DIST_DIR: ".next-e2e",

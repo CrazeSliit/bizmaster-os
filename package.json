@@ -38,6 +38,7 @@
     "upgrade:command-centre": "tsx scripts/upgrade-command-centre.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1182.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/inter": "^5.3.0",
     "@node-rs/argon2": "^2.2.2",

@@ -11,6 +11,8 @@ process.env.DATABASE_URL = inject("databaseUrl");
 process.env.FIELD_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 process.env.GOOGLE_WORKSPACE_DOMAIN = "bizmastersolutions.lk";
 delete process.env.SMTP_URL;
+// Empty, not deleted: Prisma loads .env for whatever is undefined, and a test must never write to the real bucket (E-71).
+process.env.S3_BUCKET = "";
 // Uploaded files (receipts …) go to a throwaway directory.
 process.env.FILE_STORAGE_DIR ??= join(tmpdir(), "bizmaster-test-files");
 // The process-wide change bus stays off (no listener connection per worker); tests/integration/cache.test.ts

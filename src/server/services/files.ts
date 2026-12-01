@@ -1,10 +1,11 @@
 /**
- * File store (3.1): receipts, imports and generated PDFs. The bytes live in
- * Postgres (StoredFileContent, E-58) so every host can keep them — serverless
- * hosts have no writable, persistent disk; files saved before E-58 are still
- * read from FILE_STORAGE_DIR. Drive sync (M8) moves them to the shared drive.
- * Upload type/size checks (11.4); downloads re-check access to the record the
- * file belongs to.
+ * File store (3.1): receipts, imports and generated PDFs. The database keeps
+ * the record (name, type, size, sha-256, key); the bytes go to the S3 bucket
+ * when one is configured (E-71), otherwise to Postgres (StoredFileContent,
+ * E-58) — serverless hosts have no writable, persistent disk. Files stay where
+ * they were saved: Postgres, or FILE_STORAGE_DIR before E-58. Drive sync (M8)
+ * moves them to the shared drive. Upload type/size checks (11.4); downloads
+ * re-check access to the record the file belongs to.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -12,7 +13,9 @@ import { join, resolve } from "node:path";
 import type { Tx } from "@/server/db";
 import { prisma } from "@/server/db";
 import { writeAudit } from "@/server/audit/logger";
-import { NotFoundError, ValidationError } from "@/server/errors";
+import { NotFoundError, StorageError, ValidationError } from "@/server/errors";
+import { configuredObjectStore } from "@/server/integrations/storage/s3";
+import { logger } from "@/server/logger";
 import { hasArea, requireHuman } from "@/server/policies/access";
 import type { Actor, UserActor } from "@/server/policies/actor";
 import type { Area } from "@/server/policies/matrix";
@@ -36,9 +39,43 @@ export function storageDir(): string {
   return resolve(process.env.FILE_STORAGE_DIR || "storage");
 }
 
-/** A new file's unique key, `YYYY-MM/<random>.<ext>`. */
-export function newStorageKey(ext: string): string {
+/** Marks a storageKey whose bytes are in the bucket; the rest of it is the object's key. */
+const S3_PREFIX = "s3:";
+
+/** A new file's unique key, `YYYY-MM/<random>.<ext>` — no client or staff name ever reaches the bucket. */
+function newStorageKey(ext: string): string {
   return `${new Date().toISOString().slice(0, 7)}/${randomBytes(16).toString("hex")}.${ext}`;
+}
+
+/**
+ * Put a new file's bytes away and return the columns its record needs. With a bucket (E-71) they are uploaded before
+ * the record is written, so a record never points at nothing; if the transaction then rolls back, the object stays
+ * behind under a key no record knows. Without one they are saved with the record itself (E-58).
+ */
+export async function placeBytes(file: { bytes: Buffer; contentType: string; ext: string }) {
+  const key = newStorageKey(file.ext);
+  const facts = { contentType: file.contentType, sizeBytes: file.bytes.length, sha256: createHash("sha256").update(file.bytes).digest("hex") };
+  const store = configuredObjectStore();
+  if (!store) return { ...facts, storageKey: key, content: { create: { bytes: new Uint8Array(file.bytes) } } };
+  await store.put(key, file.bytes, file.contentType);
+  return { ...facts, storageKey: `${S3_PREFIX}${key}` };
+}
+
+async function readBytes(row: { id: string; storageKey: string; sha256: string; content: { bytes: Uint8Array } | null }): Promise<Buffer> {
+  if (row.content) return Buffer.from(row.content.bytes);
+  // Saved to disk before E-58.
+  if (!row.storageKey.startsWith(S3_PREFIX)) return readFile(join(storageDir(), row.storageKey));
+  const store = configuredObjectStore();
+  if (!store) {
+    logger.error({ fileId: row.id }, "file is in the bucket but S3_BUCKET is not set");
+    throw new StorageError("File storage isn't set up completely. Ask an administrator to check it.");
+  }
+  const bytes = await store.get(row.storageKey.slice(S3_PREFIX.length));
+  if (createHash("sha256").update(bytes).digest("hex") !== row.sha256) {
+    logger.error({ fileId: row.id }, "stored object does not match its recorded sha-256");
+    throw new StorageError("This file was changed or damaged in storage, so it can't be opened. Tell an administrator.");
+  }
+  return bytes;
 }
 
 export function detectType(buf: Buffer): { type: string; ext: string } | null {
@@ -80,18 +117,13 @@ export async function saveUpload(
   if (file.bytes.length > MAX_UPLOAD_BYTES) throw new ValidationError("The file is larger than 10 MB.");
   const detected = detectType(file.bytes);
   if (!detected) throw new ValidationError("Upload a PDF, PNG, JPG or WebP file.");
-  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
   const row = await tx.storedFile.create({
     data: {
+      ...(await placeBytes({ bytes: file.bytes, contentType: detected.type, ext: detected.ext })),
       fileName: safeName(file.name),
-      contentType: detected.type,
-      sizeBytes: file.bytes.length,
-      sha256,
-      storageKey: newStorageKey(detected.ext),
       uploadedById: actor.userId,
       relatedEntityType: related.entityType,
       relatedEntityId: related.entityId,
-      content: { create: { bytes: new Uint8Array(file.bytes) } },
     },
   });
   await writeAudit(tx, {
@@ -138,9 +170,7 @@ export async function readStoredFile(actor: Actor, id: string): Promise<{ name: 
       sensitivity: area === "hr" ? "hr" : "normal",
     });
   }
-  // E-58: bytes from Postgres; a file saved before E-58 has no content row and is still on disk.
-  const bytes = row.content ? Buffer.from(row.content.bytes) : await readFile(join(storageDir(), row.storageKey));
-  return { name: row.fileName, type: row.contentType, bytes };
+  return { name: row.fileName, type: row.contentType, bytes: await readBytes(row) };
 }
 
 /** Read an uploaded File from a form (server actions). */

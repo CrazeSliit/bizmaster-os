@@ -73,6 +73,12 @@ export class NotFoundError extends DomainError {
   }
 }
 
+/** The file store could not be reached or is not set up (E-71). HTTP 503. */
+export class StorageError extends DomainError {
+  override readonly status = 503;
+  override readonly code = "storage";
+}
+
 /** Too many attempts (11.4 rate limiting / lockout). HTTP 429. */
 export class RateLimitedError extends DomainError {
   override readonly status = 429;
