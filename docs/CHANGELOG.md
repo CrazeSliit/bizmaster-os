@@ -1,5 +1,13 @@
 # Changelog
 
+## PDFs on Netlify (2026-12-01)
+
+DECISIONS.md E-72. **Fixed:** Generate PDF answered "500 Internal Server Error" on Netlify. Two files the PDF library loads
+were not shipped with the function; every PDF was affected (proposals, invoices, payslips, review packs, exports). The S3
+client added earlier today had the same gap and is now bundled, and loaded only when a bucket is set up.
+
+- New check: `pnpm build && pnpm pdf:trace` (in CI) renders a PDF from only the files that ship. No database change.
+
 ## Files in an S3 bucket (2026-12-01)
 
 DECISIONS.md E-71. New files (sent proposals, invoices, credit notes, receipts, contracts, uploaded documents) are saved in

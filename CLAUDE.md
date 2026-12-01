@@ -66,6 +66,7 @@ pnpm build:e2e          # production build into .next-e2e (does not clash with p
 pnpm test:e2e           # Playwright: throwaway DB + test users + next start (needs build:e2e)
 PW_CHANNEL=chrome pnpm test:e2e   # use installed Chrome instead of bundled Chromium
 pnpm build && pnpm start
+pnpm pdf:trace          # after a build: a PDF renders from only the files that ship (E-72)
 make deploy             # docker compose --profile app up -d --build (postgres, migrate, app, worker)
 ```
 
