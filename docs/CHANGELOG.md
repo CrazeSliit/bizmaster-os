@@ -1,5 +1,18 @@
 # Changelog
 
+## Print dialog for generated PDFs (2026-12-01)
+
+DECISIONS.md E-70. **Generate PDF** on a draft proposal, **PDF** on every Command Centre tab, and the PDF link on payslips
+and review packs now open the browser's print dialog, to print or to "Save as PDF" under the document's own name.
+
+- A draft proposal also shows **Download** once generated, for the original file. Ctrl-click a payslip or review-pack link
+  to view the PDF in a tab.
+- Phones, tablets and browsers that can't print a PDF from a page save the file, as before.
+- Unchanged: CSV exports, stored files (the invoice PDF, receipts, documents) and "Generate PDF and send" on invoices.
+- CSP: `frame-src 'self' blob:` (no other directive changes). No database change.
+- Tests: `tests/unit/print-pdf.test.ts`. Checked in Chrome 158 on a production build: the dialog opens with the proposal,
+  the proposal, review pack and Clients export print the right document and name, a refusal is shown, a phone downloads.
+
 ## Command Centre: Partners, partner pay and Today for Admin (2026-11-30)
 
 Guide v1.1, pages 16A, 16F, 16G, 16H and 21; DECISIONS.md E-69.

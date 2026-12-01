@@ -6,6 +6,7 @@ import { getRun, myPayslips } from "@/server/services/hr/payroll";
 import { PageHeader } from "@/components/shared/page-header";
 import { LinkTabs } from "@/components/shared/link-tabs";
 import { Disclosure } from "@/components/shared/disclosure";
+import { PrintPdfLink } from "@/components/shared/pdf-button";
 import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/form";
 import { Callout, StatusBadge, type Tone } from "@/components/ui/status";
@@ -69,9 +70,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                     <td className={`${td} tabular-nums`}>{formatMoney(p.apit)}</td>
                     <td className={`${td} font-medium tabular-nums`}>{formatMoney(p.net)}</td>
                     <td className={td}>
-                      <a href={`/api/payslips/${p.id}`} className="underline underline-offset-4">
+                      <PrintPdfLink href={`/api/payslips/${p.id}`} className="underline underline-offset-4">
                         PDF
-                      </a>
+                      </PrintPdfLink>
                     </td>
                   </tr>
                 ))}

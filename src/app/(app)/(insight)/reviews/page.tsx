@@ -7,6 +7,7 @@ import { NotFoundError } from "@/server/errors";
 import { getPack, listPacks } from "@/server/services/reviews";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PrintPdfLink } from "@/components/shared/pdf-button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Callout, StatusBadge } from "@/components/ui/status";
 import { formatDateTime } from "@/lib/dates";
@@ -66,9 +67,9 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
               <CardHeader title={`${current.pack.cadence[0].toUpperCase()}${current.pack.cadence.slice(1)} review — ${current.label}`} description={CADENCE_TEXT[current.pack.cadence]} />
               <div className="flex items-center gap-3">
                 <StatusBadge tone={current.pack.status === "final" ? "success" : "warning"}>{current.pack.status}</StatusBadge>
-                <a href={`/api/review-packs/${current.pack.id}`} className="text-sm font-medium underline underline-offset-4">
+                <PrintPdfLink href={`/api/review-packs/${current.pack.id}`} className="text-sm font-medium underline underline-offset-4">
                   PDF
-                </a>
+                </PrintPdfLink>
               </div>
             </div>
             {current.pack.status === "provisional" && <Callout tone="warning">Provisional — the period isn&apos;t closed, so the numbers can still change.</Callout>}

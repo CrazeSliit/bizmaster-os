@@ -16,6 +16,8 @@ const csp = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
+  // Only a PDF the page made itself, for the print dialog (E-70, src/components/shared/print-pdf.ts).
+  "frame-src 'self' blob:",
   "frame-ancestors 'none'",
   "form-action 'self' https://accounts.google.com",
   "base-uri 'self'",

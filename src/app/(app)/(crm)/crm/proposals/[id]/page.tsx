@@ -12,7 +12,8 @@ import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { PROPOSAL_STATUS } from "../../proposal-status";
-import { GeneratePdfButton, ProposalBuilder, ProposalStep } from "../../forms";
+import { GeneratePdfButton } from "@/components/shared/pdf-button";
+import { ProposalBuilder, ProposalStep } from "../../forms";
 
 export const metadata: Metadata = { title: "Proposal" };
 
@@ -164,7 +165,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {p.status === "draft" && needsApproval && !discountCleared && <ProposalStep id={p.id} version={p.version} step="approval" label="Request discount approval" variant="primary" />}
-              {/* E-59: download the PDF and send it yourself, then mark it sent — nothing is emailed. */}
+              {/* E-59: print or save the PDF (E-70) and send it yourself, then mark it sent — nothing is emailed. */}
               {p.status === "draft" && discountCleared && (
                 <>
                   <GeneratePdfButton href={`/api/proposals/${p.id}/pdf`} label="Generate PDF" />

@@ -4,7 +4,7 @@
  *  • lines from the service catalog, discount, taxes, terms, validity → branded PDF named per DOC-02
  *  • versions v1.0 → v1.1 (minor) → v2.0 (major); a new version supersedes the old (CRM-S4)
  *  • discount above the configured % (default 10) needs Owner approval before sending (CRM-09)
- *  • "Generate PDF" downloads the draft's PDF only; the user sends it, then "Mark as sent" files it (E-59)
+ *  • "Generate PDF" only opens the draft's PDF to print or save (E-70); the user sends it, then "Mark as sent" files it (E-59)
  *  • sent → follow-up after 3 working days → +2 escalate (CRM-S5); validity passed → Expired + task (CRM-S6)
  */
 import type { Proposal, ProposalStatus } from "@prisma/client";
@@ -287,7 +287,7 @@ async function proposalPdf({ p, todayKey, contact }: Awaited<ReturnType<typeof c
 }
 
 /**
- * Generate PDF (E-59): the draft's PDF for download only — nothing is stored, emailed or changed, and the
+ * Generate PDF (E-59): the draft's PDF to print or save (E-70) — nothing is stored, emailed or changed, and the
  * proposal stays a draft. The user sends it to the client themselves, then marks it sent.
  */
 export async function generateProposalPdf(actor: Actor, id: string, now: Date = new Date()): Promise<{ fileName: string; bytes: Buffer }> {

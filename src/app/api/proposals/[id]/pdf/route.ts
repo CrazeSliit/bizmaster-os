@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
-/** "Generate PDF" on a draft proposal (E-59): downloads the PDF; nothing is stored, emailed or changed. */
+/** "Generate PDF" on a draft proposal (E-59): the PDF, for the print dialog (E-70); nothing is stored, emailed or changed. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
