@@ -35,6 +35,7 @@
     "build:e2e": "node scripts/build-e2e.mjs",
     "docs:trace": "node scripts/traceability.mjs && prettier --write docs/TRACEABILITY.md",
     "pdf:assets": "tsx scripts/pdf-assets.ts",
+    "pdf:trace": "node scripts/check-pdf-trace.mjs",
     "upgrade:command-centre": "tsx scripts/upgrade-command-centre.ts"
   },
   "dependencies": {

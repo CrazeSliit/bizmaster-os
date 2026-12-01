@@ -3,7 +3,7 @@
  * The app reads and writes with its own keys; the browser never gets a bucket URL, so every download still passes
  * the access check in src/server/services/files.ts. Nothing here deletes: the keys need only PutObject and GetObject.
  */
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import type { S3Client } from "@aws-sdk/client-s3";
 import { StorageError } from "@/server/errors";
 import { logger } from "@/server/logger";
 
@@ -51,21 +51,30 @@ function logFailure(op: string, key: string, e: unknown) {
   logger.error({ op, key, error: err.name, status: err.$metadata?.httpStatusCode, detail: err.message }, "object storage failed");
 }
 
+/** Loaded on first use, so without a bucket no page depends on the S3 client (E-72). */
+const loadSdk = () => import("@aws-sdk/client-s3");
+
 export function s3Store(c: S3Config): ObjectStore {
-  const client = new S3Client({
-    region: c.region,
-    endpoint: c.endpoint,
-    // S3-compatible services are addressed as endpoint/bucket/key; AWS itself as bucket.s3.region.amazonaws.com.
-    forcePathStyle: !!c.endpoint,
-    credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
-    maxAttempts: 2,
-    // Not every S3-compatible service accepts the SDK's newer checksums; files.ts checks the sha-256 itself.
-    requestChecksumCalculation: "WHEN_REQUIRED",
-    responseChecksumValidation: "WHEN_REQUIRED",
-  });
+  let client: S3Client | null = null;
+  async function connect() {
+    const sdk = await loadSdk();
+    client ??= new sdk.S3Client({
+      region: c.region,
+      endpoint: c.endpoint,
+      // S3-compatible services are addressed as endpoint/bucket/key; AWS itself as bucket.s3.region.amazonaws.com.
+      forcePathStyle: !!c.endpoint,
+      credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
+      maxAttempts: 2,
+      // Not every S3-compatible service accepts the SDK's newer checksums; files.ts checks the sha-256 itself.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+    });
+    return { client, PutObjectCommand: sdk.PutObjectCommand, GetObjectCommand: sdk.GetObjectCommand };
+  }
   return {
     async put(key, bytes, contentType) {
       try {
+        const { client, PutObjectCommand } = await connect();
         await client.send(new PutObjectCommand({ Bucket: c.bucket, Key: key, Body: bytes, ContentType: contentType, ContentLength: bytes.length }), { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       } catch (e) {
         logFailure("put", key, e);
@@ -74,6 +83,7 @@ export function s3Store(c: S3Config): ObjectStore {
     },
     async get(key) {
       try {
+        const { client, GetObjectCommand } = await connect();
         const res = await client.send(new GetObjectCommand({ Bucket: c.bucket, Key: key }), { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
         if (!res.Body) throw new Error("empty response");
         return Buffer.from(await res.Body.transformToByteArray());

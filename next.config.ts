@@ -35,7 +35,19 @@ const nextConfig: NextConfig = {
   // `forbidden()` renders app/forbidden.tsx with HTTP 403 (no-permission state, rule 17.9).
   experimental: { authInterrupts: true },
   serverExternalPackages: ["@node-rs/argon2", "pg-boss"],
-  // No runtime file reads to trace: the PDF fonts and artwork are embedded in the bundle (E-58).
+  // Bundled rather than traced: the trace misses packages that are only imported through a subpath, and then
+  // the S3 client can't load on a serverless host (E-72).
+  transpilePackages: ["@aws-sdk/client-s3"],
+  // The PDF library has to stay external (Next's own list), and loads two things the trace can't see: pdfkit's
+  // default font, by a computed require, and @react-pdf/hyphenate, by a subpath import. Without them every PDF
+  // answers 500 on Netlify (E-72; `pnpm pdf:trace` checks a build). Our fonts and artwork are embedded (E-58).
+  outputFileTracingIncludes: {
+    "/*": [
+      "./node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts/**/*.cjs",
+      "./node_modules/.pnpm/@react-pdf+textkit@*/node_modules/@react-pdf/hyphenate/package.json",
+      "./node_modules/.pnpm/@react-pdf+textkit@*/node_modules/@react-pdf/hyphenate/lib/{index,en-us}.js",
+    ],
+  },
   async headers() {
     return [
       {
