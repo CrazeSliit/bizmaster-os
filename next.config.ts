@@ -44,8 +44,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/*": [
       "./node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts/**/*.cjs",
-      "./node_modules/.pnpm/@react-pdf+textkit@*/node_modules/@react-pdf/hyphenate/package.json",
-      "./node_modules/.pnpm/@react-pdf+textkit@*/node_modules/@react-pdf/hyphenate/lib/{index,en-us}.js",
+      // Through pnpm's hoisted folder, which Node searches for both the package and what it imports in turn.
+      "./node_modules/.pnpm/node_modules/@react-pdf/hyphenate/{package.json,lib/index.js,lib/en-us.js}",
+      "./node_modules/.pnpm/node_modules/hyphen/{package.json,patterns/en-us.js}",
     ],
   },
   async headers() {
