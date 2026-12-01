@@ -65,9 +65,9 @@ interface SalesScope {
   businessUnitId?: string;
 }
 
-/** Leads created in the period, for some owners and/or one unit. A lead keeps only its opportunity's id (no relation), so a unit filter finds that unit's opportunities first. */
-async function leadsIn(p: Period, scope: SalesScope, unit: object): Promise<number> {
-  const where = { createdAt: { gte: p.from, lt: p.to }, ...(scope.ownerIds ? { ownerId: { in: scope.ownerIds } } : {}) };
+/** Leads created (or first contacted) in the period, for some owners and/or one unit. A lead keeps only its opportunity's id (no relation), so a unit filter finds that unit's opportunities first. */
+async function leadsIn(p: Period, scope: SalesScope, unit: object, date: "createdAt" | "firstContactedAt" = "createdAt"): Promise<number> {
+  const where = { [date]: { gte: p.from, lt: p.to }, ...(scope.ownerIds ? { ownerId: { in: scope.ownerIds } } : {}) };
   if (!scope.businessUnitId) return prisma.lead.count({ where });
   const ids = (await prisma.opportunity.findMany({ where: { deletedAt: null, ...unit }, select: { id: true } })).map((o) => o.id);
   return prisma.lead.count({ where: { ...where, opportunityId: { in: ids } } });
@@ -81,8 +81,11 @@ async function salesScoped(p: Period, scope: SalesScope) {
   const owner = scope.ownerIds ? { ownerId: { in: scope.ownerIds } } : {};
   const opp = { deletedAt: null, ...owner, ...unit };
   const oppMoney = { deletedAt: null, ...owner, ...(scope.businessUnitId ? { businessUnitId: scope.businessUnitId } : {}) };
-  const [leads, open, closed, deals, proposals] = await Promise.all([
+  const [leads, contacted, qualified, meetings, open, closed, deals, proposals] = await Promise.all([
     leadsIn(p, scope, unit),
+    leadsIn(p, scope, unit, "firstContactedAt"),
+    prisma.opportunityStageChange.groupBy({ by: ["opportunityId"], where: { toStage: "QUALIFIED", at: { gte: p.from, lt: p.to }, opportunity: opp } }),
+    prisma.activity.count({ where: { type: { in: ["meeting", "visit"] }, occurredAt: { gte: p.from, lt: p.to }, ...owner, ...(scope.businessUnitId ? { opportunity: { deletedAt: null, ...unit } } : {}) } }),
     prisma.opportunity.findMany({ where: { ...oppMoney, stage: { in: OPEN_STAGES } }, select: { stage: true, potentialValue: true, fxRate: true, probability: true } }),
     prisma.opportunity.findMany({ where: { ...opp, stage: { in: ["WON", "LOST"] }, closedAt: { gte: p.from, lt: p.to } }, select: { stage: true } }),
     prisma.deal.findMany({ where: { wonAt: { gte: p.from, lt: p.to }, cancelledAt: null, opportunity: oppMoney }, select: { finalValue: true, fxRate: true } }),
@@ -93,6 +96,9 @@ async function salesScoped(p: Period, scope: SalesScope) {
   const won = closed.filter((c) => c.stage === "WON").length;
   return [
     { key: "sales.new_leads", value: dec(leads) },
+    { key: "sales.contacted", value: dec(contacted) },
+    { key: "sales.qualified", value: dec(qualified.length) },
+    { key: "sales.meetings", value: dec(meetings) },
     { key: "sales.proposals_sent", value: dec(proposals) },
     { key: "sales.pipeline_value", value: roundMoney(value) },
     { key: "sales.pipeline_weighted", value: roundMoney(weighted) },

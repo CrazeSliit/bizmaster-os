@@ -157,7 +157,7 @@ describe("E-73 a salesperson sees only their own work", () => {
   });
 
   it("DSH-S1 dashboards: own sales numbers only; company-wide customer and project numbers are closed", async () => {
-    const { amal, nimali, a } = await twoSalespeople();
+    const { amal, nimali, a, n } = await twoSalespeople();
     const x = amal.actor;
     await updateOpportunity(nimali.actor, (await listOpportunities(nimali.actor))[0].id, { potentialValue: "900000", version: (await listOpportunities(nimali.actor))[0].version });
     await updateOpportunity(x, a.opportunityId, { potentialValue: "100000", version: a.version });
@@ -165,6 +165,10 @@ describe("E-73 a salesperson sees only their own work", () => {
     expect(d.tiles.find((t) => t.key === "sales.pipeline_value")?.value).toBe("100000");
     expect((d.widgets as { pipeline: { count: number }[] }).pipeline.reduce((t, b) => t + b.count, 0)).toBe(1);
     expect(d.tiles.every((t) => !t.drill)).toBe(true);
+    // A colleague's meeting and first contact count for the colleague only.
+    await logActivity(nimali.actor, { type: "meeting", subject: "Demo", occurredAt: NOW, twoWay: true, outcome: "Good", companyId: n.companyId, opportunityId: n.opportunityId, nextAction: "Follow up", nextFollowUpAt: at("2026-11-25T10:00:00") }, NOW);
+    const tile = async (who: UserActor, key: string) => (await dashboard(who, "sales", undefined, {}, NOW)).tiles.find((t) => t.key === key)?.value;
+    for (const key of ["sales.contacted", "sales.meetings"]) expect([await tile(x, key), await tile(nimali.actor, key)], key).toEqual(["0", "1"]);
     expect(visibleDomains(x)).toEqual(["sales"]);
     expect((await dashboardFilters(x)).owners.map((o) => o.id)).toEqual([amal.user.id]);
     await expect(dashboard(x, "sales", undefined, { ownerId: nimali.user.id }, NOW)).rejects.toBeInstanceOf(ForbiddenError);

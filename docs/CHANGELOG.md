@@ -1,5 +1,13 @@
 # Changelog
 
+## Old files and readable download errors (2026-12-01)
+
+DECISIONS.md E-74. A file saved before 29 November 12:58 could not be opened on Netlify ("500"): it is on the disk of the
+computer that made it. **To restore:** on that computer, `pnpm files:restore` (shows what it would do), then
+`pnpm files:restore --apply`. Until then the download says why it can't open, and any unexpected error is logged.
+
+**Fixed:** a salesperson's Sales dashboard had lost Leads contacted, Qualified and Meetings (E-73). No database change.
+
 ## Salespeople see only their own work (2026-12-01)
 
 DECISIONS.md E-73. When a salesperson signs in, the CRM shows their own leads, opportunities, proposals, activities, companies
