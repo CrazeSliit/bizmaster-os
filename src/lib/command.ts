@@ -12,14 +12,16 @@ import { addDaysToKey, atLocalTime, toDateKey } from "@/lib/workdays";
 // ─── Tabs ────────────────────────────────────────────────────────────────────
 
 /** In the guide's order. Partners and Finance wait for the owner's commission terms and approval limit (E-65). */
-export const COMMAND_TABS = ["pipeline", "business", "operation", "clients", "hr", "finance", "renewals", "expenses"] as const;
+export const COMMAND_TABS = ["today", "pipeline", "business", "operation", "clients", "partners", "hr", "finance", "renewals", "expenses"] as const;
 export type CommandTab = (typeof COMMAND_TABS)[number];
 
 export const TAB_LABELS: Record<CommandTab, string> = {
+  today: "Today",
   pipeline: "Pipeline",
   business: "Business / Sales",
   operation: "Operation",
   clients: "Clients",
+  partners: "Partners",
   hr: "HR",
   finance: "Finance",
   renewals: "Renewals",

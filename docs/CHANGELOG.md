@@ -1,5 +1,21 @@
 # Changelog
 
+## Command Centre: Partners, partner pay and Today for Admin (2026-11-30)
+
+Guide v1.1, pages 16A, 16F, 16G, 16H and 21; DECISIONS.md E-69.
+
+- **Partners** (Owner, Admin/Ops, Finance): sales, orders, delivery against the SLA, earned, paid and payable per partner;
+  terms (Owner), orders (Operations), adjustments, held lines and payouts (Finance, two people, and the CEO above the limit).
+- Commission is earned as the client's cash arrives and taken back when a cheque bounces or a deal is cancelled.
+- **Finance** has the partner team; **Operation** a partner column; **Sales** a partner filter; the CEO's Today shows what is
+  owed to partners; **Today** is a tab for Admin/Ops, without revenue.
+
+**Set up (Owner):** Partners > Add a partner, then their terms. Nothing is preset, and without terms no order can be given.
+
+**Not included:** partner API connections, provisioning errors and the partner portal. A client refund is a manual adjustment.
+
+**Deploy:** `pnpm exec prisma db push` first (five new tables; `StaffPayment.employeeId` becomes optional, `partnerId` is new).
+
 ## Command Centre: Finance tab (2026-11-30)
 
 Guide v1.1, page 16H; DECISIONS.md E-67. **Finance** (Owner and Finance) shows salary, commission, incentive, bonus and

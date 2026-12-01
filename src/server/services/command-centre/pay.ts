@@ -1,7 +1,6 @@
 /**
  * Finance tab (16H, E-67): what each person is paid for one month — salary, commission, incentive, bonus and
- * promotion — for the sales team and the operation team (everyone else). The partner team arrives with the
- * Partners module. Owner and Finance only; every view is written to the audit log as an HR entry (HR-S8).
+ * promotion — for the sales team, the operation team (everyone else) and the partners. Owner and Finance only; every view is written to the audit log as an HR entry (HR-S8).
  *
  *  • Salary    = the pay in force before the month began (gross of the approved payroll run once there is one)
  *  • Promotion = the increase that took effect in the month (the 1st included), so salary + promotion is never more than
@@ -18,6 +17,7 @@ import type { Actor } from "@/server/policies/actor";
 import { requireTab } from "@/server/policies/command";
 import { decryptField } from "@/server/security/crypto";
 import type { CommandFilters } from "@/server/services/command-centre/filters";
+import { partnerBalances } from "@/server/services/command-centre/partners";
 import { closedSales } from "@/server/services/command-centre/sales";
 import { PAY_STATUS_LABELS, PAY_TYPE_LABELS, amountOf } from "@/server/services/finance/staff-payments";
 import { readPay } from "@/server/services/hr/compensation";
@@ -33,12 +33,13 @@ const TYPES: StaffPaymentType[] = ["commission", "incentive", "bonus"];
 export const PAY_TEAMS = [
   { key: "sales", label: "Sales team" },
   { key: "operation", label: "Operation team" },
+  { key: "partner", label: "Partner team" },
 ] as const;
 
 interface PayRow {
   id: string;
   name: string;
-  team: "sales" | "operation";
+  team: "sales" | "operation" | "partner";
   salary: Decimal;
   promotion: Decimal;
   commission: Decimal;
@@ -67,7 +68,7 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
   const next = `${addMonths(month, 1)}-01`;
   const last = addDaysToKey(next, -1);
 
-  const [settings, employees, entries, run, sales] = await Promise.all([
+  const [settings, employees, entries, run, sales, partners, balances] = await Promise.all([
     getSetting(prisma, "finance.staffPay"),
     prisma.employee.findMany({
       // Anyone employed at some point in the month.
@@ -75,9 +76,11 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, department: true, userId: true, user: { select: { salesTeamId: true } }, compensations: { where: { status: "approved", effectiveFrom: { lt: dateOnly(next) } }, orderBy: [{ effectiveFrom: "desc" }, { approvedAt: "desc" }] } },
     }),
-    prisma.staffPayment.findMany({ where: { month }, orderBy: { createdAt: "desc" }, include: { employee: { select: { fullName: true, userId: true, department: true, user: { select: { salesTeamId: true } } } } } }),
+    prisma.staffPayment.findMany({ where: { month }, orderBy: { createdAt: "desc" }, include: { partner: { select: { name: true } }, employee: { select: { fullName: true, userId: true, department: true, user: { select: { salesTeamId: true } } } } } }),
     prisma.payrollRun.findFirst({ where: { period: month, status: { in: ["approved", "paid", "locked"] } }, select: { status: true, payslips: { select: { employeeId: true, dataEncrypted: true } } } }),
     closedSales({ fromKey: first, toKey: next }, {}),
+    prisma.partner.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }),
+    partnerBalances(prisma, next.slice(0, 7)),
     writeAudit(prisma, { actor: user, action: "command.finance.view", entityType: "Dashboard", entityId: "finance", sensitivity: "hr", meta: { month } }),
   ]);
   const people = await prisma.user.findMany({ where: { id: { in: [...new Set(entries.map((e) => e.createdById))] } }, select: { id: true, name: true } });
@@ -85,7 +88,8 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
   const gross = new Map((run?.payslips ?? []).map((s) => [s.employeeId, dec((JSON.parse(decryptField(s.dataEncrypted)) as { gross: string }).gross)]));
 
   const sum = (list: typeof entries) => list.reduce((t, e) => t.plus(amountOf(e)), dec(0));
-  const byPerson = Map.groupBy(entries, (e) => e.employeeId);
+  const byPerson = Map.groupBy(entries.filter((e) => e.employeeId), (e) => e.employeeId!);
+  const byPartner = Map.groupBy(entries.filter((e) => e.partnerId), (e) => e.partnerId!);
   const payIn = (list: { effectiveFrom: Date; basicEncrypted: string; allowanceEncrypted: string }[], before: string): Decimal | null => {
     const c = list.find((x) => x.effectiveFrom.toISOString().slice(0, 10) < before);
     if (!c) return null;
@@ -96,7 +100,7 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
 
   // Someone who left before the month but still has an entry for it keeps a row, so the totals match the entries.
   const listed = new Set(employees.map((e) => e.id));
-  const extra = [...byPerson].filter(([id]) => !listed.has(id)).map(([id, list]) => ({ id, fullName: list[0].employee.fullName, department: list[0].employee.department, user: list[0].employee.user, compensations: [] }));
+  const extra = [...byPerson].filter(([id]) => !listed.has(id)).map(([id, list]) => ({ id, fullName: list[0].employee!.fullName, department: list[0].employee!.department, user: list[0].employee!.user, compensations: [] }));
   const rows: PayRow[] = [...employees, ...extra].map((e) => {
     const mine = byPerson.get(e.id) ?? [];
     const live = mine.filter((x) => x.status === "approved" || x.status === "paid");
@@ -105,6 +109,16 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
     const [commission, incentive, bonus] = TYPES.map(of);
     return { id: e.id, name: e.fullName, team: teamOf(e), salary, promotion, commission, incentive, bonus, total: salary.plus(promotion).plus(commission).plus(incentive).plus(bonus), waiting: sum(mine.filter((x) => x.status === "pending_finance" || x.status === "pending_owner")) };
   });
+
+  // 16H: a partner's commission is what the ledger owes them at the end of the month; a paid payout has left it.
+  for (const p of partners) {
+    const mine = byPartner.get(p.id) ?? [];
+    const live = mine.filter((x) => x.status === "approved" || x.status === "paid");
+    const commission = balances.get(p.id)?.payable ?? dec(0);
+    if (!p.active && commission.isZero() && !mine.length) continue;
+    const [, incentive, bonus] = TYPES.map((t) => sum(live.filter((x) => x.type === t)));
+    rows.push({ id: p.id, name: p.name, team: "partner", salary: dec(0), promotion: dec(0), commission, incentive, bonus, total: commission.plus(incentive).plus(bonus), waiting: sum(mine.filter((x) => x.status === "pending_finance" || x.status === "pending_owner")) });
+  }
 
   const salesBy = Map.groupBy(sales, (s) => s.ownerId);
   const suggestions = employees
@@ -120,7 +134,7 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
   const matched = new Set(employees.map((e) => e.userId));
   const unmatchedSales = sales.filter((s) => !matched.has(s.ownerId)).length;
 
-  const mayDecide = (e: (typeof entries)[number]) => e.createdById !== user.userId && e.employee.userId !== user.userId && (e.status === "pending_finance" || (e.status === "pending_owner" && user.isOwner));
+  const mayDecide = (e: (typeof entries)[number]) => e.createdById !== user.userId && e.employee?.userId !== user.userId && (e.status === "pending_finance" || (e.status === "pending_owner" && user.isOwner));
   return {
     month,
     label: monthLabel(month),
@@ -131,11 +145,12 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
     suggestions,
     unmatchedSales,
     employees: employees.map((e) => ({ id: e.id, name: e.fullName })),
+    partners: partners.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name })),
     entries: entries.map((e) => ({
       id: e.id,
       version: e.version,
-      employeeId: e.employeeId,
-      name: e.employee.fullName,
+      payee: e.partnerId ? `partner:${e.partnerId}` : `employee:${e.employeeId}`,
+      name: e.partner?.name ?? e.employee?.fullName ?? "—",
       type: e.type,
       amount: amountOf(e),
       reason: e.reason,
@@ -146,7 +161,7 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
       rejectReason: e.rejectReason,
       canDecide: mayDecide(e),
       canWithdraw: e.createdById === user.userId && (e.status === "pending_finance" || e.status === "pending_owner"),
-      canPay: e.status === "approved" && e.employee.userId !== user.userId,
+      canPay: e.status === "approved" && e.employee?.userId !== user.userId,
     })),
     waiting: entries.filter((e) => e.status === "pending_finance" || e.status === "pending_owner").length,
     unpaid: entries.filter((e) => e.status === "approved").length,
@@ -165,7 +180,7 @@ export function payTables(p: Pay): ReportTable[] {
     ...p.teams.map((t) => ({
       key: `pay_${t.key}`,
       title: `${t.label} · ${p.label} · LKR`,
-      note: p.payroll ? "Salary is from the approved payroll run." : "Salary is the approved pay for the month; there is no approved payroll run for it yet.",
+      note: t.key === "partner" ? "Commission is what the partner ledger owes at the end of the month; pay it from the Partners tab. Incentive and bonus are entries below." : p.payroll ? "Salary is from the approved payroll run." : "Salary is the approved pay for the month; there is no approved payroll run for it yet.",
       columns: [{ label: "Name" }, num("Salary"), num("Commission"), num("Incentive"), num("Bonus"), num("Promotion"), num("Total payable"), num("Waiting approval")],
       rows: t.rows.map((r) => [r.name, ...CELLS.map((k) => cell(r[k]))]),
       total: ["Team total", ...CELLS.map((k) => cell(t.rows.reduce((s, r) => s.plus(r[k]), dec(0))))],

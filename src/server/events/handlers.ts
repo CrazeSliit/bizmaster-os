@@ -11,6 +11,7 @@ import { applySubjectDecision } from "@/server/events/subject-decisions";
 import { refreshGoals } from "@/server/services/goals";
 import { onboardDeal } from "@/server/services/ops/onboarding";
 import { forRule } from "@/server/automation/engine";
+import { reconcileFromEvent } from "@/server/services/partners";
 import { startOffboarding } from "@/server/services/hr/offboarding";
 
 /** MGT-S6: KPI-linked goals move as soon as the number behind them moves. */
@@ -192,7 +193,10 @@ export const HANDLERS: Record<string, EventHandler[]> = {
   ],
   // AUT-12 / HR-S6: the exit date starts the offboarding checklist.
   "employee.exit_set": [forRule("AUT-12", (tx, e) => startOffboarding(tx, e))],
-  "payment.recorded": [refreshGoalsFor(["finance.revenue_collected"])],
+  // Page 21 (E-69): partner commission follows the client's cash, up and down.
+  "payment.recorded": [refreshGoalsFor(["finance.revenue_collected"]), (tx, e) => reconcileFromEvent(tx, e)],
+  "payment.bounced": [(tx, e) => reconcileFromEvent(tx, e)],
+  "deal.cancelled": [(tx, e) => reconcileFromEvent(tx, e)],
   "invoice.approved": [refreshGoalsFor(["finance.revenue", "finance.net_position"])],
   // OPS-01: onboard first (client, project, invoice drafts, renewals), then move the goals that depend on it.
   "deal.won": [forRule("AUT-4", (tx, e) => onboardDeal(tx, e)), refreshGoalsFor(["sales.closed_revenue", "customers.new", "customers.active"])],

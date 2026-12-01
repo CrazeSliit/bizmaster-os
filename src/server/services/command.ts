@@ -189,6 +189,7 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
     [overdueList, invoicesDueToday, renewalsDueToday],
     [followUps, proposals, milestones, staffTasks, people, overdueGroups],
     [monthKpis, renewalsThisMonth],
+    payable,
   ] = await Promise.all([
     Promise.all([
     prisma.task.count({ where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: now } } }),
@@ -248,6 +249,8 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
         take: 30,
       }),
     ]),
+    // 16I: what is owed to partners — every ledger line, payouts included, adds up to it.
+    prisma.partnerLedgerEntry.aggregate({ _sum: { amount: true } }).then((r) => r._sum.amount ?? dec(0)),
   ]);
   const staffNames = new Map(people.map((u) => [u.id, u.name]));
   const overdueByOwner = new Map(overdueGroups.map((s) => [s.ownerId, s._count._all]));
@@ -257,6 +260,7 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
     periods: { day, week, month },
     tiles: { overdueTasks, meetingsToday: meetingsToday.length, pendingApprovals: pendingApprovals.length, renewals30: Number(renewals30 ?? 0) },
     pipeline,
+    partnerPayable: payable,
     attention: attention.slice(0, 12),
     lapsed,
     today: {

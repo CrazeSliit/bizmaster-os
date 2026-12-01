@@ -36,7 +36,7 @@ export async function FinanceTab({ actor, params, filters, now }: { actor: UserA
       </Card>
       <p className="text-sm text-muted-foreground">Opening this tab is recorded in the audit log. Salary and promotion come from payroll and approved salary changes; the rest are entries approved by Finance and, when needed, the CEO.</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile label={`Total payable, ${p.label}`} value={formatMoneyCompact(p.payable)} hint="Sales and operation teams" accent="finance" />
+        <KpiTile label={`Total payable, ${p.label}`} value={formatMoneyCompact(p.payable)} hint="Sales, operation and partner teams" accent="finance" />
         <KpiTile label="Waiting for approval" value={p.waiting} accent="finance" alert={p.waiting > 0} />
         <KpiTile label="Approved, not paid" value={p.unpaid} accent="finance" />
         <KpiTile label="CEO approval above" value={p.settings.approvalLimit ? formatMoneyCompact(p.settings.approvalLimit) : "Every entry"} hint="Bonuses always need the CEO" href={actor.isOwner ? "/settings" : undefined} accent="finance" />
@@ -44,7 +44,7 @@ export async function FinanceTab({ actor, params, filters, now }: { actor: UserA
       {teams.map((t, i) => (
         <Card key={t.key}>
           <CardHeader title={t.title} description={t.note} action={i === 0 ? <ExportButtons params={{ tab: params.tab, period: p.month }} /> : undefined} />
-          <ReportTableView table={t} empty="Nobody in this team was employed in this month." />
+          <ReportTableView table={t} empty="Nobody in this team in this month." />
         </Card>
       ))}
       <Card>
@@ -57,7 +57,7 @@ export async function FinanceTab({ actor, params, filters, now }: { actor: UserA
         )}
       </Card>
       <Disclosure title="Add a pay entry">
-        <AddPayForm month={p.month} employees={p.employees} corrections={p.entries.filter((e) => e.status === "approved" || e.status === "paid").map((e) => ({ id: e.id, label: `${e.name}: ${PAY_TYPE_LABELS[e.type]} ${rupees(e.amount)}` }))} />
+        <AddPayForm month={p.month} employees={p.employees} partners={p.partners} corrections={p.entries.filter((e) => e.status === "approved" || e.status === "paid").map((e) => ({ id: e.id, label: `${e.name}: ${PAY_TYPE_LABELS[e.type]} ${rupees(e.amount)}` }))} />
       </Disclosure>
       {open.length > 0 && (
         <Card>

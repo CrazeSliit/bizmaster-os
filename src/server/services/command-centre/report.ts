@@ -9,6 +9,7 @@ import { PAY_AND_HR } from "@/server/policies/command";
 import { requireSensitiveExport } from "@/server/services/audit-query";
 import { clients, clientsTables } from "@/server/services/command-centre/clients";
 import { expenses, expensesTables } from "@/server/services/command-centre/expenses";
+import { partners, partnersTables } from "@/server/services/command-centre/partners";
 import { pay, payTables } from "@/server/services/command-centre/pay";
 import { operation, operationTables } from "@/server/services/command-centre/operation";
 import { people, peopleTables } from "@/server/services/command-centre/people";
@@ -16,6 +17,7 @@ import { performance, performanceTables } from "@/server/services/command-centre
 import { pipeline, pipelineTables } from "@/server/services/command-centre/pipeline";
 import { renewals, renewalsTables } from "@/server/services/command-centre/renewals";
 import { sales, salesTables } from "@/server/services/command-centre/sales";
+import { today, todayTables } from "@/server/services/command-centre/today";
 import type { CommandFilters } from "@/server/services/command-centre/filters";
 import { TAB_LABELS, type CommandTab, type ReportTable } from "@/lib/command";
 import { csvCell } from "@/lib/csv";
@@ -38,6 +40,12 @@ export interface TabReport {
 export async function tabReport(actor: Actor, tab: CommandTab, view: BusinessView, f: CommandFilters, now: Date = new Date()): Promise<TabReport> {
   const asAt = `As at ${toDateKey(now, TIME_ZONE)}`;
   switch (tab) {
+    case "today":
+      return { tab, title: TAB_LABELS.today, period: asAt, tables: todayTables(await today(actor, now)) };
+    case "partners": {
+      const p = await partners(actor, f, now);
+      return { tab, title: TAB_LABELS.partners, period: p.range.label, tables: partnersTables(p) };
+    }
     case "pipeline": {
       const p = await pipeline(actor, f, now);
       return { tab, title: TAB_LABELS.pipeline, period: p.range.label, tables: pipelineTables(p) };

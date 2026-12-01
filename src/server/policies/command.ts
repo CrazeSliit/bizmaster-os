@@ -5,6 +5,8 @@
  *
  *  • Pipeline, Business / Sales — Owner and Admin/Ops see every team; a team's lead sees their own teams only
  *  • Operation, Clients, Renewals — Owner and Admin/Ops (Clients shows balances, so it needs Finance access too)
+ *  • Today                      — Admin/Ops (the Owner's Today is the CEO dashboard, MGT-S8)
+ *  • Partners                   — Owner, Admin/Ops and Finance
  *  • HR                         — Owner and HR (Finance's limited HR access is for payroll, not this tab)
  *  • Finance                    — Owner and Finance: pay is HR data too, so it needs both areas (E-67)
  *  • Expenses                   — Owner and Finance
@@ -32,6 +34,10 @@ async function teamsLed(user: UserActor): Promise<string[]> {
 
 async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | null> {
   switch (tab) {
+    case "today":
+      return user.isAdmin && !user.isOwner && hasArea(user, "mgmt", "limited") ? { user, teamIds: null } : null;
+    case "partners":
+      return hasArea(user, "vendors", "full") && (user.isAdmin || hasArea(user, "finance", "full")) ? { user, teamIds: null } : null;
     case "pipeline":
     case "business": {
       if (user.isAdmin && hasArea(user, "crm", "limited")) return { user, teamIds: null };
@@ -62,6 +68,11 @@ export async function requireTab(actor: Actor, tab: CommandTab): Promise<TabScop
     throw new ForbiddenError();
   }
   return scope;
+}
+
+/** Whether someone may open a tab, without auditing: for parts of other tabs. */
+export async function canOpenTab(user: UserActor, tab: CommandTab): Promise<boolean> {
+  return (await scopeFor(user, tab)) !== null;
 }
 
 /** The tabs to show in the tab bar. Hiding is a courtesy; `requireTab` is the rule. */

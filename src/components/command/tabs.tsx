@@ -29,7 +29,7 @@ interface TabProps {
   now: Date;
 }
 
-const exportParams = (p: CommandParams) => ({ tab: p.tab, view: p.view, period: p.period, from: p.from, to: p.to, team: p.team, member: p.member, product: p.product, state: p.state });
+const exportParams = (p: CommandParams) => ({ tab: p.tab, view: p.view, period: p.period, from: p.from, to: p.to, team: p.team, member: p.member, product: p.product, partner: p.partner, state: p.state });
 
 const compact = (v: Parameters<typeof formatMoneyCompact>[0]) => formatMoneyCompact(v);
 
@@ -79,7 +79,7 @@ export async function BusinessTab(props: TabProps) {
         current={view}
         items={[
           // The period and the team / member filters are shared by both views.
-          { key: "performance", label: "Performance", href: commandHref(props.params, { view: undefined, product: undefined, table: undefined }) },
+          { key: "performance", label: "Performance", href: commandHref(props.params, { view: undefined, product: undefined, partner: undefined, table: undefined }) },
           { key: "sales", label: "Sales", href: commandHref(props.params, { view: "sales", by: undefined }) },
         ]}
       />
@@ -160,7 +160,7 @@ async function SalesView({ actor, params, filters, startMonth, now }: TabProps) 
   const empty = "No sale was fully paid in this period. Record the final payment of a deal, or choose another period.";
   return (
     <>
-      <FilterBar params={params} periods={rangeOptions(now, startMonth)} teams={s.options.teams} members={s.options.members} products={s.options.products} />
+      <FilterBar params={params} periods={rangeOptions(now, startMonth)} teams={s.options.teams} members={s.options.members} products={s.options.products} partners={s.options.partners} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiTile label={last ? `Sales in ${last.label}` : "Sales"} value={formatMoneyCompact(last?.value ?? 0)} hint={last ? `${change(last.value, s.months.at(-2)?.value)} against the month before` : undefined} accent="crm" />
         <KpiTile label="Cumulative" value={formatMoneyCompact(last?.cumulative ?? 0)} hint={s.range.label} accent="crm" />

@@ -2,7 +2,7 @@
  * Operation tab (16F): every project alive in the period, in one of four states, with the alerts
  * that state raises. A project is shown if it started before the period ended and had not been closed
  * before it began. Projects open when the deal is won (OPS-01); the guide's "sale done" would come after
- * go-live, because 50/50 terms bill the final invoice there (E-62). The partner column arrives with the Partners module.
+ * go-live, because 50/50 terms bill the final invoice there (E-62).
  */
 import { prisma } from "@/server/db";
 import type { Actor } from "@/server/policies/actor";
@@ -38,7 +38,7 @@ export async function operation(actor: Actor, f: CommandFilters, now: Date = new
       dealId: true,
       pm: { select: { name: true } },
       client: { select: { companyId: true, company: { select: { name: true } } } },
-      deal: { select: { finalValue: true, fxRate: true, lines: { select: { catalogItemId: true, description: true } }, opportunity: { select: { owner: { select: { name: true } } } } } },
+      deal: { select: { finalValue: true, fxRate: true, lines: { select: { catalogItemId: true, description: true, partnerOrders: { where: { status: { not: "cancelled" } }, select: { partner: { select: { name: true } } } } } }, opportunity: { select: { owner: { select: { name: true } } } } } },
       milestones: { select: { status: true, updatedAt: true } },
       tickets: { where: { status: { in: ["open", "in_progress", "waiting_client"] }, slaDueAt: { lt: now } }, select: { id: true } },
     },
@@ -78,6 +78,7 @@ export async function operation(actor: Actor, f: CommandFilters, now: Date = new
         name: p.name,
         client: p.client.company.name,
         product: products.join(", ") || "—",
+        partner: [...new Set((p.deal?.lines ?? []).flatMap((l) => l.partnerOrders.map((o) => o.partner.name)))].join(", ") || "In-house",
         rep: p.deal?.opportunity.owner.name ?? "—",
         pm: p.pm.name,
         start: keyOf(p.startDate),
@@ -108,9 +109,9 @@ export function operationTables(o: Operation): ReportTable[] {
     {
       key: "projects",
       title: o.selected ? STATE_LABELS[o.selected] : "All projects",
-      columns: [{ label: "ID" }, { label: "Project" }, { label: "Client" }, { label: "Product" }, { label: "Sales rep" }, { label: "PM" }, { label: "Start" }, { label: "Due" }, { label: "Progress", align: "right" }, { label: "Status" }, { label: "Value (LKR)", align: "right" }, { label: "Alerts" }],
-      rows: o.projects.map((p) => [p.number, p.name, p.client, p.product, p.rep, p.pm, p.start, p.due ?? "—", percent(p.progress, 100, 0), SHORT[p.state], p.value ? rupees(p.value) : "—", p.alerts.join("; ") || "—"]),
-      total: [`${o.projects.length} project${o.projects.length === 1 ? "" : "s"}`, "", "", "", "", "", "", "", "", "", rupees(value), ""],
+      columns: [{ label: "ID" }, { label: "Project" }, { label: "Client" }, { label: "Product" }, { label: "Partner" }, { label: "Sales rep" }, { label: "PM" }, { label: "Start" }, { label: "Due" }, { label: "Progress", align: "right" }, { label: "Status" }, { label: "Value (LKR)", align: "right" }, { label: "Alerts" }],
+      rows: o.projects.map((p) => [p.number, p.name, p.client, p.product, p.partner, p.rep, p.pm, p.start, p.due ?? "—", percent(p.progress, 100, 0), SHORT[p.state], p.value ? rupees(p.value) : "—", p.alerts.join("; ") || "—"]),
+      total: [`${o.projects.length} project${o.projects.length === 1 ? "" : "s"}`, "", "", "", "", "", "", "", "", "", "", rupees(value), ""],
     },
   ];
 }

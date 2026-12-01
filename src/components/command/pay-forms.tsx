@@ -18,23 +18,34 @@ const Hidden = ({ e }: { e: Entry }) => (
 );
 
 /** Step 1 and 2 of 16H: choose the person and type, then the amount and the reason. */
-export function AddPayForm({ month, employees, corrections }: { month: string; employees: { id: string; name: string }[]; corrections: { id: string; label: string }[] }) {
+export function AddPayForm({ month, employees, partners, corrections }: { month: string; employees: { id: string; name: string }[]; partners: { id: string; name: string }[]; corrections: { id: string; label: string }[] }) {
   return (
     <ActionForm action={createPayAction} resetOnSuccess aria-label="Add a pay entry">
       {(state) => (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Person" htmlFor="pay-person" error={fieldError(state, "employeeId")}>
-              <Select id="pay-person" name="employeeId" required defaultValue="">
+            <Field label="Person or partner" htmlFor="pay-person" error={fieldError(state, "employeeId")}>
+              <Select id="pay-person" name="payee" required defaultValue="">
                 <option value="">Choose…</option>
-                {employees.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <optgroup label="People">
+                  {employees.map((p) => (
+                    <option key={p.id} value={`employee:${p.id}`}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {partners.length > 0 && (
+                  <optgroup label="Partners">
+                    {partners.map((p) => (
+                      <option key={p.id} value={`partner:${p.id}`}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </Select>
             </Field>
-            <Field label="Type" htmlFor="pay-type" hint="Salary and promotion come from payroll and salary changes" error={fieldError(state, "type")}>
+            <Field label="Type" htmlFor="pay-type" hint="Salary and promotion come from payroll; partner commission from the ledger" error={fieldError(state, "type")}>
               <Select id="pay-type" name="type" required defaultValue="">
                 <option value="">Choose…</option>
                 <option value="commission">Commission</option>

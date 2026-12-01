@@ -1188,9 +1188,10 @@ model Deal {
   createdById     String?
   createdAt       DateTime  @default(now())
 
-  opportunity Opportunity @relation(fields: [opportunityId], references: [id])
-  lines       DealLine[]
-  projects    Project[]
+  opportunity   Opportunity    @relation(fields: [opportunityId], references: [id])
+  lines         DealLine[]
+  projects      Project[]
+  partnerOrders PartnerOrder[]
 }
 
 model DealLine {
@@ -1205,7 +1206,169 @@ model DealLine {
   recurringKind RenewalKind?
   billingCycle  BillingCycle?
 
-  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  deal          Deal           @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  partnerOrders PartnerOrder[]
+}
+
+// ─── Partners (v1.1 16G, page 21; E-69) ──────────────────────────────────────
+
+enum PartnerApiStatus {
+  none
+  sandbox
+  live
+}
+
+enum PartnerTermKind {
+  percent_of_sale
+  fixed
+  profit_share
+}
+
+enum PartnerOrderStatus {
+  to_deliver
+  in_progress
+  active
+  cancelled
+}
+
+enum PartnerLedgerType {
+  accrual
+  reversal
+  adjustment
+  payout
+}
+
+enum PartnerPayoutStatus {
+  pending_finance
+  pending_owner
+  approved
+  paid
+  rejected
+}
+
+model Partner {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  services    String           @db.VarChar(300)
+  apiStatus   PartnerApiStatus @default(none)
+  slaDays     Int?
+  active      Boolean          @default(true)
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  version     Int              @default(1)
+
+  terms         PartnerTerm[]
+  orders        PartnerOrder[]
+  ledger        PartnerLedgerEntry[]
+  payouts       PartnerPayout[]
+  staffPayments StaffPayment[]
+}
+
+/// Never changed: later terms replace these for deals won from their start date. Empty service = all others.
+model PartnerTerm {
+  id            String          @id @default(cuid())
+  partnerId     String
+  catalogItemId String?
+  kind          PartnerTermKind
+  pct           Decimal?        @db.Decimal(5, 2)
+  fixedAmount   Decimal?        @db.Decimal(14, 2)
+  baseCost      Decimal?        @db.Decimal(14, 2)
+  directCost    Decimal?        @db.Decimal(14, 2)
+  effectiveFrom DateTime        @db.Date
+  note          String?         @db.VarChar(300)
+  createdById   String
+  createdAt     DateTime        @default(now())
+
+  partner Partner @relation(fields: [partnerId], references: [id])
+
+  @@index([partnerId, effectiveFrom])
+}
+
+/// A sold line given to a partner, with a copy of the terms it was sold under. LKR.
+model PartnerOrder {
+  id              String             @id @default(cuid())
+  partnerId       String
+  dealId          String
+  dealLineId      String
+  termId          String
+  kind            PartnerTermKind
+  pct             Decimal?           @db.Decimal(5, 2)
+  fixedAmount     Decimal?           @db.Decimal(14, 2)
+  baseCost        Decimal?           @db.Decimal(14, 2)
+  directCost      Decimal?           @db.Decimal(14, 2)
+  status          PartnerOrderStatus @default(to_deliver)
+  sentAt          DateTime
+  dueOn           DateTime?          @db.Date
+  deliveredAt     DateTime?
+  createdById     String
+  ownerId         String?
+  nextAction      String?            @db.VarChar(200)
+  nextActionDueAt DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  version         Int                @default(1)
+
+  partner  Partner              @relation(fields: [partnerId], references: [id])
+  deal     Deal                 @relation(fields: [dealId], references: [id])
+  dealLine DealLine             @relation(fields: [dealLineId], references: [id])
+  ledger   PartnerLedgerEntry[]
+
+  @@index([partnerId, status])
+  @@index([dealId])
+  @@index([dealLineId])
+}
+
+/// Append-only, signed LKR. payoutId ties a line to the payout that settles it; heldAt keeps a disputed line out.
+model PartnerLedgerEntry {
+  id          String            @id @default(cuid())
+  partnerId   String
+  orderId     String?
+  type        PartnerLedgerType
+  amount      Decimal           @db.Decimal(14, 2)
+  /// YYYY-MM
+  month       String            @db.VarChar(7)
+  reason      String            @db.VarChar(300)
+  heldAt      DateTime?
+  payoutId    String?
+  createdById String?
+  createdAt   DateTime          @default(now())
+
+  partner Partner        @relation(fields: [partnerId], references: [id])
+  order   PartnerOrder?  @relation(fields: [orderId], references: [id])
+  payout  PartnerPayout? @relation(fields: [payoutId], references: [id])
+
+  @@index([partnerId, month])
+  @@index([orderId])
+  @@index([payoutId])
+}
+
+model PartnerPayout {
+  id                  String              @id @default(cuid())
+  partnerId           String
+  amount              Decimal             @db.Decimal(14, 2)
+  ownerRequired       Boolean
+  status              PartnerPayoutStatus @default(pending_finance)
+  createdById         String
+  financeApprovedById String?
+  financeApprovedAt   DateTime?
+  ownerApprovedById   String?
+  ownerApprovedAt     DateTime?
+  rejectReason        String?             @db.VarChar(300)
+  paidOn              DateTime?           @db.Date
+  reference           String?             @db.VarChar(120)
+  paidById            String?
+  ownerId             String?
+  nextAction          String?             @db.VarChar(200)
+  nextActionDueAt     DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  version             Int                 @default(1)
+
+  partner Partner              @relation(fields: [partnerId], references: [id])
+  lines   PartnerLedgerEntry[]
+
+  @@index([partnerId, status])
 }
 
 // ═══ Operations (Ch.04) ══════════════════════════════════════════════════════
@@ -2113,7 +2276,9 @@ enum StaffPaymentStatus {
 /// Amounts are AES-256-GCM encrypted (HR-S8). Salary and promotion stay in payroll and Compensation (E-67).
 model StaffPayment {
   id                  String             @id @default(cuid())
-  employeeId          String
+  /// Exactly one of employee and partner (incentive and bonus only, E-69).
+  employeeId          String?
+  partnerId           String?
   type                StaffPaymentType
   /// YYYY-MM
   month               String             @db.VarChar(7)
@@ -2143,12 +2308,14 @@ model StaffPayment {
   updatedAt           DateTime           @updatedAt
   version             Int                @default(1)
 
-  employee    Employee       @relation(fields: [employeeId], references: [id])
+  employee    Employee?      @relation(fields: [employeeId], references: [id])
+  partner     Partner?       @relation(fields: [partnerId], references: [id])
   corrects    StaffPayment?  @relation("StaffPaymentCorrection", fields: [correctsId], references: [id])
   corrections StaffPayment[] @relation("StaffPaymentCorrection")
 
   @@index([month, status])
   @@index([employeeId, month])
+  @@index([partnerId, month])
 }
 
 /// All amounts AES-256-GCM encrypted (field-level, HR-S8).

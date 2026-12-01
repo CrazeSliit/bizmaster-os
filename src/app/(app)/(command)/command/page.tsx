@@ -11,6 +11,8 @@ import { ceoDashboard, myDay } from "@/server/services/command";
 import { getSetting } from "@/server/services/settings";
 import type { CommandParams } from "@/components/command/filter-bar";
 import { FinanceTab } from "@/components/command/finance-tab";
+import { PartnersTab } from "@/components/command/partners-tab";
+import { TodayTab } from "@/components/command/today-tab";
 import { BusinessTab, ClientsTab, ExpensesTab, HrTab, OperationTab, PipelineTab, RenewalsTab } from "@/components/command/tabs";
 import { PageHeader } from "@/components/shared/page-header";
 import { LinkTabs } from "@/components/shared/link-tabs";
@@ -49,8 +51,8 @@ export default async function CommandPage({ searchParams }: { searchParams: Prom
     tabs.length > 0 ? (
       <LinkTabs
         label="Command Centre tabs"
-        current={isCommandTab(sp.tab) ? sp.tab : "today"}
-        items={[{ key: "today", label: actor.isOwner ? "Today" : "My Day", href: "/command" }, ...tabs.map((t) => ({ key: t, label: TAB_LABELS[t], href: `/command?tab=${t}` }))]}
+        current={isCommandTab(sp.tab) ? sp.tab : "home"}
+        items={[{ key: "home", label: actor.isOwner ? "Today" : "My Day", href: "/command" }, ...tabs.map((t) => ({ key: t, label: TAB_LABELS[t], href: `/command?tab=${t}` }))]}
       />
     ) : null;
   if (isCommandTab(sp.tab)) return <TabPage actor={actor} tab={sp.tab} params={sp} tabBar={tabBar} />;
@@ -60,6 +62,8 @@ export default async function CommandPage({ searchParams }: { searchParams: Prom
 }
 
 const TAB_HINTS: Record<CommandTab, string> = {
+  today: "The team's day: overdue work, meetings, renewals and the pipeline.",
+  partners: "Orders, delivery, commission and payouts per partner.",
   pipeline: "Ten stages that move by themselves when the work happens.",
   business: "The sales journey by team and member, and what it brought in.",
   operation: "Every project from sale to after-service.",
@@ -70,13 +74,13 @@ const TAB_HINTS: Record<CommandTab, string> = {
   expenses: "One-off and recurring expenses with their approval status.",
 };
 
-const TABS: Record<CommandTab, typeof BusinessTab> = { pipeline: PipelineTab, business: BusinessTab, operation: OperationTab, clients: ClientsTab, hr: HrTab, finance: FinanceTab, renewals: RenewalsTab, expenses: ExpensesTab };
+const TABS: Record<CommandTab, typeof BusinessTab> = { today: TodayTab, partners: PartnersTab, pipeline: PipelineTab, business: BusinessTab, operation: OperationTab, clients: ClientsTab, hr: HrTab, finance: FinanceTab, renewals: RenewalsTab, expenses: ExpensesTab };
 
 /** One Command Centre tab (v1.1 16A). The service decides who may read it; a refusal is the 403 page. */
 async function TabPage({ actor, tab, params, tabBar }: { actor: UserActor; tab: CommandTab; params: CommandParams; tabBar: React.ReactNode }) {
   const now = new Date();
   const { financialYearStartMonth: startMonth } = await getSetting(prisma, "command.dashboard");
-  const props = { actor, params, startMonth, now, filters: { period: params.period, from: params.from, to: params.to, teamId: params.team, memberId: params.member, productId: params.product, state: params.state } };
+  const props = { actor, params, startMonth, now, filters: { period: params.period, from: params.from, to: params.to, teamId: params.team, memberId: params.member, productId: params.product, partnerId: params.partner, state: params.state } };
   let body: React.ReactNode;
   try {
     // Awaited here, not rendered as components, so a refusal or a bad filter is caught by this page.
@@ -130,6 +134,7 @@ async function CeoDashboard({ actor, view, tabBar }: { actor: UserActor; view: V
           <KpiTile label="Revenue this month" value={monthMoney(d, "finance.revenue")} hint={`Collected ${monthMoney(d, "finance.revenue_collected")}`} href="/finance/invoices" accent="finance" />
           <KpiTile label="Receivables" value={monthMoney(d, "finance.outstanding")} href="/finance/invoices?view=outstanding" accent="finance" />
           <KpiTile label="Open pipeline" value={monthMoney(d, "sales.pipeline_value")} hint={`Weighted ${monthMoney(d, "sales.pipeline_weighted")}`} href="/command?tab=pipeline" accent="crm" />
+          <KpiTile label="Partner payable" value={formatMoneyCompact(d.partnerPayable)} href="/command?tab=partners" accent="finance" />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KpiTile label="Overdue tasks" value={d.tiles.overdueTasks} href="/tasks?view=team" accent="management" alert={d.tiles.overdueTasks > 0} />

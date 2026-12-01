@@ -14,8 +14,10 @@ async function act(fd: FormData, fn: (actor: UserActor) => Promise<string>): Pro
 
 export async function createPayAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   return act(fd, async (actor) => {
+    const [kind, payeeId] = str(fd, "payee").split(":");
     const e = await createStaffPayment(actor, {
-      employeeId: str(fd, "employeeId"),
+      employeeId: kind === "employee" ? payeeId : undefined,
+      partnerId: kind === "partner" ? payeeId : undefined,
       type: str(fd, "type") as "commission",
       month: str(fd, "month"),
       amount: str(fd, "amount").replaceAll(",", ""),

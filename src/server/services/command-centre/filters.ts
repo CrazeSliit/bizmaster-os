@@ -12,6 +12,8 @@ export interface CommandFilters extends RangeInput {
   memberId?: string;
   /** Sales: one service-catalogue item. */
   productId?: string;
+  /** Sales: only the lines one partner delivers. */
+  partnerId?: string;
   /** The card that filters the list: a pipeline stage, project state, renewal window or expense status. */
   state?: string;
 }
@@ -50,7 +52,7 @@ export async function salesPeople(scope: TabScope, f: Pick<CommandFilters, "team
 /** Choices for the team, member and product pickers, already limited to what this person may see. */
 export async function salesFilterOptions(scope: TabScope) {
   const teamWhere = scope.teamIds ? { id: { in: scope.teamIds } } : {};
-  const [teams, members, products] = await Promise.all([
+  const [teams, members, products, partners] = await Promise.all([
     prisma.salesTeam.findMany({ where: { active: true, ...teamWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     prisma.user.findMany({
       where: scope.teamIds ? { salesTeamId: { in: scope.teamIds } } : { OR: [{ salesTeamId: { not: null } }, { roles: { some: { role: { key: "sales" } } } }] },
@@ -58,6 +60,7 @@ export async function salesFilterOptions(scope: TabScope) {
       select: { id: true, name: true },
     }),
     prisma.serviceCatalogItem.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+    prisma.partner.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
-  return { teams, members, products };
+  return { teams, members, products, partners };
 }

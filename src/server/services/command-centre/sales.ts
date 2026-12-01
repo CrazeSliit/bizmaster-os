@@ -29,6 +29,8 @@ export interface ClosedSale {
   /** YYYY-MM-DD the sale was settled. */
   doneOn: string;
   value: Decimal;
+  /** The same value line by line: what was sold, and which partner delivers it. */
+  parts: { productId: string; partnerId: string | null; value: Decimal }[];
   products: { id: string; value: Decimal }[];
 }
 
@@ -69,7 +71,7 @@ export async function closedSales(r: Pick<DashboardRange, "fromKey" | "toKey">, 
   const ids = touched.map((t) => t.dealId!);
   if (!ids.length) return [];
   const [deals, invoices] = await Promise.all([
-    prisma.deal.findMany({ where: { id: { in: ids }, cancelledAt: null, opportunity: { owner: people } }, select: { id: true, opportunity: { select: { ownerId: true } }, lines: { select: { catalogItemId: true, lineTotal: true } } } }),
+    prisma.deal.findMany({ where: { id: { in: ids }, cancelledAt: null, opportunity: { owner: people } }, select: { id: true, opportunity: { select: { ownerId: true } }, lines: { select: { id: true, catalogItemId: true, lineTotal: true, partnerOrders: { where: { status: { not: "cancelled" } }, select: { partnerId: true }, take: 1 } } } } }),
     prisma.invoice.findMany({
       where: { dealId: { in: ids }, kind: { not: "recurring" }, status: { not: "void" } },
       select: {
@@ -92,17 +94,25 @@ export async function closedSales(r: Pick<DashboardRange, "fromKey" | "toKey">, 
     const doneOn = settledOn(inv);
     if (!doneOn || doneOn < r.fromKey || doneOn >= r.toKey) continue;
     const value = inv.reduce((t, i) => t.plus(roundMoney(i.subtotal.minus(i.discountTotal).minus(i.creditNotes.reduce((c, n) => c.plus(n.amount), dec(0))).times(i.fxRate))), dec(0));
-    out.push({ dealId: d.id, ownerId: d.opportunity.ownerId, doneOn, value, products: splitByLines(value, d.lines.map((l) => ({ productId: l.catalogItemId ?? OTHER_PRODUCT, amount: l.lineTotal }))) });
+    const line = new Map(d.lines.map((l) => [l.id, l]));
+    const parts = splitByLines(value, d.lines.map((l) => ({ productId: l.id, amount: l.lineTotal }))).map((x) => ({ productId: line.get(x.id)?.catalogItemId ?? OTHER_PRODUCT, partnerId: line.get(x.id)?.partnerOrders[0]?.partnerId ?? null, value: x.value }));
+    out.push({ dealId: d.id, ownerId: d.opportunity.ownerId, doneOn, value, parts, products: byProduct(parts) });
   }
   return out;
 }
 
-/** With a product filter, a sale is worth only that product's share, and sales without it drop out. */
-function onlyProduct(sales: ClosedSale[], productId: string | undefined): ClosedSale[] {
-  if (!productId) return sales;
+function byProduct(parts: ClosedSale["parts"]): ClosedSale["products"] {
+  const sums = new Map<string, Decimal>();
+  for (const p of parts) sums.set(p.productId, (sums.get(p.productId) ?? dec(0)).plus(p.value));
+  return [...sums].map(([id, value]) => ({ id, value }));
+}
+
+/** With a product or partner filter, a sale is worth only that share, and sales without it drop out. */
+function only(sales: ClosedSale[], f: Pick<CommandFilters, "productId" | "partnerId">): ClosedSale[] {
+  if (!f.productId && !f.partnerId) return sales;
   return sales.flatMap((s) => {
-    const part = s.products.find((p) => p.id === productId);
-    return part ? [{ ...s, value: part.value, products: [part] }] : [];
+    const parts = s.parts.filter((p) => (!f.productId || p.productId === f.productId) && (!f.partnerId || p.partnerId === f.partnerId));
+    return parts.length ? [{ ...s, parts, value: parts.reduce((t, p) => t.plus(p.value), dec(0)), products: byProduct(parts) }] : [];
   });
 }
 
@@ -118,8 +128,8 @@ export async function sales(actor: Actor, f: CommandFilters, now: Date = new Dat
     prisma.serviceCatalogItem.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
     salesFilterOptions(scope),
   ]);
-  const mine = onlyProduct(current, f.productId);
-  const before = onlyProduct(previous, f.productId);
+  const mine = only(current, f);
+  const before = only(previous, f);
   const byMonth = Map.groupBy(mine, (s) => s.doneOn.slice(0, 7));
   const beforeByMonth = Map.groupBy(before, (s) => s.doneOn.slice(0, 7));
   const total = (list: ClosedSale[] | undefined) => (list ?? []).reduce((t, s) => t.plus(s.value), dec(0));

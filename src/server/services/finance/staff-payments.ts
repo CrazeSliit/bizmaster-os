@@ -1,5 +1,6 @@
 /**
- * Pay entries for people (v1.1 guide 16H, E-67): commission, incentive and bonus.
+ * Pay entries for people (v1.1 guide 16H, E-67): commission, incentive and bonus; for partners (E-69) incentive
+ * and bonus only — their commission is the partner ledger's.
  *
  *  • salary and promotion are never entered here — they are read from payroll and the approved salary
  *    changes (HR-08), so nobody is paid the same thing twice
@@ -69,7 +70,9 @@ async function remind(tx: Tx, p: { id: string; version: number }, ownerId: strin
 }
 
 export const staffPaymentInput = z.object({
-  employeeId: z.string().min(1, "Choose the person"),
+  /** One of the two. */
+  employeeId: z.string().optional(),
+  partnerId: z.string().optional(),
   type: z.enum(["commission", "incentive", "bonus"], { message: "Choose the type" }),
   month: z.string().regex(MONTH, "Pick the month"),
   amount: z.string().regex(/^-?\d{1,9}(\.\d{1,2})?$/, "Enter the amount in LKR"),
@@ -77,9 +80,11 @@ export const staffPaymentInput = z.object({
   correctsId: z.string().optional(),
 });
 
-/** Sum of the live (not rejected) entries of one person, type and month. */
-async function liveTotal(db: Tx | typeof prisma, employeeId: string, type: StaffPaymentType, month: string): Promise<Decimal> {
-  const rows = await db.staffPayment.findMany({ where: { employeeId, type, month, status: { not: "rejected" } }, select: { amountEncrypted: true } });
+type Payee = { employeeId: string; partnerId: null } | { employeeId: null; partnerId: string };
+
+/** Sum of the live (not rejected) entries of one payee, type and month. */
+async function liveTotal(db: Tx | typeof prisma, who: Payee, type: StaffPaymentType, month: string): Promise<Decimal> {
+  const rows = await db.staffPayment.findMany({ where: { ...who, type, month, status: { not: "rejected" } }, select: { amountEncrypted: true } });
   return rows.reduce((t, r) => t.plus(amountOf(r)), dec(0));
 }
 
@@ -89,30 +94,34 @@ export async function createStaffPayment(actor: Actor, raw: z.input<typeof staff
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid entry", Object.fromEntries(p.error.issues.map((i) => [i.path.join(".") || "_", i.message])));
   const input = p.data;
   const amount = dec(input.amount);
+  if (!input.employeeId === !input.partnerId) throw new ValidationError("Choose the person or the partner.", { employeeId: "Required" });
+  const who: Payee = input.partnerId ? { employeeId: null, partnerId: input.partnerId } : { employeeId: input.employeeId!, partnerId: null };
+  if (who.partnerId && input.type === "commission") throw new ValidationError("Partner commission comes from the partner ledger.", { type: "Not for partners" });
   const corrects = input.correctsId ? await prisma.staffPayment.findUnique({ where: { id: input.correctsId } }) : null;
   if (input.correctsId && !corrects) throw new NotFoundError("The entry to correct was not found.");
-  if (corrects && (corrects.employeeId !== input.employeeId || corrects.type !== input.type || corrects.month !== input.month)) throw new ValidationError("A correction must be for the same person, type and month.");
+  if (corrects && (corrects.employeeId !== who.employeeId || corrects.partnerId !== who.partnerId || corrects.type !== input.type || corrects.month !== input.month)) throw new ValidationError("A correction must be for the same person, type and month.");
   if (corrects && !["approved", "paid"].includes(corrects.status)) throw new ValidationError("Only an approved or paid entry can be corrected; reject a waiting one instead.");
   if (amount.isZero() || (!corrects && amount.lt(0))) throw new ValidationError("Enter an amount above zero.", { amount: "Invalid" });
-  const employee = await prisma.employee.findFirst({ where: { id: input.employeeId, status: { not: "candidate" } }, select: { id: true, joinDate: true, exitDate: true, userId: true } });
-  if (!employee) throw new ValidationError("Choose a person from the employee list.", { employeeId: "Not found" });
-  if (input.month < employee.joinDate.toISOString().slice(0, 7)) throw new ValidationError("This person hadn't joined in that month.", { month: "Too early" });
+  const employee = who.employeeId ? await prisma.employee.findFirst({ where: { id: who.employeeId, status: { not: "candidate" } }, select: { joinDate: true, userId: true } }) : null;
+  const known = who.partnerId ? await prisma.partner.findUnique({ where: { id: who.partnerId }, select: { id: true } }) : employee;
+  if (!known) throw new ValidationError("Choose a person or partner from the list.", { employeeId: "Not found" });
+  if (employee && input.month < employee.joinDate.toISOString().slice(0, 7)) throw new ValidationError("This person hadn't joined in that month.", { month: "Too early" });
   if (input.month > toDateKey(now, TIME_ZONE).slice(0, 7)) throw new ValidationError("The month hasn't started yet.", { month: "Too late" });
   await assertPeriodOpen(prisma, dateOnly(`${input.month}-01`));
   const { approvalLimit } = await getSetting(prisma, "finance.staffPay");
 
   return prisma.$transaction(async (tx) => {
     // One writer per person and month at a time, so two submits can't both pass the checks below.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`staff-payment:${input.employeeId}:${input.month}`}))`;
-    const same = await tx.staffPayment.findMany({ where: { employeeId: input.employeeId, type: input.type, month: input.month, reason: input.reason, status: { not: "rejected" }, correctsId: corrects?.id ?? null }, select: { amountEncrypted: true } });
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`staff-payment:${who.employeeId ?? who.partnerId}:${input.month}`}))`;
+    const same = await tx.staffPayment.findMany({ where: { ...who, type: input.type, month: input.month, reason: input.reason, status: { not: "rejected" }, correctsId: corrects?.id ?? null }, select: { amountEncrypted: true } });
     if (same.some((s) => amountOf(s).eq(amount))) throw new ValidationError("The same entry already exists for this person and month. Change the reason if it really is a second one.");
-    if (amount.lt(0) && (await liveTotal(tx, input.employeeId, input.type, input.month)).plus(amount).lt(0)) throw new ValidationError("The correction is larger than what was entered.", { amount: "Too large" });
-    const reviewer = await nextPerson(tx, "finance", [user.userId, ...(employee.userId ? [employee.userId] : [])]);
+    if (amount.lt(0) && (await liveTotal(tx, who, input.type, input.month)).plus(amount).lt(0)) throw new ValidationError("The correction is larger than what was entered.", { amount: "Too large" });
+    const reviewer = await nextPerson(tx, "finance", [user.userId, ...(employee?.userId ? [employee.userId] : [])]);
     if (!reviewer) throw new ValidationError("Nobody else can approve this entry. Add a second Finance person or Owner first.");
     const cal = await loadCalendar(tx);
     const row = await tx.staffPayment.create({
       data: {
-        employeeId: input.employeeId,
+        ...who,
         type: input.type,
         month: input.month,
         amountEncrypted: encryptField(amount.toFixed(2)),
@@ -126,7 +135,7 @@ export async function createStaffPayment(actor: Actor, raw: z.input<typeof staff
       },
     });
     await remind(tx, row, reviewer, "A pay entry is waiting for your approval", now);
-    await writeAudit(tx, { actor, action: "staff_payment.create", entityType: ENTITY, entityId: row.id, sensitivity: "hr", after: { employeeId: row.employeeId, type: row.type, month: row.month, ownerRequired: row.ownerRequired, correctsId: row.correctsId } });
+    await writeAudit(tx, { actor, action: "staff_payment.create", entityType: ENTITY, entityId: row.id, sensitivity: "hr", after: { employeeId: row.employeeId, partnerId: row.partnerId, type: row.type, month: row.month, ownerRequired: row.ownerRequired, correctsId: row.correctsId } });
     await emitEvent(tx, { type: "staff_payment.created", entityType: ENTITY, entityId: row.id, actor, payload: { month: row.month } });
     return row;
   });
@@ -144,7 +153,7 @@ async function requireDecider(actor: Actor, id: string, action: string) {
   const row = await load(id);
   if (row.status !== "pending_finance" && row.status !== "pending_owner") throw new ValidationError(`This entry is already ${PAY_STATUS_LABELS[row.status].toLowerCase()}.`);
   if (row.createdById === user.userId) return refuse(user, action, id, "You can't approve an entry you made.");
-  if (row.employee.userId === user.userId) return refuse(user, action, id, "You can't approve your own pay.");
+  if (row.employee?.userId === user.userId) return refuse(user, action, id, "You can't approve your own pay.");
   if (row.status === "pending_owner" && !user.isOwner) return refuse(user, action, id, "This entry needs the CEO.");
   return { user, row };
 }
@@ -156,8 +165,8 @@ export async function approveStaffPayment(actor: Actor, id: string, version: num
   const ownerDone = user.isOwner || !row.ownerRequired || (await userIsOwner(row.createdById));
   return prisma.$transaction(async (tx) => {
     const next = ownerDone ? "approved" : "pending_owner";
-    const exclude = [row.createdById, user.userId, ...(row.employee.userId ? [row.employee.userId] : [])];
-    const to = next === "pending_owner" ? await nextPerson(tx, "owner", exclude) : ((await nextPerson(tx, "finance", row.employee.userId ? [row.employee.userId] : [])) ?? user.userId);
+    const exclude = [row.createdById, user.userId, ...(row.employee?.userId ? [row.employee.userId] : [])];
+    const to = next === "pending_owner" ? await nextPerson(tx, "owner", exclude) : ((await nextPerson(tx, "finance", row.employee?.userId ? [row.employee.userId] : [])) ?? user.userId);
     if (!to) throw new ValidationError("No Owner can approve this entry. Add a second Owner first.");
     const cal = await loadCalendar(tx);
     const res = await tx.staffPayment.updateMany({
@@ -204,7 +213,7 @@ export async function markStaffPaymentPaid(actor: Actor, id: string, input: { pa
   requireStepUp(user, now);
   const row = await load(id);
   if (row.status !== "approved") throw new ValidationError(`Only an approved entry can be paid; this one is ${PAY_STATUS_LABELS[row.status].toLowerCase()}.`);
-  if (row.employee.userId === user.userId) return refuse(user, "staff_payment.pay", id, "Someone else must record your own pay.");
+  if (row.employee?.userId === user.userId) return refuse(user, "staff_payment.pay", id, "Someone else must record your own pay.");
   if (input.via !== "payroll" && input.via !== "payout") throw new ValidationError("Choose payroll run or payout.", { via: "Required" });
   if (!isDateKey(input.paidOn) || input.paidOn > toDateKey(now, TIME_ZONE)) throw new ValidationError("Enter the date it was paid.", { paidOn: "Invalid" });
   await assertPeriodOpen(prisma, dateOnly(input.paidOn));

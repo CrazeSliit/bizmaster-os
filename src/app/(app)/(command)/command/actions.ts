@@ -32,7 +32,7 @@ export async function exportCommandAction(_: ActionState | null, fd: FormData): 
       const view = str(fd, "view");
       if (!isCommandTab(tab)) throw new ValidationError("Unknown tab.");
       const opt = (k: string) => str(fd, k) || undefined;
-      const file = await exportTab(actor, tab, isBusinessView(view) ? view : "performance", { period: opt("period"), from: opt("from"), to: opt("to"), teamId: opt("team"), memberId: opt("member"), productId: opt("product"), state: opt("state") }, str(fd, "format"));
+      const file = await exportTab(actor, tab, isBusinessView(view) ? view : "performance", { period: opt("period"), from: opt("from"), to: opt("to"), teamId: opt("team"), memberId: opt("member"), productId: opt("product"), partnerId: opt("partner"), state: opt("state") }, str(fd, "format"));
       return { message: "The download has started. This export is recorded in the audit log.", data: file };
     },
     { routeKey: "command.home" },

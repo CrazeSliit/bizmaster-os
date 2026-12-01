@@ -287,10 +287,10 @@ describe("16A access by role", () => {
   it("shows each role its own tabs", async () => {
     const t = await team();
     const tabs = async (id: string) => visibleTabs(await actorFor(id, { now: NOW }));
-    expect(await visibleTabs(t.owner.actor)).toEqual(["pipeline", "business", "operation", "clients", "hr", "finance", "renewals", "expenses"]);
-    expect(await visibleTabs(t.ops.actor)).toEqual(["pipeline", "business", "operation", "clients", "renewals"]);
+    expect(await visibleTabs(t.owner.actor)).toEqual(["pipeline", "business", "operation", "clients", "partners", "hr", "finance", "renewals", "expenses"]);
+    expect(await visibleTabs(t.ops.actor)).toEqual(["today", "pipeline", "business", "operation", "clients", "partners", "renewals"]);
     expect(await visibleTabs(t.hr.actor)).toEqual(["hr"]);
-    expect(await visibleTabs(t.finance.actor)).toEqual(["finance", "expenses"]);
+    expect(await visibleTabs(t.finance.actor)).toEqual(["partners", "finance", "expenses"]);
     expect(await tabs(t.a1.id)).toEqual(["pipeline", "business"]);
     expect(await tabs(t.a2.id)).toEqual([]);
     const pm = await userWithActor(["project_team"], { now: NOW });

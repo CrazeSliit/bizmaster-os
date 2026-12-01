@@ -13,6 +13,7 @@ export interface CommandParams {
   team?: string;
   member?: string;
   product?: string;
+  partner?: string;
   state?: string;
 }
 
@@ -28,10 +29,10 @@ interface Option {
 }
 
 /** The shared filters (16A) as a plain GET form: it works without JavaScript and every view has its own link. */
-export function FilterBar({ params, periods, teams, members, products }: { params: CommandParams; periods: { key: string; label: string }[]; teams?: Option[]; members?: Option[]; products?: Option[] }) {
+export function FilterBar({ params, periods, teams, members, products, partners }: { params: CommandParams; periods: { key: string; label: string }[]; teams?: Option[]; members?: Option[]; products?: Option[]; partners?: Option[] }) {
   const period = params.period ?? "ytd";
   const known = period === "custom" || periods.some((p) => p.key === period);
-  const pick = (name: "team" | "member" | "product", label: string, all: string, options: Option[]) => (
+  const pick = (name: "team" | "member" | "product" | "partner", label: string, all: string, options: Option[]) => (
     <Field label={label} htmlFor={`f-${name}`}>
       <Select id={`f-${name}`} name={name} defaultValue={params[name] ?? ""}>
         <option value="">{all}</option>
@@ -67,6 +68,7 @@ export function FilterBar({ params, periods, teams, members, products }: { param
         {teams && pick("team", "Team", "All teams", teams)}
         {members && pick("member", "Member", "All members", members)}
         {products && pick("product", "Product", "All products", products)}
+        {partners && partners.length > 0 && pick("partner", "Partner", "All partners", partners)}
         <div>
           <Button type="submit">Apply</Button>
         </div>
