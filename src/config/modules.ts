@@ -60,7 +60,8 @@ export type IconName =
   | "key"
   | "scroll-text"
   | "route"
-  | "bell";
+  | "bell"
+  | "trophy";
 
 /** Build milestones from Section 15. */
 export type Milestone = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "M8" | "M9" | "M10";
@@ -197,6 +198,20 @@ export const MODULES: ModuleDef[] = [
         emptyState: {
           title: "No approvals waiting.",
           nextAction: "Approval requests from expenses, discounts and payroll will arrive here.",
+        },
+      },
+      {
+        key: "command.ranking",
+        access: { everyone: true },
+        href: "/ranking",
+        label: "Sales ranking",
+        icon: "trophy",
+        milestone: "M3",
+        requirements: ["E-75"],
+        purpose: "Who sells best: won deals whose advance the client has paid, for everyone to see.",
+        emptyState: {
+          title: "No salespeople yet.",
+          nextAction: "Invite the sales team in Admin > Users and give them the Sales role.",
         },
       },
     ],

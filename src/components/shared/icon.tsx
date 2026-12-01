@@ -42,6 +42,7 @@ import {
   Target,
   TrendingUp,
   TriangleAlert,
+  Trophy,
   Truck,
   UserCog,
   UserPlus,
@@ -105,6 +106,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   "scroll-text": ScrollText,
   route: Route,
   bell: Bell,
+  trophy: Trophy,
 };
 
 export function Icon({ name, ...props }: { name: IconName } & LucideProps) {

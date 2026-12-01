@@ -1,5 +1,11 @@
 # Changelog
 
+## Sales ranking (2026-12-01)
+
+DECISIONS.md E-75. **Command Centre > Sales ranking** (`/ranking`), open to everyone: salespeople by successes, with their sales
+value, for this month, quarter, year or all time. A success is a won deal whose advance the client has paid. No client
+names or deals are shown. No database change. Tests: `tests/integration/ranking.test.ts` (6).
+
 ## Old files and readable download errors (2026-12-01)
 
 DECISIONS.md E-74. A file saved before 29 November 12:58 could not be opened on Netlify ("500"): it is on the disk of the
