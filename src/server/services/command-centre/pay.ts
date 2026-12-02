@@ -31,7 +31,7 @@ import { closedSales } from "@/server/services/command-centre/sales";
 import { PAY_STATUS_LABELS, PAY_TYPE_LABELS, amountOf } from "@/server/services/finance/staff-payments";
 import { readPay } from "@/server/services/hr/compensation";
 import { getSetting } from "@/server/services/settings";
-import { PAY_TEAM_KEYS, PAY_TEAM_LABELS, SPLIT_SHARE_LABELS, SPLIT_TEAM_LABELS, addMonths, allocate, hrTeam, monthLabel, rupees, splitStatus, type PayTeam, type ReportTable, type SplitShare } from "@/lib/command";
+import { PAY_TEAM_KEYS, PAY_TEAM_LABELS, SPLIT_SHARE_LABELS, SPLIT_TEAM_LABELS, addMonths, allocate, monthLabel, payTeam, rupees, splitStatus, type PayTeam, type ReportTable, type SplitShare } from "@/lib/command";
 import { dec, roundMoney, type Decimal } from "@/lib/money";
 import { dateOnly } from "@/lib/periods";
 import { TIME_ZONE } from "@/config/brand";
@@ -41,12 +41,6 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TYPES: StaffPaymentType[] = ["commission", "incentive", "bonus"];
 /** In the order of the owner's structure (E-77): salesperson, management, operation, partners. */
 export const PAY_TEAMS = PAY_TEAM_KEYS.map((key) => ({ key, label: PAY_TEAM_LABELS[key] }));
-
-/** Sales people are Sales, the HR tab's Management team is Management (E-76), everyone else is Operation. */
-export function payTeam(inSalesTeam: boolean, department: string): Exclude<PayTeam, "partner"> {
-  const t = hrTeam(inSalesTeam, department);
-  return t === "sales" || t === "management" ? t : "operation";
-}
 
 interface PayRow {
   id: string;

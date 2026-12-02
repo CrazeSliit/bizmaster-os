@@ -430,6 +430,21 @@ export const SPLIT_TEAM_LABELS: Record<PayTeam, string> = {
   partner: "Partner commission",
 };
 
+/** Sales people are Sales, the HR tab's Management team is Management (E-76), everyone else is Operation. */
+export function payTeam(inSalesTeam: boolean, department: string): Exclude<PayTeam, "partner"> {
+  const t = hrTeam(inSalesTeam, department);
+  return t === "sales" || t === "management" ? t : "operation";
+}
+
+/** E-81: an amount shared equally, to the cent; the first people take the leftover cents, so the parts add up exactly. */
+export function splitEvenly(amount: Decimal, n: number): Decimal[] {
+  if (n <= 0) return [];
+  const cents = amount.times(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
+  const each = cents.dividedToIntegerBy(n);
+  const left = cents.minus(each.times(n)).toNumber();
+  return Array.from({ length: n }, (_, i) => each.plus(i < left ? 1 : 0).dividedBy(100));
+}
+
 /** E-77: a split group is set when it adds up to 100 %, and not set when it is all 0. Anything else is refused. */
 export function splitAddsUp(parts: number[]): boolean {
   const total = parts.reduce((t, p) => t + p, 0);

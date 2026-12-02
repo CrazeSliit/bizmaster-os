@@ -236,7 +236,7 @@ describe("16H E-77 where sales go", () => {
     const t = await team();
     await prisma.setting.create({ data: { key: "finance.staffPay", value: { commissionPct: 5, approvalLimit: 1000 } } });
     const r = await readSetting(prisma, "finance.staffPay");
-    expect([r.invalid, r.value]).toEqual([false, { commissionPct: 5, managementOrPct: 0, approvalLimit: 1000 }]);
+    expect([r.invalid, r.value]).toEqual([false, { commissionPct: 5, managementOrPct: 0, operationPct: 0, approvalLimit: 1000 }]);
     expect((await pay(t.f1.actor, {}, NOW)).managementOr).toBeNull();
   });
 });

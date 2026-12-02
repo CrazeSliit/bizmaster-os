@@ -7,6 +7,7 @@ import { prisma } from "@/server/db";
 import { getOpportunity } from "@/server/services/crm/pipeline";
 import { crmOwnerOptions } from "@/server/services/users";
 import { paymentBadgeForDeal } from "@/server/services/finance/payment-badge";
+import { dealInvoices } from "@/server/services/finance/invoices";
 import { PageHeader } from "@/components/shared/page-header";
 import { Disclosure } from "@/components/shared/disclosure";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -19,7 +20,10 @@ import { getSetting } from "@/server/services/settings";
 import { TIME_ZONE } from "@/config/brand";
 import { addDaysToKey, toDateKey } from "@/lib/workdays";
 import { PROPOSAL_STATUS } from "../../proposal-status";
-import { ActivityForm, LostForm, OpportunityFieldsForm, ProposalBuilder, ProposalStep, QualificationForm, ReopenForm, WonForm } from "../../forms";
+import { ActivityForm, IssueInvoiceForm, LostForm, MissingChecklist, OpportunityFieldsForm, ProposalBuilder, ProposalStep, QualificationForm, ReopenForm, WonForm } from "../../forms";
+
+const INVOICE_KIND_LABELS: Record<string, string> = { advance: "Advance", interim: "Interim", final: "Final", recurring: "Recurring" };
+const INVOICE_STATUS_LABELS: Record<string, string> = { draft: "Draft", ready: "Ready to issue", approved: "Issued", sent: "Sent, waiting for payment", partly_paid: "Part paid", paid: "Paid", overdue: "Overdue", void: "Void", written_off: "Written off" };
 
 export const metadata: Metadata = { title: "Opportunity" };
 
@@ -36,7 +40,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
   }
   const { opp, facts, lead, lostReason, canEdit } = data;
   const open = OPEN_STAGES.includes(opp.stage);
-  const [users, units, reasons, catalog, taxRates, rules, badge] = await Promise.all([
+  const [users, units, reasons, catalog, taxRates, rules, badge, billing] = await Promise.all([
     canEdit ? crmOwnerOptions(actor) : Promise.resolve([]),
     prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
     prisma.lostReason.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, label: true } }),
@@ -44,6 +48,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
     prisma.taxRate.findMany({ where: { active: true, appliesTo: "sales" }, orderBy: { name: "asc" } }),
     getSetting(prisma, "crm.rules"),
     opp.deal ? paymentBadgeForDeal(actor, opp.deal.id) : Promise.resolve(null),
+    opp.deal && !opp.deal.cancelledAt ? dealInvoices(actor, opp.deal.id) : Promise.resolve(null),
   ]);
   const contacts = opp.company.contacts.map((c) => ({ id: c.id, name: `${c.name}${c.isDecisionMaker ? " (decision-maker)" : ""}` }));
   // E-79: progress and the next step follow the board stages; a record in a stage that is off the board sits in its column.
@@ -148,6 +153,8 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 <p className="font-medium">To reach {STAGE_LABELS[nextStage]}:</p>
                 {readiness.missing.length === 0 ? (
                   <p className="text-muted-foreground">Ready — move it on the pipeline board.</p>
+                ) : canEdit ? (
+                  <MissingChecklist items={readiness.missing} />
                 ) : (
                   <ul className="mt-1 list-disc pl-5 text-muted-foreground">
                     {readiness.missing.map((m) => (
@@ -162,12 +169,12 @@ export default async function OpportunityPage({ params, searchParams }: { params
 
         {canEdit && open && (
           <>
-            <Disclosure title="Log an activity (call, meeting, visit, email, WhatsApp)" defaultOpen>
+            <Disclosure id="log-activity" title="Log an activity (call, meeting, visit, email, WhatsApp)" defaultOpen>
               <ActivityForm companyId={opp.companyId} opportunityId={opp.id} contacts={opp.company.contacts.map((c) => ({ id: c.id, name: c.name }))} />
             </Disclosure>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Card>
-                <CardHeader title="Qualification" description="Need, budget, decision-maker, timeline — all four to reach Qualified" />
+              <Card id="qualification" className="scroll-mt-24">
+                <CardHeader title="Qualification" description="Need, budget, decision-maker, timeline — all four, and the requirement under Edit details, to reach Qualified" />
                 <QualificationForm
                   id={opp.id}
                   version={opp.version}
@@ -203,7 +210,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 )}
               </Card>
             </div>
-            <Disclosure title={opp.proposals.length ? "Build a new proposal (use Revise on a sent one to keep its history)" : "Build a proposal from the service catalog"} icon="chevron">
+            <Disclosure id="build-proposal" title={opp.proposals.length ? "Build a new proposal (use Revise on a sent one to keep its history)" : "Build a proposal from the service catalog"} icon="chevron">
               <ProposalBuilder
                 mode="create"
                 opportunityId={opp.id}
@@ -213,7 +220,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 defaultValidUntil={defaultValidUntil}
               />
             </Disclosure>
-            <Disclosure title="Edit details" icon="chevron">
+            <Disclosure id="edit-details" title="Edit details" icon="chevron">
               <OpportunityFieldsForm
                 id={opp.id}
                 version={opp.version}
@@ -238,7 +245,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
               />
             </Disclosure>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Disclosure title="Mark won (contract + payment terms required)" icon="chevron">
+              <Disclosure title="Mark won (payment terms required, contract optional)" icon="chevron">
                 <WonForm id={opp.id} version={opp.version} catalog={catalogOptions} value={opp.potentialValue?.toString() ?? ""} currency={opp.currency} />
               </Disclosure>
               <Disclosure title="Mark lost" icon="chevron">
@@ -248,6 +255,32 @@ export default async function OpportunityPage({ params, searchParams }: { params
           </>
         )}
         {canEdit && opp.stage === "LOST" && <ReopenForm id={opp.id} />}
+
+        {billing && (
+          <Card>
+            <CardHeader title="Invoices" description="Made from the payment terms when the deal was won. Issue one to give it its number and email it to the client; Finance is told and records the payment when it arrives (E-80). Changes to an invoice go through Finance." />
+            {billing.invoices.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No invoice yet — they are being created from the payment terms. Refresh in a moment.</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {billing.invoices.map((inv) => {
+                  const label = inv.number ?? `${inv.scheduleLabel ?? INVOICE_KIND_LABELS[inv.kind]} (draft)`;
+                  return (
+                    <li key={inv.id} className="flex flex-col gap-2 rounded-xl border border-border p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                      <span>
+                        <span className="font-medium">{label}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {INVOICE_KIND_LABELS[inv.kind]} · {formatMoney(inv.total, inv.currency)} · due {inv.dueDate} · {INVOICE_STATUS_LABELS[inv.status] ?? inv.status}
+                        </span>
+                      </span>
+                      {billing.canIssue && inv.issuable && <IssueInvoiceForm id={inv.id} version={inv.version} label={label} opportunityId={opp.id} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        )}
 
         <Card>
           <CardHeader title="Activity" />

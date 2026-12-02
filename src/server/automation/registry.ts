@@ -1,5 +1,5 @@
 /**
- * The 16 system rules (Section 7.8): what each one does, which jobs / events
+ * The 17 system rules (Section 7.8, AUT-17 from E-81): what each one does, which jobs / events
  * implement it, which thresholds are editable, and a read-only dry run
  * (AUT-E2) that shows what it would do right now — without side effects.
  */
@@ -254,6 +254,23 @@ export const RULES: RuleDef[] = [
     preview: async () => {
       const last = await prisma.restoreTest.findFirst({ orderBy: { testedAt: "desc" } });
       return { summary: last ? `Last restore test ${last.testedAt.toISOString().slice(0, 10)} (${last.result}); next due ${last.nextDueAt.toISOString().slice(0, 10)}.` : "No restore test recorded yet — the admins get a task now.", items: [{ label: "System health", href: "/adoption/health" }] };
+    },
+  },
+  {
+    // E-81: records only — every entry waits for Finance (and the CEO above the limit); nothing is approved or paid.
+    key: "AUT-17",
+    actions: ["create_draft", "create_task", "notify"],
+    jobs: [],
+    events: ["payment.recorded"],
+    thresholds: [
+      { key: "commissionPct", label: "Salesperson commission (% of the paid part)", source: "setting", setting: "finance.staffPay", field: "commissionPct" },
+      { key: "managementOrPct", label: "Management OR commission (%)", source: "setting", setting: "finance.staffPay", field: "managementOrPct" },
+      { key: "operationPct", label: "Operation commission (%)", source: "setting", setting: "finance.staffPay", field: "operationPct" },
+    ],
+    implementation: ["src/server/services/finance/auto-commission.ts"],
+    preview: async () => {
+      const waiting = await prisma.staffPayment.count({ where: { reason: { startsWith: "Automatic commission:" }, status: { in: ["pending_finance", "pending_owner"] } } });
+      return { summary: `When Finance records a payment that settles a deal's advance, or the whole deal, commission entries for the salesperson, the management team and the operation team are created for approval. ${plural(waiting, "automatic entry")} waiting for approval now.`, items: [{ label: "Finance tab", href: "/command?tab=finance" }] };
     },
   },
 ];

@@ -12,6 +12,7 @@ import {
   createContactAction,
   createLeadAction,
   createProposalAction,
+  issueInvoiceAction,
   logActivityAction,
   markLostAction,
   markWonAction,
@@ -276,7 +277,7 @@ export function OpportunityFieldsForm({
           <Field label="Title" htmlFor="o-title">
             <Input id="o-title" name="title" defaultValue={values.title} required maxLength={200} />
           </Field>
-          <Field label="Requirement" htmlFor="o-req" hint="At least 30 characters to reach the Requirement stage">
+          <Field label="Requirement" htmlFor="o-req" hint="At least 30 characters — needed to reach Qualified">
             <Textarea id="o-req" name="requirement" defaultValue={values.requirement} />
           </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -339,9 +340,66 @@ export function OpportunityFieldsForm({
 
 type CatalogItem = LineCatalogItem;
 
+/** CRM-S3: where on the opportunity page each missing item of a stage move is filled in. */
+const MISSING_WHERE: Record<string, { section: string; field?: string; where: string }> = {
+  twoWay: { section: "log-activity", field: "twoWay", where: "Log an activity and tick the two-way box" },
+  need: { section: "qualification", field: "needText", where: "Qualification → Need" },
+  budget: { section: "qualification", field: "budgetText", where: "Qualification → Budget" },
+  decisionMaker: { section: "qualification", field: "decisionMakerText", where: "Qualification → Decision-maker" },
+  timeline: { section: "qualification", field: "timelineText", where: "Qualification → Timeline" },
+  requirement: { section: "edit-details", field: "requirement", where: "Edit details → Requirement" },
+  potentialValue: { section: "edit-details", field: "potentialValue", where: "Edit details → Potential value" },
+  expectedCloseDate: { section: "edit-details", field: "expectedCloseDate", where: "Edit details → Expected close" },
+  proposal: { section: "build-proposal", where: "Build a proposal, then send it" },
+};
+
+/** Open the section, scroll to it and put the cursor in the field. */
+function goTo(section: string, field?: string) {
+  const el = document.getElementById(section);
+  if (!el) return;
+  if (el instanceof HTMLDetailsElement) el.open = true;
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  const input = field ? el.querySelector<HTMLElement>(`[name="${field}"]`) : null;
+  input?.focus({ preventScroll: true });
+}
+
+/** What is missing, where it is filled in, and a button that takes you there. Items without a place are listed plainly. */
+export function MissingChecklist({ items }: { items: { key: string; message: string }[] }) {
+  return (
+    <ul className="mt-2 flex flex-col gap-2">
+      {items.map(({ key, message }) => {
+        const where = MISSING_WHERE[key];
+        return (
+          <li key={key} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              <span className="font-medium">{message}</span>
+              {where && <span className="block text-xs text-muted-foreground">{where.where}</span>}
+            </span>
+            {where && (
+              <Button type="button" size="sm" variant="outline" onClick={() => goTo(where.section, where.field)}>
+                Fill it in
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A blocked move: the checklist of everything that is missing. */
+function MissingList({ state }: { state: ActionState }) {
+  const items = Object.entries(state.fieldErrors ?? {}).map(([key, message]) => ({ key, message }));
+  return (
+    <Callout tone="danger" role="alert" title={`Not ready yet — ${items.length === 1 ? "this is" : `these ${items.length} are`} still missing:`}>
+      <MissingChecklist items={items} />
+    </Callout>
+  );
+}
+
 export function WonForm({ id, version, catalog, value, currency }: { id: string; version: number; catalog: CatalogItem[]; value: string; currency: string }) {
   return (
-    <ActionForm action={markWonAction} aria-label="Mark won">
+    <ActionForm action={markWonAction} aria-label="Mark won" showMessage={false}>
       {(state) => (
         <>
           <input type="hidden" name="id" value={id} />
@@ -364,7 +422,7 @@ export function WonForm({ id, version, catalog, value, currency }: { id: string;
           </div>
           <LineEditor catalog={catalog} initial={[]} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Signed contract (PDF)" htmlFor="won-contract" error={fieldError(state, "contract")}>
+            <Field label="Signed contract (PDF, optional)" htmlFor="won-contract" error={fieldError(state, "contract")}>
               <Input id="won-contract" name="contract" type="file" accept="application/pdf" className="py-2" />
             </Field>
             <Field label="…or a link to it (Drive)" htmlFor="won-url">
@@ -374,10 +432,28 @@ export function WonForm({ id, version, catalog, value, currency }: { id: string;
           <div>
             <SubmitButton>Mark won</SubmitButton>
           </div>
+          <FormOutcome state={state} />
         </>
       )}
     </ActionForm>
   );
+}
+
+/** The result of a stage form: success, the checklist of what is missing, or a plain error. */
+function FormOutcome({ state }: { state: ActionState | null }) {
+  if (!state || state.code === "step_up_required") return null;
+  if (state.ok)
+    return state.message ? (
+      <Callout tone="success" role="status">
+        {state.message}
+      </Callout>
+    ) : null;
+  if (Object.keys(state.fieldErrors ?? {}).some((k) => k in MISSING_WHERE)) return <MissingList state={state} />;
+  return state.error ? (
+    <Callout tone="danger" role="alert">
+      {state.error}
+    </Callout>
+  ) : null;
 }
 
 export function LostForm({ id, version, reasons }: { id: string; version: number; reasons: Option[] }) {
@@ -415,6 +491,20 @@ export function ReopenForm({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <div>
         <SubmitButton variant="outline">Reopen as a new opportunity</SubmitButton>
+      </div>
+    </ActionForm>
+  );
+}
+
+/** E-80: the salesperson issues a won deal's invoice as it was drafted from the payment terms. */
+export function IssueInvoiceForm({ id, version, label, opportunityId }: { id: string; version: number; label: string; opportunityId: string }) {
+  return (
+    <ActionForm action={issueInvoiceAction} aria-label={`Issue ${label}`}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="version" value={version} />
+      <input type="hidden" name="opportunityId" value={opportunityId} />
+      <div>
+        <SubmitButton size="sm">Issue and email to the client</SubmitButton>
       </div>
     </ActionForm>
   );

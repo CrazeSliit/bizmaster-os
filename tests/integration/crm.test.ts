@@ -223,7 +223,7 @@ describe("CRM-S5 / CRM-S6 follow-up, escalation and expiry", () => {
 });
 
 describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
-  it("WON without a contract is blocked; with it, the deal is created and deal.won emitted", async () => {
+  it("E-82 WON needs the payment terms, value and lines; the contract is optional and saved when given", async () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     await qualify(res.opportunityId, sales.actor);
@@ -236,14 +236,29 @@ describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
     await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00"));
     o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
     const won = { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], version: o.version };
-    const err = await markWon(sales.actor, o.id, won, null).catch((e) => e);
-    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["contract"]);
+    // Nothing sold or no value: still blocked.
+    const empty = await markWon(sales.actor, o.id, { ...won, finalValue: "0", lines: [] }, null).catch((e) => e);
+    expect(empty).toBeInstanceOf(Error);
     const deal = await markWon(sales.actor, o.id, won, PDF);
     expect(deal).toMatchObject({ paymentTerms: "50_50", outcome: "won" });
     expect(deal.contractFileId).toBeNull(); // re-read below
     const saved = await prisma.deal.findUniqueOrThrow({ where: { id: deal.id } });
     expect(saved.contractFileId).not.toBeNull();
     expect(await prisma.domainEvent.count({ where: { type: "deal.won", entityId: deal.id } })).toBe(1);
+    expect((await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).stage).toBe("WON");
+  });
+
+  it("E-82 WON without a contract creates the deal with none attached", async () => {
+    const { sales } = await team();
+    const res = await newLead(sales.actor);
+    await qualify(res.opportunityId, sales.actor);
+    let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
+    const p = await createProposal(sales.actor, o.id, { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" }, at("2026-11-26T10:00:00"));
+    await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00"));
+    o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
+    const deal = await markWon(sales.actor, o.id, { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], version: o.version }, null);
+    const saved = await prisma.deal.findUniqueOrThrow({ where: { id: deal.id } });
+    expect([saved.contractFileId, saved.contractUrl]).toEqual([null, null]);
     expect((await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).stage).toBe("WON");
   });
 

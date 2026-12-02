@@ -245,7 +245,7 @@ export const ADOPTION_ITEMS: { key: string; group: string; label: string }[] = [
   { key: "r90_roadmap", group: "review_day_90", label: "Adjust roadmap and targets" },
 ];
 
-/** 7.8 system rules AUT-1..16 — thresholds editable, cannot be deleted, Owner can disable. */
+/** 7.8 system rules AUT-1..16, and AUT-17 (E-81) — thresholds editable, cannot be deleted, Owner can disable. */
 export const AUTOMATION_RULES: { key: string; name: string; description: string; trigger: string; config: Record<string, number> }[] = [
   { key: "AUT-1", name: "New lead", description: "Assign sales owner › first-contact task › follow-up reminder › track outcome.", trigger: "lead.created", config: { firstContactWorkingDays: 1, escalateAfterWorkingHours: 4 } },
   { key: "AUT-2", name: "Meeting completed", description: "Prompt the organiser to log notes, next action and due date; remind if not logged in 1 working day.", trigger: "schedule:meetings", config: { promptAfterHours: 1, remindAfterWorkingDays: 1 } },
@@ -263,6 +263,7 @@ export const AUTOMATION_RULES: { key: string; name: string; description: string;
   { key: "AUT-14", name: "Month end", description: "Month-close checklist and the monthly review pack.", trigger: "schedule:month_end", config: {} },
   { key: "AUT-15", name: "Proposal validity expired", description: "Status Expired + task to the owner: renew or close.", trigger: "schedule:proposals", config: {} },
   { key: "AUT-16", name: "Restore test due", description: "Every 6 months: task to admins to test a backup restore.", trigger: "schedule:restore_test", config: { everyMonths: 6 } },
+  { key: "AUT-17", name: "Payment confirmed: commission", description: "Advance paid, and whole sale paid: commission entries for the salesperson, management (OR) and operation, waiting for approval (E-81).", trigger: "payment.recorded", config: {} },
 ];
 
 export async function seedModules(db: PrismaClient): Promise<void> {

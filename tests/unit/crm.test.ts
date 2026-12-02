@@ -62,6 +62,7 @@ describe("E-79 CRM-EXIT on the board", () => {
     expect(checkStageMove("REQUIREMENT", "NEW_LEAD", none)).toEqual({ allowed: true, missing: [], backward: true });
     expect(checkStageMove("NEGOTIATION", "QUALIFIED", none).backward).toBe(true);
     expect(keys("WON", "NEW_LEAD", qualified)).toEqual(["closed"]);
-    expect(keys("NEGOTIATION", "WON", { ...qualified, hasSentProposal: true })).toEqual(["contract", "paymentTerms", "finalValue", "lines"]);
+    // E-82: the contract is optional.
+    expect(keys("NEGOTIATION", "WON", { ...qualified, hasSentProposal: true })).toEqual(["paymentTerms", "finalValue", "lines"]);
   });
 });

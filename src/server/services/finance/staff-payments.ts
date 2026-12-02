@@ -17,7 +17,7 @@ import { writeAudit } from "@/server/audit/logger";
 import { emitEvent } from "@/server/events/outbox";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { requireStepUp } from "@/server/policies/access";
-import type { Actor, UserActor } from "@/server/policies/actor";
+import { systemActor, type Actor, type UserActor } from "@/server/policies/actor";
 import { requireTab } from "@/server/policies/command";
 import { decryptField, encryptField } from "@/server/security/crypto";
 import { loadCalendar } from "@/server/services/calendar";
@@ -38,6 +38,9 @@ export const PAY_TYPE_LABELS: Record<StaffPaymentType, string> = { commission: "
 export const PAY_STATUS_LABELS: Record<string, string> = { pending_finance: "Waiting for Finance", pending_owner: "Waiting for the CEO", approved: "Approved, not paid", paid: "Paid", rejected: "Rejected" };
 
 export const amountOf = (p: Pick<StaffPayment, "amountEncrypted">): Decimal => dec(decryptField(p.amountEncrypted));
+
+/** E-81: the reason of every commission entry the system makes; people can't start a reason with it. */
+export const AUTO_REASON = "Automatic commission:";
 
 /** A bonus always needs the CEO; anything else does above the limit. A correction is measured by its size, not its sign. */
 export function needsOwner(type: StaffPaymentType, amount: Decimal, limit: number): boolean {
@@ -94,6 +97,7 @@ export async function createStaffPayment(actor: Actor, raw: z.input<typeof staff
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid entry", Object.fromEntries(p.error.issues.map((i) => [i.path.join(".") || "_", i.message])));
   const input = p.data;
   const amount = dec(input.amount);
+  if (input.reason.toLowerCase().startsWith(AUTO_REASON.toLowerCase())) throw new ValidationError("That reason is kept for the system's own entries. Write your own.", { reason: "Write your own" });
   if (!input.employeeId === !input.partnerId) throw new ValidationError("Choose the person or the partner.", { employeeId: "Required" });
   const who: Payee = input.partnerId ? { employeeId: null, partnerId: input.partnerId } : { employeeId: input.employeeId!, partnerId: null };
   if (who.partnerId && input.type === "commission") throw new ValidationError("Partner commission comes from the partner ledger.", { type: "Not for partners" });
@@ -141,6 +145,40 @@ export async function createStaffPayment(actor: Actor, raw: z.input<typeof staff
   });
 }
 
+/**
+ * E-81: a commission entry the system makes when Finance confirms a payment. It waits for approval like any
+ * other: Finance, then the CEO above the limit; the person who recorded the payment counts as its maker, so
+ * someone else approves it (and an Owner who recorded it has given the CEO's agreement, as for any entry an
+ * Owner makes). Nothing is approved or paid here (P-4).
+ */
+export async function createAutomaticCommissionTx(tx: Tx, input: { employeeId: string; employeeUserId: string | null; month: string; amount: Decimal; reason: string; madeById: string; approvalLimit: number }, now: Date) {
+  const reason = `${AUTO_REASON} ${input.reason}`.slice(0, 300);
+  const who = { employeeId: input.employeeId, partnerId: null };
+  // The same entry is made once, however often the payment's event is handled.
+  if (await tx.staffPayment.findFirst({ where: { ...who, type: "commission", month: input.month, reason }, select: { id: true } })) return null;
+  const exclude = [input.madeById, ...(input.employeeUserId ? [input.employeeUserId] : [])];
+  const reviewer = (await nextPerson(tx, "finance", exclude)) ?? (await nextPerson(tx, "owner", input.employeeUserId ? [input.employeeUserId] : [])) ?? input.madeById;
+  const cal = await loadCalendar(tx);
+  const row = await tx.staffPayment.create({
+    data: {
+      ...who,
+      type: "commission",
+      month: input.month,
+      amountEncrypted: encryptField(input.amount.toFixed(2)),
+      reason,
+      ownerRequired: needsOwner("commission", input.amount, input.approvalLimit),
+      createdById: input.madeById,
+      ownerId: reviewer,
+      nextAction: "Approve or reject the pay entry",
+      nextActionDueAt: addWorkingDays(now, 2, cal),
+    },
+  });
+  await remind(tx, row, reviewer, "A pay entry is waiting for your approval", now);
+  await writeAudit(tx, { actor: systemActor("finance.commission"), action: "staff_payment.create", entityType: ENTITY, entityId: row.id, sensitivity: "hr", after: { employeeId: row.employeeId, type: row.type, month: row.month, ownerRequired: row.ownerRequired, automatic: true } });
+  await emitEvent(tx, { type: "staff_payment.created", entityType: ENTITY, entityId: row.id, actor: systemActor("finance.commission"), payload: { month: row.month } });
+  return row;
+}
+
 async function load(id: string) {
   const row = await prisma.staffPayment.findUnique({ where: { id }, include: { employee: { select: { userId: true } } } });
   if (!row) throw new NotFoundError("Pay entry not found.");
@@ -162,6 +200,7 @@ export async function approveStaffPayment(actor: Actor, id: string, version: num
   const { user, row } = await requireDecider(actor, id, "staff_payment.approve");
   requireStepUp(user, now);
   // An Owner's approval counts for both steps; an entry the Owner made has the CEO's agreement already.
+  // E-81: an automatic entry's maker is whoever recorded the payment, so the same holds for it.
   const ownerDone = user.isOwner || !row.ownerRequired || (await userIsOwner(row.createdById));
   return prisma.$transaction(async (tx) => {
     const next = ownerDone ? "approved" : "pending_owner";

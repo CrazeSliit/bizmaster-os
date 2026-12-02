@@ -18,6 +18,7 @@ import {
   updateOpportunity,
 } from "@/server/services/crm/pipeline";
 import { createProposal, decideProposal, requestDiscountApproval, reviseProposal, sendProposal, updateDraft } from "@/server/services/crm/proposals";
+import { issueDealInvoice } from "@/server/services/finance/invoices";
 import type { ActionState } from "@/lib/action-state";
 
 /** Every ticked value of a checkbox group, in the order the options appear on screen. */
@@ -191,6 +192,20 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
     ROUTE,
   );
   if (res.ok) refresh(`/crm/opportunities/${id}`);
+  return res;
+}
+
+/** E-80: issue a won deal's invoice (INV number, PDF, email) — Finance is told and confirms the money. */
+export async function issueInvoiceAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const r = await issueDealInvoice(actor, str(fd, "id"), int(fd, "version"));
+      return `Invoice ${r.number} issued${r.emailed ? ` and emailed to ${r.recipient}` : r.recipient ? " (email is not set up — send the PDF yourself)" : " (no client email on file — send the PDF yourself)"}. Finance has been told.`;
+    },
+    ROUTE,
+  );
+  if (res.ok) refresh("/finance/invoices", `/crm/opportunities/${str(fd, "opportunityId")}`);
   return res;
 }
 

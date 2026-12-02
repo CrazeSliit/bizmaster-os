@@ -89,8 +89,8 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
   },
   {
     key: "finance.staffPay",
-    description: "Sales commission is suggested as this share of each person's sales fully paid in the month, before tax; Management OR commission as this share of all of them, for the management team together (0 = no suggestion). Pay entries above the limit also need the CEO (0 = every entry); bonuses always do.",
-    fields: [pct("commissionPct", "Commission on sales"), pct("managementOrPct", "Management OR commission on sales"), { name: "approvalLimit", label: "CEO approval above (LKR)", kind: "number" }],
+    description: "When Finance records the advance, and again the full payment, of a sale, commission entries are made for approval (AUT-17): the salesperson gets the first %, the management team shares the OR %, the operation team shares the operation % — each of the part paid, before tax (0 = no entry). Pay entries above the limit also need the CEO (0 = every entry); bonuses always do.",
+    fields: [pct("commissionPct", "Salesperson commission on sales"), pct("managementOrPct", "Management OR commission on sales"), pct("operationPct", "Operation commission on sales"), { name: "approvalLimit", label: "CEO approval above (LKR)", kind: "number" }],
   },
   {
     key: "finance.salesSplit",

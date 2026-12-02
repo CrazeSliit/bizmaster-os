@@ -595,7 +595,7 @@ export const wonInput = z.object({
   version: z.number().int().min(1),
 });
 
-/** CRM-S7: WON needs contract + payment terms + final value + lines; emits deal.won (OPS-01, AUT-4). */
+/** CRM-S7: WON needs payment terms + final value + lines, and a contract when there is one (E-82); emits deal.won (OPS-01, AUT-4). */
 export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonInput>, contract: { name: string; bytes: Buffer } | null, now: Date = new Date()) {
   const user = await requireCrmEdit(actor, { action: "opportunity.won", entityId: id });
   const p = wonInput.safeParse(raw);
@@ -606,7 +606,6 @@ export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonI
   const facts = await stageFacts(prisma, opp);
   const check = checkStageMove(opp.stage, "WON", {
     ...facts,
-    contractCaptured: !!contract || !!input.contractUrl,
     paymentTermsCaptured: true,
     finalValueCaptured: Number(input.finalValue) > 0,
     linesCaptured: input.lines.length > 0,

@@ -126,7 +126,13 @@ export const SETTING_SCHEMAS = {
    * E-67: suggested commission as a share of sales value, and the LKR amount above which the CEO approves too (0 = every entry).
    * E-77: the management team's overriding (OR) commission, suggested as a share of all sales; stored values from before it read as 0.
    */
-  "finance.staffPay": z.object({ commissionPct: z.number().min(0).max(100), managementOrPct: z.number().min(0).max(100).default(0), approvalLimit: z.number().min(0).max(1_000_000_000) }),
+  "finance.staffPay": z.object({
+    commissionPct: z.number().min(0).max(100),
+    managementOrPct: z.number().min(0).max(100).default(0),
+    /** E-81: the operation team's commission, shared equally; stored values from before it read as 0. */
+    operationPct: z.number().min(0).max(100).default(0),
+    approvalLimit: z.number().min(0).max(1_000_000_000),
+  }),
   /** E-77: where a month's sales go — Company / Sales / Expenses, then the Sales share by team. Each group adds up to 100, or is all 0 (not set). */
   "finance.salesSplit": z
     .object({
@@ -185,7 +191,7 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   // urgent 4 working hours · high 1 working day · normal 3 · low 5 (9-hour days).
   "ops.slaHours": { urgent: 4, high: 9, normal: 27, low: 45 },
   "command.dashboard": { financialYearStartMonth: 1 },
-  "finance.staffPay": { commissionPct: 0, managementOrPct: 0, approvalLimit: 0 },
+  "finance.staffPay": { commissionPct: 0, managementOrPct: 0, operationPct: 0, approvalLimit: 0 },
   // None preset (E-77): the owner sets the split; until then the Finance tab shows actual figures only.
   "finance.salesSplit": { companyPct: 0, salesPct: 0, expensesPct: 0, salesTeamPct: 0, managementPct: 0, operationPct: 0, partnerPct: 0 },
 };

@@ -1,5 +1,26 @@
 # Changelog
 
+## Mark won without a contract (2026-12-02)
+
+DECISIONS.md E-82. **Mark won** no longer requires the signed contract. Payment terms, the final value and the services
+sold are still required. Attach the contract (PDF or Drive link) when you have it. No database change.
+
+When something is still missing, Mark won (and the Stage card) now lists each item with where it is filled in and a
+**Fill it in** button that opens that section and puts the cursor in the field, instead of one long "Not yet: …" line.
+
+## From Mark won to commission (2026-12-02)
+
+DECISIONS.md E-80, E-81. After **Mark won**, the opportunity page lists the deal's invoices. The salesperson presses
+**Issue and email to the client** (authenticator code needed): the invoice gets its number and goes to the client, and
+Finance is told, with a task to confirm the money. When Finance records the payment of the **advance**, and later the
+**full payment**, commission entries are made for approval:
+
+- Salesperson: Commission %. Management team: Management OR %, shared equally. Operation team: Operation commission %,
+  shared equally. All of the part paid, before tax. Partner commission comes from each partner's terms, as before.
+- **Set up (Owner):** Settings > Commission and pay approval (the new field is Operation commission on sales). 0 = none.
+- Entries wait for Finance (and the CEO above the limit). Incentives are still entered by hand.
+- New automation rule AUT-17 (Admin > Automations): run `pnpm db:seed` once so it shows there. No database change.
+
 ## A shorter CRM board (2026-12-02)
 
 DECISIONS.md E-79. The pipeline board at **CRM** has four columns: New lead, Qualified, Proposal / quotation and Negotiation.

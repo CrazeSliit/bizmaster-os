@@ -1,7 +1,8 @@
 /** Command Centre v2 pure rules (v1.1 guide, pages 16A–16G). */
 import { describe, expect, it } from "vitest";
-import { PIPELINE_STEPS, PIPELINE_STEP_STAGES, RENEWAL_WINDOWS, TEN_STAGES, allocate, pipelineStep, daysBetween, expenseState, funnelStep, hrTeam, instalmentKind, isSaleDone, monthsIn, percent, projectState, reached, renewalWindow, resolveRange, rupees, splitAddsUp, splitStatus, tenStage, yearToDate, type FunnelFacts, type FunnelInvoice, type StageEvents } from "@/lib/command";
+import { PIPELINE_STEPS, PIPELINE_STEP_STAGES, RENEWAL_WINDOWS, TEN_STAGES, allocate, payTeam, pipelineStep, splitEvenly, daysBetween, expenseState, funnelStep, hrTeam, instalmentKind, isSaleDone, monthsIn, percent, projectState, reached, renewalWindow, resolveRange, rupees, splitAddsUp, splitStatus, tenStage, yearToDate, type FunnelFacts, type FunnelInvoice, type StageEvents } from "@/lib/command";
 import { dec } from "@/lib/money";
+import { commissionShares } from "@/server/services/finance/auto-commission";
 
 const NOW = new Date("2026-11-27T10:00:00+05:30");
 const inv = (kind: FunnelInvoice["kind"], status: string, issued = true): FunnelInvoice => ({ kind, status, issued });
@@ -178,6 +179,28 @@ describe("p.14 E-78 the owner's pipeline steps", () => {
     expect(pipelineStep("accepted", false)).toBe("sale_confirmed");
     expect(pipelineStep("payment_done", true)).toBe("advance_paid");
     expect(pipelineStep("quotation_sent", true)).toBe("follow_up");
+  });
+});
+
+describe("16H E-81 automatic commission rules", () => {
+  it("splits an amount equally to the cent, the parts adding up exactly", () => {
+    expect(splitEvenly(dec("1000"), 3).map(String)).toEqual(["333.34", "333.33", "333.33"]);
+    expect(splitEvenly(dec("0.05"), 2).map(String)).toEqual(["0.03", "0.02"]);
+    expect(splitEvenly(dec("10"), 0)).toEqual([]);
+  });
+
+  it("puts management in its own pay team and everyone else outside sales in operation", () => {
+    expect(payTeam(true, "Management")).toBe("sales");
+    expect(payTeam(false, "Management")).toBe("management");
+    expect(payTeam(false, "Admin")).toBe("operation");
+    expect(payTeam(false, "Development")).toBe("operation");
+  });
+
+  it("gives the salesperson their %, shares the management and operation % equally, and skips 0 %", () => {
+    const people = { salesperson: { id: "s", userId: "u" }, management: [{ id: "m1", userId: null }, { id: "m2", userId: null }], operation: [{ id: "o1", userId: null }] };
+    const shares = commissionShares(dec("100000"), { commissionPct: 5, managementOrPct: 2, operationPct: 0 }, people);
+    expect(shares.map((s) => [s.employeeId, s.amount.toFixed(2)])).toEqual([["s", "5000.00"], ["m1", "1000.00"], ["m2", "1000.00"]]);
+    expect(commissionShares(dec("100000"), { commissionPct: 5, managementOrPct: 0, operationPct: 0 }, { ...people, salesperson: null })).toEqual([]);
   });
 });
 

@@ -88,8 +88,7 @@ export interface StageFacts {
   potentialValue?: string | null;
   expectedCloseDate?: string | null;
   hasSentProposal: boolean;
-  /** For WON (checked by the deal form). */
-  contractCaptured?: boolean;
+  /** For WON (checked by the deal form). The contract is optional (E-82). */
   paymentTermsCaptured?: boolean;
   finalValueCaptured?: boolean;
   linesCaptured?: boolean;
@@ -127,7 +126,7 @@ export function entryRequirements(stage: OpportunityStage, f: StageFacts): Missi
       if (!f.hasSentProposal) m.push({ key: "proposal", message: "Send a proposal with version, amount and validity." });
       break;
     case "WON":
-      if (!f.contractCaptured) m.push({ key: "contract", message: "Link the signed contract." });
+      // E-82: the signed contract is optional (owner's choice); attach it when there is one.
       if (!f.paymentTermsCaptured) m.push({ key: "paymentTerms", message: "Select the payment terms." });
       if (!f.finalValueCaptured) m.push({ key: "finalValue", message: "Enter the final value." });
       if (!f.linesCaptured) m.push({ key: "lines", message: "List the products / services sold." });

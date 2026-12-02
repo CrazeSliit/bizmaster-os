@@ -20,8 +20,8 @@ function calls(source: string): string {
 }
 
 describe("AUT-E6 automation whitelist", () => {
-  it("ships exactly the 16 system rules AUT-1..AUT-16, matching the seed", () => {
-    expect(RULES.map((r) => r.key)).toEqual(Array.from({ length: 16 }, (_, i) => `AUT-${i + 1}`));
+  it("ships exactly the 17 system rules AUT-1..AUT-17 (AUT-17: E-81 commission), matching the seed", () => {
+    expect(RULES.map((r) => r.key)).toEqual(Array.from({ length: 17 }, (_, i) => `AUT-${i + 1}`));
     expect(AUTOMATION_RULES.map((r) => r.key)).toEqual(RULES.map((r) => r.key));
   });
 

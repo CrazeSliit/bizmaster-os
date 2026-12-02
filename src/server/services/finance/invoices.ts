@@ -18,6 +18,7 @@ import { emitEvent } from "@/server/events/outbox";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { requireArea, requireHuman, requireStepUp } from "@/server/policies/access";
 import type { Actor, UserActor } from "@/server/policies/actor";
+import { opportunityScope } from "@/server/policies/crm-scope";
 import { requestApproval } from "@/server/services/approvals";
 import { loadCalendar } from "@/server/services/calendar";
 import { storeGeneratedFile } from "@/server/services/generated-files";
@@ -209,6 +210,12 @@ export async function approveInvoice(actor: Actor, id: string, version: number, 
   const inv = await prisma.invoice.findUnique({ where: { id } });
   if (!inv) throw new NotFoundError("Invoice not found.");
   if (inv.status !== "draft" && inv.status !== "ready") throw new ValidationError(`This invoice is already ${inv.status.replace("_", " ")}.`);
+  return numberInvoice(actor, user, inv, version, now);
+}
+
+/** The gap-free number, issue date and rate — for Finance's approval and a salesperson's issue (E-80). */
+async function numberInvoice(actor: Actor, user: UserActor, inv: Invoice, version: number, now: Date): Promise<Invoice> {
+  const id = inv.id;
   const issueKey = toDateKey(now, TIME_ZONE);
   if (keyOf(inv.dueDate) < issueKey) throw new ValidationError("The due date is before today — change it first.", { dueDate: "Today or later" });
   await assertPeriodOpen(prisma, dateOnly(issueKey));
@@ -266,6 +273,11 @@ async function pdfFor(inv: Invoice & { lines: { description: string; quantity: P
 /** FIN-S1: send — branded PDF named per DOC-02, emailed when a transport is configured; collection clock starts. */
 export async function sendInvoice(actor: Actor, id: string, version: number, now: Date = new Date()) {
   const user = await requireFinance(actor, "invoice.send", id);
+  return deliverInvoice(actor, user, id, version, now);
+}
+
+/** The PDF, the email to the client and the collection clock — for Finance and for a salesperson's issue (E-80). */
+async function deliverInvoice(actor: Actor, user: UserActor, id: string, version: number, now: Date) {
   const inv = await prisma.invoice.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } }, company: true } });
   if (!inv) throw new NotFoundError("Invoice not found.");
   if (inv.status !== "approved") throw new ValidationError(inv.status === "draft" || inv.status === "ready" ? "Approve the invoice first." : `This invoice is already ${inv.status.replace("_", " ")}.`);
@@ -296,6 +308,63 @@ export async function sendInvoice(actor: Actor, id: string, version: number, now
     emailed = true;
   }
   return { ...result, emailed, recipient: to?.email ?? null };
+}
+
+// ─── The salesperson issues the deal's invoices (E-80) ───────────────────────
+
+const ISSUABLE: InvoiceStatus[] = ["draft", "ready"];
+
+/** A won deal this person may work on (E-73: a salesperson's own, a team lead's team, the Owner's all). */
+async function ownDeal(user: UserActor, dealId: string | null) {
+  if (!dealId) return null;
+  return prisma.deal.findFirst({ where: { id: dealId, cancelledAt: null, opportunity: { deletedAt: null, ...opportunityScope(user) } }, select: { id: true, number: true, opportunityId: true } });
+}
+
+/** The instalment invoices of a won deal, for its opportunity page. */
+export async function dealInvoices(actor: Actor, dealId: string) {
+  const ctx = { action: "invoice.list", entityType: ENTITY, entityId: dealId };
+  const user = await requireHuman(actor, ctx);
+  await requireArea(actor, "crm", "limited", ctx);
+  const deal = await ownDeal(user, dealId);
+  if (!deal) return { canIssue: false, invoices: [] };
+  const rows = await prisma.invoice.findMany({ where: { dealId, kind: { not: "recurring" } }, orderBy: [{ createdAt: "asc" }], select: { id: true, number: true, kind: true, scheduleLabel: true, status: true, total: true, currency: true, dueDate: true, version: true } });
+  return { canIssue: user.access.crm === "full", invoices: rows.map((r) => ({ ...r, dueDate: keyOf(r.dueDate), issuable: ISSUABLE.includes(r.status) })) };
+}
+
+/**
+ * E-80 (owner's choice, 2026-12-02): the salesperson who won the deal issues its instalment invoices — the INV
+ * number, the PDF and the email to the client — exactly as the draft was made from the payment terms. Changing a
+ * draft stays with Finance. Finance is told at once and confirms the money when it arrives: only Finance
+ * records payments (P-4). Issuing asks for the authenticator code, as Finance's approval does.
+ */
+export async function issueDealInvoice(actor: Actor, id: string, version: number, now: Date = new Date()) {
+  const ctx = { action: "invoice.issue", entityType: ENTITY, entityId: id };
+  const user = await requireHuman(actor, ctx);
+  await requireArea(actor, "crm", "full", ctx);
+  requireStepUp(user, now);
+  const inv = await prisma.invoice.findUnique({ where: { id } });
+  const deal = inv && inv.kind !== "recurring" ? await ownDeal(user, inv.dealId) : null;
+  if (!inv || !deal) throw new NotFoundError("Invoice not found.");
+  if (!ISSUABLE.includes(inv.status)) throw new ValidationError(`This invoice is already ${inv.status.replace("_", " ")}.`);
+  if (keyOf(inv.dueDate) < toDateKey(now, TIME_ZONE)) throw new ValidationError("The due date is before today — ask Finance to change it first.", { dueDate: "Today or later" });
+  const numbered = await numberInvoice(actor, user, inv, version, now);
+  const sent = await deliverInvoice(actor, user, id, numbered.version, now);
+  // "Sent to the finance department": every Finance person is told, and one of them gets the task to confirm the money.
+  await prisma.$transaction(async (tx) => {
+    const finance = await tx.user.findMany({ where: { status: "active", id: { not: user.userId }, roles: { some: { role: { key: "finance" } } } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    const people = finance.length ? finance : await tx.user.findMany({ where: { status: "active", id: { not: user.userId }, roles: { some: { role: { key: "owner" } } } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    const company = await tx.company.findUnique({ where: { id: inv.companyId }, select: { name: true } });
+    const what = `${numbered.number} · ${company?.name ?? ""} · ${numbered.currency} ${numbered.total.toFixed(2)}`;
+    for (const p of people) {
+      await notify(tx, { userId: p.id, type: "task.assigned", title: `Invoice issued by ${user.name}`, body: `${what} (${deal.number}). Record the payment when it arrives.`, link: `/finance/invoices/${id}` }, now);
+    }
+    if (people[0]) {
+      const cal = await loadCalendar(tx);
+      await createSystemTask(tx, { sourceKey: `invoice:${id}:confirm-payment`, source: "finance", title: `Confirm the payment of invoice ${numbered.number} when it arrives`, ownerId: people[0].id, dueAt: endOfDay(keyOf(numbered.dueDate), cal), relatedEntityType: ENTITY, relatedEntityId: id, link: `/finance/invoices/${id}` });
+    }
+    await writeAudit(tx, { actor, action: "invoice.issue", entityType: ENTITY, entityId: id, after: { number: numbered.number, dealId: deal.id, financeTold: people.length } });
+  });
+  return { number: numbered.number!, ...sent };
 }
 
 /** Discard a draft that was never approved (no number was used). */
