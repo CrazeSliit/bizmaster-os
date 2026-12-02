@@ -3,6 +3,7 @@
  * dragged here: it is worked out from what has happened (conversation, qualification, visit, proposal,
  * deal, payment, acceptance), so it is true by construction and agrees with Performance and Sales.
  * Open work is shown as it stands now; closed sales and lost leads belong to the period.
+ * The tab leads with the owner's structure (E-78): seven steps, each a set of the ten stages.
  */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
@@ -13,11 +14,15 @@ import { requireTab } from "@/server/policies/command";
 import { rangeFor, salesFilterOptions, salesPeople, type CommandFilters } from "@/server/services/command-centre/filters";
 import { settledOn } from "@/server/services/command-centre/sales";
 import { updateOpportunity } from "@/server/services/crm/pipeline";
-import { TEN_STAGES, TEN_STAGE_EVENTS, TEN_STAGE_LABELS, projectState, rupees, tenStage, type ReportTable, type TenStage } from "@/lib/command";
+import { PIPELINE_STEPS, PIPELINE_STEP_HINTS, PIPELINE_STEP_LABELS, PIPELINE_STEP_STAGES, TEN_STAGES, TEN_STAGE_EVENTS, TEN_STAGE_LABELS, pipelineStep, projectState, rupees, tenStage, type PipelineStep, type ReportTable, type TenStage } from "@/lib/command";
 import { OPEN_STAGES, entryRequirements, type StageFacts } from "@/lib/crm";
 import { dec, roundMoney, type Decimal } from "@/lib/money";
+import { TIME_ZONE } from "@/config/brand";
+import { toDateKey } from "@/lib/workdays";
 
 const ISSUED = ["approved", "sent", "partly_paid", "paid", "overdue", "written_off"];
+/** Issued and still waiting for the client's money. */
+const UNPAID = ["approved", "sent", "partly_paid", "overdue"];
 const keyOf = (d: Date) => d.toISOString().slice(0, 10);
 
 export interface StagedOpportunity {
@@ -30,6 +35,8 @@ export interface StagedOpportunity {
   ownerId: string;
   owner: string;
   stage: TenStage;
+  /** The owner's step (E-78). */
+  step: PipelineStep;
   won: boolean;
   /** LKR: the deal's value once won, the potential value before. */
   value: Decimal;
@@ -79,10 +86,11 @@ export async function stagedOpportunities(where: Prisma.OpportunityWhereInput, n
   const invoices = dealIds.length
     ? await prisma.invoice.findMany({
         where: { dealId: { in: dealIds } },
-        select: { dealId: true, kind: true, status: true, allocations: { where: { payment: { status: { not: "bounced" } } }, select: { payment: { select: { receivedOn: true } } } }, creditNotes: { where: { status: "approved" }, select: { approvedAt: true } } },
+        select: { dealId: true, kind: true, status: true, dueDate: true, allocations: { where: { payment: { status: { not: "bounced" } } }, select: { payment: { select: { receivedOn: true } } } }, creditNotes: { where: { status: "approved" }, select: { approvedAt: true } } },
       })
     : [];
   const invoicesOf = Map.groupBy(invoices, (i) => i.dealId!);
+  const today = toDateKey(now, TIME_ZONE);
 
   return opps.flatMap((o) => {
     if (o.deal?.cancelledAt) return [];
@@ -116,6 +124,8 @@ export async function stagedOpportunities(where: Prisma.OpportunityWhereInput, n
       invoices: inv.map((i) => ({ kind: i.kind, status: i.status, issued: ISSUED.includes(i.status) })),
       delivered: states.length > 0 && states.every((s) => s === "completed" || s === "servicing"),
     });
+    // E-78: an instalment invoice the client should have paid by now (recurring service invoices aside).
+    const paymentOverdue = inv.some((i) => i.kind !== "recurring" && UNPAID.includes(i.status) && keyOf(i.dueDate) < today);
     return [
       {
         id: o.id,
@@ -127,6 +137,7 @@ export async function stagedOpportunities(where: Prisma.OpportunityWhereInput, n
         ownerId: o.ownerId,
         owner: o.owner.name,
         stage,
+        step: pipelineStep(stage, paymentOverdue),
         won,
         value: o.deal ? roundMoney(o.deal.finalValue.times(o.deal.fxRate)) : roundMoney((o.potentialValue ?? dec(0)).times(o.fxRate)),
         nextAction: won ? null : o.nextAction,
@@ -149,20 +160,28 @@ export async function pipeline(actor: Actor, f: CommandFilters, now: Date = new 
   const rows = staged.filter((o) => o.stage !== "sale_closed" || (o.settledOn !== null && o.settledOn >= range.fromKey && o.settledOn < range.toKey));
   const total = (list: { value: Decimal }[]) => list.reduce((t, o) => t.plus(o.value), dec(0));
   const exit = (key: "nurture" | "lost", label: string, list: typeof lost) => ({ key, label, count: list.length, value: list.reduce((t, o) => t.plus(roundMoney((o.potentialValue ?? dec(0)).times(o.fxRate))), dec(0)) });
+  // The card filter is either one of the owner's steps or one of the ten stages.
   const selected = TEN_STAGES.find((s) => s === f.state) ?? null;
+  const selectedStep = PIPELINE_STEPS.find((s) => s === f.state) ?? null;
   return {
     range,
     options,
     selected,
+    selectedStep,
     /** Only people with the full CRM open an opportunity that isn't won yet (11.2). */
     canOpenAll: hasArea(scope.user, "crm", "full"),
+    /** E-78: the owner's structure; each opportunity is in exactly one step. */
+    steps: PIPELINE_STEPS.map((s) => {
+      const list = rows.filter((o) => o.step === s);
+      return { step: s, label: PIPELINE_STEP_LABELS[s], hint: PIPELINE_STEP_HINTS[s], count: list.length, value: total(list) };
+    }),
     stages: TEN_STAGES.map((s) => {
       const list = rows.filter((o) => o.stage === s);
       return { stage: s, label: TEN_STAGE_LABELS[s], event: TEN_STAGE_EVENTS[s], count: list.length, value: total(list) };
     }),
     /** Side exits: lost with a date to re-engage is nurture. */
     exits: [exit("nurture", "Nurture", lost.filter((o) => o.reengageAt)), exit("lost", "Lost", lost.filter((o) => !o.reengageAt))],
-    rows: selected ? rows.filter((o) => o.stage === selected) : rows,
+    rows: selected ? rows.filter((o) => o.stage === selected) : selectedStep ? rows.filter((o) => o.step === selectedStep) : rows,
   };
 }
 
@@ -171,6 +190,14 @@ export type Pipeline = Awaited<ReturnType<typeof pipeline>>;
 export function pipelineTables(p: Pipeline): ReportTable[] {
   const sum = (list: { value: Decimal }[]) => rupees(list.reduce((t, o) => t.plus(o.value), dec(0)));
   return [
+    {
+      key: "structure",
+      title: "Pipeline by step",
+      note: "Lead → Qualified lead → Sale confirmed → Advance payment → Full payment, with a follow-up after Qualified lead and after Sale confirmed. Full payment is for the period; every other step is as it stands now.",
+      columns: [{ label: "Step" }, { label: "Means" }, { label: "Stages in it" }, { label: "Count", align: "right" }, { label: "Value (LKR)", align: "right" }],
+      rows: p.steps.map((s) => [s.label, s.hint, PIPELINE_STEP_STAGES[s.step].map((x) => TEN_STAGE_LABELS[x]).join(", "), String(s.count), rupees(s.value)]),
+      total: ["Total without side exits", "", "", String(p.steps.reduce((t, s) => t + s.count, 0)), sum(p.steps)],
+    },
     {
       key: "stages",
       title: "Pipeline by stage",
@@ -181,10 +208,10 @@ export function pipelineTables(p: Pipeline): ReportTable[] {
     },
     {
       key: "opportunities",
-      title: p.selected ? TEN_STAGE_LABELS[p.selected] : "All stages",
-      columns: [{ label: "ID" }, { label: "Client" }, { label: "Work" }, { label: "Owner" }, { label: "Stage" }, { label: "Value (LKR)", align: "right" }, { label: "Next action" }, { label: "Due" }],
-      rows: p.rows.map((o) => [o.number, o.company, o.title, o.owner, TEN_STAGE_LABELS[o.stage], rupees(o.value), o.nextAction ?? "—", o.nextDue ?? "—"]),
-      total: [`${p.rows.length} in total`, "", "", "", "", sum(p.rows), "", ""],
+      title: p.selected ? TEN_STAGE_LABELS[p.selected] : p.selectedStep ? PIPELINE_STEP_LABELS[p.selectedStep] : "All stages",
+      columns: [{ label: "ID" }, { label: "Client" }, { label: "Work" }, { label: "Owner" }, { label: "Step" }, { label: "Stage" }, { label: "Value (LKR)", align: "right" }, { label: "Next action" }, { label: "Due" }],
+      rows: p.rows.map((o) => [o.number, o.company, o.title, o.owner, PIPELINE_STEP_LABELS[o.step], TEN_STAGE_LABELS[o.stage], rupees(o.value), o.nextAction ?? "—", o.nextDue ?? "—"]),
+      total: [`${p.rows.length} in total`, "", "", "", "", "", sum(p.rows), "", ""],
     },
   ];
 }

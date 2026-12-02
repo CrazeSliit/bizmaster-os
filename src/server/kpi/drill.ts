@@ -7,7 +7,7 @@
  */
 import type { OpportunityStage, Prisma } from "@prisma/client";
 import type { Db } from "@/server/db";
-import { DEFAULT_PROBABILITY, OPEN_STAGES, STAGE_LABELS } from "@/lib/crm";
+import { DEFAULT_PROBABILITY, OPEN_STAGES, stageLabel } from "@/lib/crm";
 import { dec, roundMoney } from "@/lib/money";
 import { dateOnly, type Period } from "@/lib/periods";
 import { TIME_ZONE } from "@/config/brand";
@@ -62,13 +62,13 @@ export const DRILLS: Record<string, DrillFn> = {
   "sales.proposals_sent": async (db, p) =>
     (await db.proposal.findMany({ where: { sentAt: inRange(p) }, include: { opportunity: { select: { title: true } } }, orderBy: { sentAt: "desc" } })).map((x) => ({ label: `${x.number} v${x.revision}`, detail: x.opportunity.title, href: `/crm/proposals/${x.id}` })),
   "sales.pipeline_value": async (db) =>
-    (await openOpps(db)).filter((o) => o.potentialValue).map((o) => ({ label: `${o.number} ${o.company.name}`, detail: STAGE_LABELS[o.stage], href: `/crm/opportunities/${o.id}`, amount: lkr(o.potentialValue!, o.fxRate) })),
+    (await openOpps(db)).filter((o) => o.potentialValue).map((o) => ({ label: `${o.number} ${o.company.name}`, detail: stageLabel(o.stage), href: `/crm/opportunities/${o.id}`, amount: lkr(o.potentialValue!, o.fxRate) })),
   "sales.pipeline_weighted": async (db) =>
     (await openOpps(db))
       .filter((o) => o.potentialValue)
       .map((o) => {
         const prob = o.probability ?? DEFAULT_PROBABILITY[o.stage as OpportunityStage];
-        return { label: `${o.number} ${o.company.name}`, detail: `${STAGE_LABELS[o.stage]} × ${prob}%`, href: `/crm/opportunities/${o.id}`, amount: o.potentialValue!.times(o.fxRate).times(prob).dividedBy(100).toFixed(2) };
+        return { label: `${o.number} ${o.company.name}`, detail: `${stageLabel(o.stage)} × ${prob}%`, href: `/crm/opportunities/${o.id}`, amount: o.potentialValue!.times(o.fxRate).times(prob).dividedBy(100).toFixed(2) };
       }),
   "sales.closed_revenue": async (db, p) =>
     (await db.deal.findMany({ where: { wonAt: inRange(p), cancelledAt: null }, include: { opportunity: { include: { company: { select: { name: true } } } } }, orderBy: { wonAt: "desc" } })).map((d) => ({ label: `${d.number} ${d.opportunity.company.name}`, detail: d.opportunity.title, href: `/crm/opportunities/${d.opportunityId}`, amount: lkr(d.finalValue, d.fxRate) })),

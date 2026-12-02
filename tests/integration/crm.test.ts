@@ -100,7 +100,7 @@ describe("CRM-S2 no first activity by the deadline → reminder, +4 working hour
 });
 
 describe("CRM-S3 / CRM-EXIT stage moves are checked on the server", () => {
-  it("blocks QUALIFIED without budget and lists what is missing", async () => {
+  it("E-79 blocks QUALIFIED without budget or the requirement and lists what is missing", async () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
@@ -110,24 +110,35 @@ describe("CRM-S3 / CRM-EXIT stage moves are checked on the server", () => {
     const v2 = (await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).version;
     const err = await moveStage(sales.actor, o.id, "QUALIFIED", v2).catch((e) => e);
     expect(err).toBeInstanceOf(StageBlockedError);
-    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["budget"]);
+    // Qualified means the requirement is gathered too (the owner's pipeline).
+    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["budget", "requirement", "potentialValue", "expectedCloseDate"]);
   });
 
-  it("skips forward only when the skipped stages' criteria are met; moves back freely (logged)", async () => {
+  it("E-79 moves to Qualified with no meeting, refuses the stages that left the board, and moves back freely (logged)", async () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     await qualify(res.opportunityId, sales.actor);
     let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    // To REQUIREMENT straight from NEW_LEAD: needs a meeting first.
-    const err = await moveStage(sales.actor, o.id, "REQUIREMENT", o.version).catch((e) => e);
-    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["meeting"]);
-    await logActivity(sales.actor, { type: "meeting", subject: "Site visit", occurredAt: at("2026-11-25T10:00:00"), twoWay: true, outcome: "Walked the site", companyId: o.companyId, opportunityId: o.id, nextAction: "Draft proposal", nextFollowUpAt: at("2026-11-26T10:00:00") });
-    o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
-    o = await moveStage(sales.actor, o.id, "REQUIREMENT", o.version);
-    expect(o.stage).toBe("REQUIREMENT");
-    o = await moveStage(sales.actor, o.id, "QUALIFIED", o.version, "Scope changed");
+    for (const gone of ["CONTACTED", "MEETING_VISIT", "REQUIREMENT"] as const) await expect(moveStage(sales.actor, o.id, gone, o.version)).rejects.toThrow(/no longer a stage/);
+    o = await moveStage(sales.actor, o.id, "QUALIFIED", o.version);
+    expect(o.stage).toBe("QUALIFIED");
+    // Proposal still needs a sent proposal.
+    const err = await moveStage(sales.actor, o.id, "PROPOSAL_QUOTATION", o.version).catch((e) => e);
+    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["proposal"]);
+    o = await moveStage(sales.actor, o.id, "NEW_LEAD", o.version, "Scope changed");
     const changes = await prisma.opportunityStageChange.findMany({ where: { opportunityId: o.id }, orderBy: { at: "asc" } });
-    expect(changes.at(-1)).toMatchObject({ fromStage: "REQUIREMENT", toStage: "QUALIFIED", note: "Moved back: Scope changed" });
+    expect(changes.at(-1)).toMatchObject({ fromStage: "QUALIFIED", toStage: "NEW_LEAD", note: "Moved back: Scope changed" });
+  });
+
+  it("E-79 a record saved in a stage that left the board keeps its stage and moves on from its column", async () => {
+    const { sales } = await team();
+    const res = await newLead(sales.actor);
+    await qualify(res.opportunityId, sales.actor);
+    let o = await prisma.opportunity.update({ where: { id: res.opportunityId }, data: { stage: "MEETING_VISIT" } });
+    // Already in the Qualified column.
+    await expect(moveStage(sales.actor, o.id, "QUALIFIED", o.version)).rejects.toThrow(StageBlockedError);
+    o = await moveStage(sales.actor, o.id, "NEW_LEAD", o.version);
+    expect(o.stage).toBe("NEW_LEAD");
   });
 });
 
@@ -217,9 +228,9 @@ describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
     const res = await newLead(sales.actor);
     await qualify(res.opportunityId, sales.actor);
     let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    // Skipping to WON is allowed only once the skipped stages' criteria are met: a meeting and a sent proposal.
+    // Skipping to WON is allowed only once the skipped stages' criteria are met: a sent proposal (no meeting since E-79).
     const early = await markWon(sales.actor, o.id, { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "Site", quantity: "1", unitPrice: "1" }], version: o.version }, PDF).catch((e) => e);
-    expect((early as StageBlockedError).missing.map((m) => m.key)).toEqual(["meeting", "proposal"]);
+    expect((early as StageBlockedError).missing.map((m) => m.key)).toEqual(["proposal"]);
     await logActivity(sales.actor, { type: "meeting", subject: "Demo", occurredAt: at("2026-11-25T10:00:00"), twoWay: true, outcome: "Good", companyId: o.companyId, opportunityId: o.id, nextAction: "Send the proposal", nextFollowUpAt: at("2026-11-26T10:00:00") });
     const p = await createProposal(sales.actor, o.id, { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" }, at("2026-11-26T10:00:00"));
     await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00"));

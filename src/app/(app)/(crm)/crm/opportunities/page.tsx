@@ -11,7 +11,7 @@ import { Field, Input } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, dueTone } from "@/components/ui/status";
 import { Badge } from "@/components/ui/badge";
-import { STAGE_LABELS } from "@/lib/crm";
+import { stageLabel } from "@/lib/crm";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 
@@ -79,7 +79,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
                       </span>
                       {o.type !== "new_business" && <Badge variant="outline">{o.type.replace("_", " ")}</Badge>}
                     </td>
-                    <td className={td}>{STAGE_LABELS[o.stage]}</td>
+                    <td className={td}>{stageLabel(o.stage)}</td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>
                       {o.potentialValue ? formatMoney(o.potentialValue, o.currency) : "—"}
                       {o.currency !== "LKR" && o.baseValue && <span className="block text-xs text-muted-foreground">{formatMoney(o.baseValue)}</span>}

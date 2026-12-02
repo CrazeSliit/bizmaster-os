@@ -76,7 +76,7 @@ export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; 
         </Callout>
       )}
       <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10" aria-busy={pending}>
-        <ol className="grid min-w-[1120px] grid-cols-7 gap-3" aria-label="Pipeline stages">
+        <ol className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`, minWidth: `${columns.length * 11}rem` }} aria-label="Pipeline stages">
           {columns.map((col) => {
             const list = cards.filter((c) => c.stage === col.stage);
             return (

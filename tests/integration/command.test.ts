@@ -51,7 +51,7 @@ describe("MGT-S2 / MGT-07 an overdue task shows on the CEO dashboard", () => {
     await opp(user.id, c.id, { stage: "WON", potentialValue: "500000", closedAt: at("2026-11-20T10:00:00") });
     await opp(user.id, c.id, { stage: "LOST", potentialValue: "50000", closedAt: at("2026-10-20T10:00:00") });
     const bars = await pipelineByStage(at("2026-11-27T10:00:00"));
-    expect(bars.map((b) => b.label)).toEqual(["Lead", "Qualified", "Meeting", "Proposal", "Negot.", "Won", "Lost"]);
+    expect(bars.map((b) => b.label)).toEqual(["Lead", "Qualified", "Proposal", "Negot.", "Won", "Lost"]);
     expect(bars.find((b) => b.label === "Qualified")).toMatchObject({ count: 1, value: "300000.00" });
     expect(bars.find((b) => b.label === "Won")).toMatchObject({ count: 1, kind: "won" });
     // Lost last month does not count this month.

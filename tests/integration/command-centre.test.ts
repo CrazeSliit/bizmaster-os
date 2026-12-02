@@ -414,8 +414,39 @@ describe("p.14 / 16I pipeline", () => {
     expect(p.stages.at(-1)!.count).toBe((await performance(t.owner.actor, YTD, NOW)).company.done);
     const one = await pipeline(t.owner.actor, { ...YTD, state: "payment_done" }, NOW);
     expect(one.rows).toHaveLength(2);
-    expect(pipelineTables(one)[1].total).toEqual(["2 in total", "", "", "", "", "130,000", "", ""]);
-    expect(pipelineTables(one)[0].total).toEqual(["Total without side exits", "", "9", "370,000"]);
+    const table = (key: string) => pipelineTables(one).find((x) => x.key === key)!;
+    expect(table("opportunities").total).toEqual(["2 in total", "", "", "", "", "", "130,000", "", ""]);
+    expect(table("stages").total).toEqual(["Total without side exits", "", "9", "370,000"]);
+    expect(table("structure").total).toEqual(["Total without side exits", "", "", "9", "370,000"]);
+  });
+
+  it("E-78 groups the ten stages into the owner's steps, which add up to the same list and filter it", async () => {
+    const t = await team();
+    await world(t);
+    const p = await pipeline(t.owner.actor, YTD, NOW);
+    expect(Object.fromEntries(p.steps.filter((s) => s.count).map((s) => [s.step, s.count]))).toEqual({ lead: 1, follow_up: 3, advance_paid: 2, full_payment: 3 });
+    expect(p.steps.map((s) => s.step)).toEqual(["lead", "qualified_lead", "follow_up", "sale_confirmed", "payment_follow_up", "advance_paid", "full_payment"]);
+    expect(p.steps.reduce((n, s) => n + s.count, 0)).toBe(p.rows.length);
+    expect(p.steps.reduce((v, s) => v.plus(s.value), dec(0)).eq(p.stages.reduce((v, s) => v.plus(s.value), dec(0)))).toBe(true);
+    const followUp = await pipeline(t.owner.actor, { ...YTD, state: "follow_up" }, NOW);
+    expect([followUp.selectedStep, followUp.rows.length, followUp.rows.every((o) => o.stage === "quotation_sent" || o.stage === "proposal_sent")]).toEqual(["follow_up", 3, true]);
+    expect(pipelineTables(followUp).find((x) => x.key === "opportunities")!.title).toBe("Follow-up");
+  });
+
+  it("E-78 a won deal with nothing paid moves to payment follow-up once an invoice is past due", async () => {
+    const t = await team();
+    const { deal } = await lead(t.a1.id, { invoices: [{ kind: "advance", amount: "50000", status: "sent" }, { kind: "final", amount: "50000", status: "draft" }] });
+    const step = async () => (await pipeline(t.owner.actor, YTD, NOW)).rows[0].step;
+    expect(await step()).toBe("sale_confirmed");
+    // Due today is not late yet; due yesterday is.
+    await prisma.invoice.updateMany({ where: { dealId: deal!.id, kind: "advance" }, data: { dueDate: day("2026-11-27") } });
+    expect(await step()).toBe("sale_confirmed");
+    await prisma.invoice.updateMany({ where: { dealId: deal!.id, kind: "advance" }, data: { dueDate: day("2026-11-26") } });
+    expect(await step()).toBe("payment_follow_up");
+    // A draft that was never issued doesn't count, however old its date.
+    await prisma.invoice.updateMany({ where: { dealId: deal!.id, kind: "final" }, data: { dueDate: day("2026-10-01") } });
+    await prisma.invoice.updateMany({ where: { dealId: deal!.id, kind: "advance" }, data: { dueDate: day("2026-12-31") } });
+    expect(await step()).toBe("sale_confirmed");
   });
 
   it("a closed sale belongs to the period it was settled in; open work is always shown", async () => {

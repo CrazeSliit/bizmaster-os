@@ -5,7 +5,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { TIME_ZONE } from "@/config/brand";
-import { dec, type Decimal } from "@/lib/money";
+import { dec, roundMoney, type Decimal } from "@/lib/money";
 import { periodContaining, periodFromKey, type Period } from "@/lib/periods";
 import { addDaysToKey, atLocalTime, toDateKey } from "@/lib/workdays";
 
@@ -263,6 +263,53 @@ export function tenStage(e: StageEvents): TenStage {
   return e.twoWay ? "contacted" : "new_lead";
 }
 
+// ─── Pipeline structure (the owner's, E-78) ──────────────────────────────────
+
+/**
+ * The owner's pipeline: Lead → Qualified lead → Sale confirmed → Advance payment → Full payment, with a
+ * follow-up off Qualified lead and off Sale confirmed. Each of the ten stages falls in exactly one step,
+ * so the steps add up to the same list and still move only when the event is recorded.
+ */
+export const PIPELINE_STEPS = ["lead", "qualified_lead", "follow_up", "sale_confirmed", "payment_follow_up", "advance_paid", "full_payment"] as const;
+export type PipelineStep = (typeof PIPELINE_STEPS)[number];
+
+export const PIPELINE_STEP_LABELS: Record<PipelineStep, string> = {
+  lead: "Lead",
+  qualified_lead: "Qualified lead",
+  follow_up: "Follow-up",
+  sale_confirmed: "Sale confirmed",
+  payment_follow_up: "Payment follow-up",
+  advance_paid: "Advance payment",
+  full_payment: "Full payment",
+};
+
+export const PIPELINE_STEP_HINTS: Record<PipelineStep, string> = {
+  lead: "Contact details, requirement not gathered yet",
+  qualified_lead: "Requirement gathered from the customer",
+  follow_up: "Proposal or quotation sent, waiting for the customer",
+  sale_confirmed: "Deal won, nothing paid yet",
+  payment_follow_up: "Deal won, nothing paid, an invoice is past its due date",
+  advance_paid: "Advance (or more) paid, not everything",
+  full_payment: "Every instalment paid",
+};
+
+/** The ten stages each step holds (payment follow-up is the overdue part of "Accepted"). */
+export const PIPELINE_STEP_STAGES: Record<PipelineStep, TenStage[]> = {
+  lead: ["new_lead", "contacted"],
+  qualified_lead: ["qualified", "visit_done"],
+  follow_up: ["proposal_sent", "quotation_sent"],
+  sale_confirmed: ["accepted"],
+  payment_follow_up: ["accepted"],
+  advance_paid: ["payment_done", "provisioned"],
+  full_payment: ["sale_closed"],
+};
+
+/** E-78: the step of an opportunity from its stage; a won deal with nothing paid and an invoice past due needs a payment follow-up. */
+export function pipelineStep(stage: TenStage, paymentOverdue: boolean): PipelineStep {
+  if (stage === "accepted") return paymentOverdue ? "payment_follow_up" : "sale_confirmed";
+  return PIPELINE_STEPS.find((s) => s !== "payment_follow_up" && PIPELINE_STEP_STAGES[s].includes(stage))!;
+}
+
 // ─── Operation states (16F) ──────────────────────────────────────────────────
 
 export const PROJECT_STATES = ["received", "ongoing", "completed", "servicing"] as const;
@@ -363,6 +410,54 @@ export const EXPENSE_STATE_LABELS: Record<ExpenseState, string> = { pending: "Wa
 export function expenseState(status: string): ExpenseState {
   if (status === "paid" || status === "approved") return status;
   return status === "rejected" || status === "void" ? "rejected" : "pending";
+}
+
+// ─── Where sales go (16H, E-77) ──────────────────────────────────────────────
+
+/** The month's sales split three ways; the Sales share then goes to the pay teams of the Finance tab. */
+export const SPLIT_SHARES = ["company", "sales", "expenses"] as const;
+export type SplitShare = (typeof SPLIT_SHARES)[number];
+export const SPLIT_SHARE_LABELS: Record<SplitShare, string> = { company: "Company", sales: "Sales", expenses: "Expenses" };
+
+export const PAY_TEAM_KEYS = ["sales", "management", "operation", "partner"] as const;
+export type PayTeam = (typeof PAY_TEAM_KEYS)[number];
+export const PAY_TEAM_LABELS: Record<PayTeam, string> = { sales: "Sales team", management: "Management team", operation: "Operation team", partner: "Partner team" };
+/** What each team is paid from the Sales share. */
+export const SPLIT_TEAM_LABELS: Record<PayTeam, string> = {
+  sales: "Salesperson commission + incentive",
+  management: "Management OR commission + incentive",
+  operation: "Operation commission + incentive",
+  partner: "Partner commission",
+};
+
+/** E-77: a split group is set when it adds up to 100 %, and not set when it is all 0. Anything else is refused. */
+export function splitAddsUp(parts: number[]): boolean {
+  const total = parts.reduce((t, p) => t + p, 0);
+  return total === 0 || Math.abs(total - 100) < 1e-6;
+}
+
+/**
+ * Shares of an amount by percentage, to the cent. Rounding differences go to the last share that has a
+ * percentage, so the shares always add up to amount × Σ% exactly (the whole amount when the % add up to 100).
+ */
+export function allocate(amount: Decimal, pcts: number[]): Decimal[] {
+  const parts = pcts.map((p) => roundMoney(amount.times(p).dividedBy(100)));
+  const whole = roundMoney(amount.times(pcts.reduce((t, p) => t + p, 0)).dividedBy(100));
+  const last = pcts.findLastIndex((p) => p > 0);
+  if (last >= 0) parts[last] = parts[last].plus(whole.minus(parts.reduce((t, x) => t.plus(x), dec(0))));
+  return parts;
+}
+
+/**
+ * Actual against plan, in words. A spending share has money left or is over; the Company share keeps
+ * more or less than planned. No plan (the split isn't set) → "—".
+ */
+export function splitStatus(planned: Decimal | null, actual: Decimal, kind: "spend" | "keep" = "spend"): { text: string; bad: boolean } {
+  if (!planned) return { text: "—", bad: false };
+  const diff = kind === "spend" ? planned.minus(actual) : actual.minus(planned);
+  if (diff.isZero()) return { text: "On plan", bad: false };
+  if (kind === "spend") return diff.gt(0) ? { text: `LKR ${rupees(diff)} left`, bad: false } : { text: `LKR ${rupees(diff.negated())} over`, bad: true };
+  return diff.gt(0) ? { text: `LKR ${rupees(diff)} more than planned`, bad: false } : { text: `LKR ${rupees(diff.negated())} less than planned`, bad: true };
 }
 
 // ─── The one table shape ─────────────────────────────────────────────────────

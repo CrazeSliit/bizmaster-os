@@ -218,11 +218,13 @@ export async function clientLifecycle(actor: Actor, clientId: string) {
   const companyId = client.companyId;
   const seeFinance = hasArea(user, "finance", "full");
   const seeCrm = hasArea(user, "crm", "limited");
-  const [lead, firstActivity, meeting, requirement, proposal, negotiation, won, invoice, payment, project, ticket, renewal] = await Promise.all([
+  const [lead, firstActivity, meeting, requirementMove, qualifiedMove, proposal, negotiation, won, invoice, payment, project, ticket, renewal] = await Promise.all([
     prisma.lead.findFirst({ where: { companyId }, orderBy: { createdAt: "asc" } }),
     prisma.activity.findFirst({ where: { companyId, twoWay: true }, orderBy: { occurredAt: "asc" } }),
     prisma.activity.findFirst({ where: { companyId, type: { in: ["meeting", "visit"] } }, orderBy: { occurredAt: "asc" } }),
     prisma.opportunityStageChange.findFirst({ where: { opportunity: { companyId }, toStage: "REQUIREMENT" }, orderBy: { at: "asc" } }),
+    // E-79: the requirement is now gathered on the move to Qualified; older records moved to Requirement.
+    prisma.opportunityStageChange.findFirst({ where: { opportunity: { companyId }, toStage: "QUALIFIED" }, orderBy: { at: "asc" } }),
     prisma.proposal.findFirst({ where: { opportunity: { companyId }, sentAt: { not: null } }, orderBy: { sentAt: "asc" } }),
     prisma.opportunityStageChange.findFirst({ where: { opportunity: { companyId }, toStage: "NEGOTIATION" }, orderBy: { at: "asc" } }),
     prisma.deal.findFirst({ where: { opportunity: { companyId }, cancelledAt: null }, orderBy: { wonAt: "desc" } }),
@@ -236,7 +238,7 @@ export async function clientLifecycle(actor: Actor, clientId: string) {
     { stage: "Lead", at: lead?.createdAt ?? client.company.createdAt, detail: lead?.number },
     { stage: "Contact", at: firstActivity?.occurredAt ?? null },
     { stage: "Meeting", at: meeting?.occurredAt ?? null },
-    { stage: "Requirement", at: requirement?.at ?? null },
+    { stage: "Requirement", at: (requirementMove ?? qualifiedMove)?.at ?? null },
     { stage: "Proposal", at: proposal?.sentAt ?? null, detail: proposal ? `${proposal.number} v${proposal.revision}` : undefined, href: seeCrm && proposal && hasArea(user, "crm", "full") ? `/crm/proposals/${proposal.id}` : undefined },
     { stage: "Negotiation", at: negotiation?.at ?? null },
     { stage: "Won", at: won?.wonAt ?? null, detail: won?.number },

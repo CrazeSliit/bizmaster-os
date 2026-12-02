@@ -1,6 +1,6 @@
 /** Command Centre v2 pure rules (v1.1 guide, pages 16A–16G). */
 import { describe, expect, it } from "vitest";
-import { RENEWAL_WINDOWS, TEN_STAGES, daysBetween, expenseState, funnelStep, hrTeam, instalmentKind, isSaleDone, monthsIn, percent, projectState, reached, renewalWindow, resolveRange, rupees, tenStage, yearToDate, type FunnelFacts, type FunnelInvoice, type StageEvents } from "@/lib/command";
+import { PIPELINE_STEPS, PIPELINE_STEP_STAGES, RENEWAL_WINDOWS, TEN_STAGES, allocate, pipelineStep, daysBetween, expenseState, funnelStep, hrTeam, instalmentKind, isSaleDone, monthsIn, percent, projectState, reached, renewalWindow, resolveRange, rupees, splitAddsUp, splitStatus, tenStage, yearToDate, type FunnelFacts, type FunnelInvoice, type StageEvents } from "@/lib/command";
 import { dec } from "@/lib/money";
 
 const NOW = new Date("2026-11-27T10:00:00+05:30");
@@ -164,6 +164,48 @@ describe("16F project states", () => {
     expect(projectState("renewal", true)).toBe("servicing");
     expect(projectState("closed", true)).toBe("completed");
     expect(projectState("cancelled", false)).toBeNull();
+  });
+});
+
+describe("p.14 E-78 the owner's pipeline steps", () => {
+  it("puts each of the ten stages in exactly one step, in order", () => {
+    expect(TEN_STAGES.map((s) => pipelineStep(s, false))).toEqual(["lead", "lead", "qualified_lead", "qualified_lead", "follow_up", "follow_up", "sale_confirmed", "advance_paid", "advance_paid", "full_payment"]);
+    for (const s of TEN_STAGES) expect(PIPELINE_STEPS.filter((k) => k !== "payment_follow_up" && PIPELINE_STEP_STAGES[k].includes(s))).toHaveLength(1);
+  });
+
+  it("a won deal with nothing paid and an invoice past due needs a payment follow-up; nothing else does", () => {
+    expect(pipelineStep("accepted", true)).toBe("payment_follow_up");
+    expect(pipelineStep("accepted", false)).toBe("sale_confirmed");
+    expect(pipelineStep("payment_done", true)).toBe("advance_paid");
+    expect(pipelineStep("quotation_sent", true)).toBe("follow_up");
+  });
+});
+
+describe("16H E-77 where sales go", () => {
+  it("a split group adds up to 100 or is all 0", () => {
+    expect(splitAddsUp([50, 30, 20])).toBe(true);
+    expect(splitAddsUp([33.33, 33.33, 33.34])).toBe(true);
+    expect(splitAddsUp([0, 0, 0])).toBe(true);
+    expect(splitAddsUp([50, 30, 10])).toBe(false);
+    expect(splitAddsUp([60, 30, 20])).toBe(false);
+  });
+
+  it("allocates to the cent and the shares add up to the whole", () => {
+    const parts = allocate(dec("100000.01"), [33.33, 33.33, 33.34]);
+    expect(parts.map(String)).toEqual(["33330", "33330", "33340.01"]);
+    expect(parts.reduce((t, x) => t.plus(x), dec(0)).toString()).toBe("100000.01");
+    expect(allocate(dec("1000"), [40, 20, 20, 20]).map(String)).toEqual(["400", "200", "200", "200"]);
+    expect(allocate(dec("10"), [100, 0]).map(String)).toEqual(["10", "0"]);
+    expect(allocate(dec("0.03"), [50, 50]).map(String)).toEqual(["0.02", "0.01"]);
+  });
+
+  it("says how the actual stands against the plan", () => {
+    expect(splitStatus(null, dec(5))).toEqual({ text: "—", bad: false });
+    expect(splitStatus(dec(1000), dec(400))).toEqual({ text: "LKR 600 left", bad: false });
+    expect(splitStatus(dec(1000), dec(1500))).toEqual({ text: "LKR 500 over", bad: true });
+    expect(splitStatus(dec(1000), dec(1000))).toEqual({ text: "On plan", bad: false });
+    expect(splitStatus(dec(1000), dec(1200), "keep")).toEqual({ text: "LKR 200 more than planned", bad: false });
+    expect(splitStatus(dec(1000), dec(700), "keep")).toEqual({ text: "LKR 300 less than planned", bad: true });
   });
 });
 

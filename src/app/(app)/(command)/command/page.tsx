@@ -64,7 +64,7 @@ export default async function CommandPage({ searchParams }: { searchParams: Prom
 const TAB_HINTS: Record<CommandTab, string> = {
   today: "The team's day: overdue work, meetings, renewals and the pipeline.",
   partners: "Orders, delivery, commission and payouts per partner.",
-  pipeline: "Ten stages that move by themselves when the work happens.",
+  pipeline: "Lead to full payment, with the follow-ups. Each step moves by itself when the work happens.",
   business: "The sales journey by team and member, and what it brought in.",
   operation: "Every project from sale to after-service.",
   clients: "Every client with stage, services, balance and next payment.",

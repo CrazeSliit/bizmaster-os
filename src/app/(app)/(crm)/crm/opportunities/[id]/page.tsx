@@ -12,7 +12,7 @@ import { Disclosure } from "@/components/shared/disclosure";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { Badge } from "@/components/ui/badge";
-import { STAGE_LABELS, OPEN_STAGES, checkStageMove, STAGES } from "@/lib/crm";
+import { BOARD_STAGES, STAGE_LABELS, OPEN_STAGES, boardStage, checkStageMove, stageLabel } from "@/lib/crm";
 import { formatDate, formatDateTime, toLocalInput } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { getSetting } from "@/server/services/settings";
@@ -46,8 +46,10 @@ export default async function OpportunityPage({ params, searchParams }: { params
     opp.deal ? paymentBadgeForDeal(actor, opp.deal.id) : Promise.resolve(null),
   ]);
   const contacts = opp.company.contacts.map((c) => ({ id: c.id, name: `${c.name}${c.isDecisionMaker ? " (decision-maker)" : ""}` }));
-  const nextStage = STAGES[STAGES.indexOf(opp.stage) + 1];
-  const readiness = open && nextStage && nextStage !== "WON" && nextStage !== "LOST" ? checkStageMove(opp.stage, nextStage, facts) : null;
+  // E-79: progress and the next step follow the board stages; a record in a stage that is off the board sits in its column.
+  const position = BOARD_STAGES.indexOf(boardStage(opp.stage));
+  const nextStage = open ? BOARD_STAGES[position + 1] : undefined;
+  const readiness = nextStage ? checkStageMove(opp.stage, nextStage, facts) : null;
   const defaultValidUntil = addDaysToKey(toDateKey(new Date(), TIME_ZONE), rules.defaultProposalValidityDays);
   const catalogOptions = catalog.map((c) => ({ id: c.id, name: c.name, unitPrice: c.unitPrice?.toString() ?? null, isRecurring: c.isRecurring }));
 
@@ -55,7 +57,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
     <>
       <PageHeader eyebrow={`CRM · ${opp.number}`} title={opp.company.name} description={opp.title} icon="briefcase" accent="crm">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge className="bg-hero-foreground/10 text-hero-foreground">{STAGE_LABELS[opp.stage]}</Badge>
+          <Badge className="bg-hero-foreground/10 text-hero-foreground">{stageLabel(opp.stage)}</Badge>
           {opp.type !== "new_business" && <Badge className="bg-hero-foreground/10 text-hero-foreground">{opp.type}</Badge>}
           {badge && <Badge className="bg-hero-foreground/10 text-hero-foreground">Payment: {badge}</Badge>}
         </div>
@@ -129,12 +131,17 @@ export default async function OpportunityPage({ params, searchParams }: { params
           <Card>
             <CardHeader title="Stage" description="Exit criteria are checked by the server (CRM-EXIT)" />
             <ol className="flex flex-col gap-1 text-sm">
-              {OPEN_STAGES.map((s) => (
-                <li key={s} className={s === opp.stage ? "font-semibold" : STAGES.indexOf(s) < STAGES.indexOf(opp.stage) ? "text-muted-foreground" : ""}>
-                  {s === opp.stage ? "● " : STAGES.indexOf(s) < STAGES.indexOf(opp.stage) ? "✓ " : "○ "}
-                  {STAGE_LABELS[s]}
-                </li>
-              ))}
+              {BOARD_STAGES.map((s, i) => {
+                // Won and lost records have passed every board stage.
+                const done = !open || i < position;
+                const here = open && i === position;
+                return (
+                  <li key={s} className={here ? "font-semibold" : done ? "text-muted-foreground" : ""}>
+                    {here ? "● " : done ? "✓ " : "○ "}
+                    {STAGE_LABELS[s]}
+                  </li>
+                );
+              })}
             </ol>
             {readiness && nextStage && (
               <div className="mt-4 text-sm">

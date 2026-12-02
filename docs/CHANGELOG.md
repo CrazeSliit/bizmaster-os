@@ -1,5 +1,31 @@
 # Changelog
 
+## A shorter CRM board (2026-12-02)
+
+DECISIONS.md E-79. The pipeline board at **CRM** has four columns: New lead, Qualified, Proposal / quotation and Negotiation.
+Contacted, Meeting / visit and Requirement are gone. Moving a lead to **Qualified** now also asks for the requirement,
+potential value and expected close date; a meeting is no longer required. Leads already in the old stages appear in New
+lead (Contacted) or Qualified (Meeting / visit, Requirement). No database change.
+
+## Pipeline steps (2026-12-02)
+
+DECISIONS.md E-78. **Command Centre > Pipeline** now shows the owner's structure: Lead → Qualified lead → Sale confirmed →
+Advance payment → Full payment, with **Follow-up** (proposal or quotation sent, waiting for the customer) beside Qualified
+lead and **Payment follow-up** (deal won, nothing paid, an invoice past its due date) beside Sale confirmed. Click a step
+to filter the list. The ten stages are still listed underneath, and each belongs to one step. No database change.
+
+## Where sales go, on the Finance tab (2026-12-02)
+
+DECISIONS.md E-77. **Command Centre > Finance** now opens with the owner's structure: the month's sales → Company /
+Sales / Expenses, and the Sales share → Salesperson, Management (OR), Operation and Partner commission. Each box shows
+what actually happened and, once the split is set, the plan and how much is left or over. A new **Management team**
+table sits between Sales and Operation; its commission column is "OR commission".
+
+- **Set up (Owner):** Settings > Where sales go (Finance split): Company, Sales and Expenses %, then the four team %.
+  Each group adds up to 100. Settings > Commission and pay approval: Management OR commission on sales %.
+- A plan or a suggestion pays nothing; pay entries and partner payouts are approved as before.
+- CSV and PDF exports start with the two split tables. No database change.
+
 ## Management team on the HR tab (2026-12-02)
 
 DECISIONS.md E-76. **Command Centre > HR** now lists a **Management team** first, then Sales, Back office and Admin. An

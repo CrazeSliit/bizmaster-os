@@ -89,8 +89,21 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
   },
   {
     key: "finance.staffPay",
-    description: "Sales commission is suggested as this share of sales fully paid in the month, before tax (0 = no suggestion). Pay entries above the limit also need the CEO (0 = every entry); bonuses always do.",
-    fields: [pct("commissionPct", "Commission on sales"), { name: "approvalLimit", label: "CEO approval above (LKR)", kind: "number" }],
+    description: "Sales commission is suggested as this share of each person's sales fully paid in the month, before tax; Management OR commission as this share of all of them, for the management team together (0 = no suggestion). Pay entries above the limit also need the CEO (0 = every entry); bonuses always do.",
+    fields: [pct("commissionPct", "Commission on sales"), pct("managementOrPct", "Management OR commission on sales"), { name: "approvalLimit", label: "CEO approval above (LKR)", kind: "number" }],
+  },
+  {
+    key: "finance.salesSplit",
+    description: "The Finance tab plans each month's sales (fully paid, before tax) by these shares and shows them against what was paid and spent. Company, Sales and Expenses add up to 100; the four teams share the Sales part and add up to 100. All 0 = not set. Nothing is paid from here.",
+    fields: [
+      pct("companyPct", "Company"),
+      pct("salesPct", "Sales (commission and incentive)"),
+      pct("expensesPct", "Expenses"),
+      pct("salesTeamPct", "Sales share: salesperson commission + incentive"),
+      pct("managementPct", "Sales share: management OR commission + incentive"),
+      pct("operationPct", "Sales share: operation commission + incentive"),
+      pct("partnerPct", "Sales share: partner commission"),
+    ],
   },
   {
     key: "command.dashboard",

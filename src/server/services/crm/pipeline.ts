@@ -28,9 +28,11 @@ import { getSetting } from "@/server/services/settings";
 import { closeTasksFor, createSystemTask, endOfDay } from "@/server/services/tasks";
 import { BASE_CURRENCY, TIME_ZONE } from "@/config/brand";
 import {
+  BOARD_STAGES,
   DEFAULT_PROBABILITY,
   OPEN_STAGES,
   STAGE_LABELS,
+  boardStage,
   checkStageMove,
   isTwoWay,
   normalizeCompanyName,
@@ -528,6 +530,8 @@ export async function moveStage(actor: Actor, id: string, to: OpportunityStage, 
   if (to === "WON" || to === "LOST") throw new ValidationError(`Use “Mark ${to === "WON" ? "won" : "lost"}” — it captures what that stage needs.`);
   const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
   if (!opp) throw new NotFoundError("Opportunity not found.");
+  // E-79: Contacted, Meeting / visit and Requirement are off the board; nothing moves into them any more.
+  if (!BOARD_STAGES.includes(to)) throw new ValidationError(`${STAGE_LABELS[to]} is no longer a stage — use ${STAGE_LABELS[boardStage(to)]}.`);
   const facts = await stageFacts(prisma, opp);
   const check = checkStageMove(opp.stage, to, facts);
   if (!check.allowed) throw new StageBlockedError(check.missing);

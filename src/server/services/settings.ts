@@ -13,6 +13,7 @@ import { ConflictError, ValidationError } from "@/server/errors";
 import { requireArea, requireOwner } from "@/server/policies/access";
 import type { Actor } from "@/server/policies/actor";
 import { SEQUENCE_KEYS, isValidPrefix, type SequenceKey } from "@/lib/numbering";
+import { splitAddsUp } from "@/lib/command";
 import { KEY, POLICY, TAG } from "@/server/cache/keys";
 import { cached } from "@/server/cache/memory";
 import { ensureCacheSync, signalConfigChanged } from "@/server/cache/signals";
@@ -121,8 +122,29 @@ export const SETTING_SCHEMAS = {
   "automation.global": z.object({ enabled: z.boolean() }),
   /** OPS-08 support SLAs in working hours by priority. */
   "ops.slaHours": z.object({ urgent: z.number().min(1), high: z.number().min(1), normal: z.number().min(1), low: z.number().min(1) }),
-  /** E-67: suggested commission as a share of sales value, and the LKR amount above which the CEO approves too (0 = every entry). */
-  "finance.staffPay": z.object({ commissionPct: z.number().min(0).max(100), approvalLimit: z.number().min(0).max(1_000_000_000) }),
+  /**
+   * E-67: suggested commission as a share of sales value, and the LKR amount above which the CEO approves too (0 = every entry).
+   * E-77: the management team's overriding (OR) commission, suggested as a share of all sales; stored values from before it read as 0.
+   */
+  "finance.staffPay": z.object({ commissionPct: z.number().min(0).max(100), managementOrPct: z.number().min(0).max(100).default(0), approvalLimit: z.number().min(0).max(1_000_000_000) }),
+  /** E-77: where a month's sales go — Company / Sales / Expenses, then the Sales share by team. Each group adds up to 100, or is all 0 (not set). */
+  "finance.salesSplit": z
+    .object({
+      companyPct: z.number().min(0).max(100),
+      salesPct: z.number().min(0).max(100),
+      expensesPct: z.number().min(0).max(100),
+      salesTeamPct: z.number().min(0).max(100),
+      managementPct: z.number().min(0).max(100),
+      operationPct: z.number().min(0).max(100),
+      partnerPct: z.number().min(0).max(100),
+    })
+    .superRefine((v, ctx) => {
+      const groups = [
+        { first: "companyPct", parts: [v.companyPct, v.salesPct, v.expensesPct], message: "Company, Sales and Expenses must add up to 100 % (or all be 0)." },
+        { first: "salesTeamPct", parts: [v.salesTeamPct, v.managementPct, v.operationPct, v.partnerPct], message: "The four teams must add up to 100 % (or all be 0)." },
+      ];
+      for (const g of groups) if (!splitAddsUp(g.parts)) ctx.addIssue({ code: "custom", path: [g.first], message: g.message });
+    }),
   /** v1.1 16D: the month the financial year starts — year to date and the running total reset there. */
   "command.dashboard": z.object({ financialYearStartMonth: z.number().int().min(1).max(12) }),
 } as const;
@@ -163,7 +185,9 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   // urgent 4 working hours · high 1 working day · normal 3 · low 5 (9-hour days).
   "ops.slaHours": { urgent: 4, high: 9, normal: 27, low: 45 },
   "command.dashboard": { financialYearStartMonth: 1 },
-  "finance.staffPay": { commissionPct: 0, approvalLimit: 0 },
+  "finance.staffPay": { commissionPct: 0, managementOrPct: 0, approvalLimit: 0 },
+  // None preset (E-77): the owner sets the split; until then the Finance tab shows actual figures only.
+  "finance.salesSplit": { companyPct: 0, salesPct: 0, expensesPct: 0, salesTeamPct: 0, managementPct: 0, operationPct: 0, partnerPct: 0 },
 };
 
 /** Who may change each key. Owner-only keys affect money routing or document numbers. */
@@ -180,6 +204,7 @@ const OWNER_ONLY: ReadonlySet<SettingKey> = new Set([
   "health.targets",
   "command.dashboard",
   "finance.staffPay",
+  "finance.salesSplit",
 ]);
 
 export const SETTING_LABELS: Record<SettingKey, string> = {
@@ -202,6 +227,7 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   "ops.slaHours": "Support SLAs",
   "command.dashboard": "Command Centre financial year",
   "finance.staffPay": "Commission and pay approval",
+  "finance.salesSplit": "Where sales go (Finance split)",
 };
 
 export interface LoadedSetting<K extends SettingKey> {

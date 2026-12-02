@@ -227,6 +227,7 @@ const MODULE_KEYS = [
   "ops.slaHours",
   "command.dashboard",
   "finance.staffPay",
+  "finance.salesSplit",
 ] as const satisfies readonly SettingKey[];
 type ModuleKey = (typeof MODULE_KEYS)[number];
 

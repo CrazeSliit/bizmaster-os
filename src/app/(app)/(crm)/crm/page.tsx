@@ -11,7 +11,7 @@ import { KpiTile } from "@/components/shared/kpi-tile";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { Tone } from "@/components/ui/status";
-import { OPEN_STAGES, STAGE_LABELS } from "@/lib/crm";
+import { BOARD_STAGES, STAGE_LABELS, boardStage } from "@/lib/crm";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { Kanban, type KanbanCard } from "./kanban";
@@ -50,7 +50,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       title: o.title,
       company: o.company.name,
       owner: o.owner.name,
-      stage: o.stage,
+      // E-79: a record saved in a stage that is off the board shows in the column it now belongs to.
+      stage: boardStage(o.stage),
       version: o.version,
       value: o.potentialValue ? formatMoney(o.potentialValue, o.currency) : null,
       nextAction: o.nextAction,
@@ -131,7 +132,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         {rows.length === 0 ? (
           <EmptyState icon="kanban" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : full ? (
-          <Kanban columns={OPEN_STAGES.map((s) => ({ stage: s, label: STAGE_LABELS[s] }))} cards={cards} canEdit={full} />
+          <Kanban columns={BOARD_STAGES.map((s) => ({ stage: s, label: STAGE_LABELS[s] }))} cards={cards} canEdit={full} />
         ) : (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {cards.map((c) => (

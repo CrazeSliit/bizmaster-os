@@ -382,7 +382,7 @@ describe("partners in the other tabs", () => {
     const team3 = p.teams.find((x) => x.key === "partner")!;
     expect(team3.rows.map((r) => [r.name, r.salary, r.commission, r.incentive, r.total].map(String))).toEqual([["Partner One", "0", "40000", "5000", "45000"]]);
     expect(p.payable.toString()).toBe("45000");
-    expect((await pay(t.f1.actor, { period: "2026-10" }, NOW)).teams[2].rows.map((r) => r.commission.toString())).toEqual(["0"]);
+    expect((await pay(t.f1.actor, { period: "2026-10" }, NOW)).teams.find((x) => x.key === "partner")!.rows.map((r) => r.commission.toString())).toEqual(["0"]);
   });
 
   it("Today for Admin has no revenue and only their own list; the Owner keeps the CEO dashboard", async () => {

@@ -10,7 +10,7 @@ import { Disclosure } from "@/components/shared/disclosure";
 import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
 import { Callout } from "@/components/ui/status";
 import { Badge } from "@/components/ui/badge";
-import { STAGE_LABELS, formatPhone } from "@/lib/crm";
+import { formatPhone, stageLabel } from "@/lib/crm";
 import { formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { ActivityForm, CompanyForm, ContactEditForm, ContactForm, MergeForm } from "../../forms";
@@ -154,7 +154,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
                       </Link>
                       <span className="block text-xs text-muted-foreground">{o.number}</span>
                     </td>
-                    <td className={td}>{STAGE_LABELS[o.stage]}</td>
+                    <td className={td}>{stageLabel(o.stage)}</td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>{o.potentialValue ? formatMoney(o.potentialValue, o.currency) : "—"}</td>
                     <td className={td}>{o.owner.name}</td>
                   </tr>

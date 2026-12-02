@@ -6,7 +6,7 @@ import { decryptField, encryptField } from "@/server/security/crypto";
 import { pay, payTables, splitSalary } from "@/server/services/command-centre/pay";
 import { exportTab, reportCsv, tabReport } from "@/server/services/command-centre/report";
 import { approveStaffPayment, createStaffPayment, markStaffPaymentPaid, needsOwner, rejectStaffPayment } from "@/server/services/finance/staff-payments";
-import { updateSetting } from "@/server/services/settings";
+import { readSetting, updateSetting } from "@/server/services/settings";
 import { dec } from "@/lib/money";
 import { actorFor, auditEntries, createUser, resetDb, userWithActor } from "./helpers";
 
@@ -32,7 +32,7 @@ async function team() {
   const rep = await createUser(["sales"], { name: "Nimal" });
   const nimal = await employee("Nimal Perera", { department: "Sales", userId: rep.id, basic: "60000" });
   const yasas = await employee("Yasas Gunawardena", { basic: "140000" });
-  const set = async (v: { commissionPct: number; approvalLimit: number }) => {
+  const set = async (v: { commissionPct: number; approvalLimit: number; managementOrPct?: number }) => {
     const row = await prisma.setting.findUnique({ where: { key: "finance.staffPay" } });
     await updateSetting(owner.actor, "finance.staffPay", v, row?.version ?? 0);
   };
@@ -69,13 +69,15 @@ describe("16H totals", () => {
     await approved(t, { employeeId: t.yasas.id, amount: "30000" });
     await entry(t, { amount: "7777", reason: "Still waiting" });
     const p = await pay(t.f1.actor, {}, NOW);
-    const [sales, operation] = p.teams;
+    const [sales, management, operation] = p.teams;
+    expect(p.teams.map((x) => x.key)).toEqual(["sales", "management", "operation", "partner"]);
     expect(sales.rows.map((r) => [r.name, r.salary.toString(), r.commission.toString(), r.incentive.toString(), r.bonus.toString(), r.total.toString(), r.waiting.toString()])).toEqual([["Nimal Perera", "60000", "96000", "25000", "30000", "211000", "7777"]]);
+    expect(management.rows).toEqual([]);
     expect(operation.rows[0].total.toString()).toBe("170000");
     for (const r of [...sales.rows, ...operation.rows]) expect(r.salary.plus(r.commission).plus(r.incentive).plus(r.bonus).plus(r.promotion).eq(r.total)).toBe(true);
     expect(p.payable.toString()).toBe("381000");
     const tables = payTables(p);
-    expect(tables[0].total).toEqual(["Team total", "60,000", "96,000", "25,000", "30,000", "—", "211,000", "7,777"]);
+    expect(tables.find((x) => x.key === "pay_sales")!.total).toEqual(["Team total", "60,000", "96,000", "25,000", "30,000", "—", "211,000", "7,777"]);
   });
 
   it("rejected and waiting entries are never payable; other months stay out", async () => {
@@ -94,7 +96,7 @@ describe("16H totals", () => {
     await salary(t.yasas.id, "999999", "2026-11-10", "0", "pending_approval");
     const p = await pay(t.f1.actor, {}, NOW);
     expect([p.teams[0].rows[0].salary.toString(), p.teams[0].rows[0].promotion.toString()]).toEqual(["60000", "15000"]);
-    expect([p.teams[1].rows[0].salary.toString(), p.teams[1].rows[0].promotion.toString()]).toEqual(["140000", "0"]);
+    expect([p.teams[2].rows[0].salary.toString(), p.teams[2].rows[0].promotion.toString()]).toEqual(["140000", "0"]);
     const dec26 = await pay(t.f1.actor, { period: "2026-12" }, at("2026-12-05T10:00:00"));
     expect([dec26.teams[0].rows[0].salary.toString(), dec26.teams[0].rows[0].promotion.toString()]).toEqual(["75000", "0"]);
   });
@@ -134,6 +136,108 @@ describe("16H totals", () => {
     expect(p.unmatchedSales).toBe(1);
     // A suggestion pays nothing by itself.
     expect(p.teams[0].rows[0].commission.toString()).toBe("0");
+  });
+});
+
+describe("16H E-77 where sales go", () => {
+  const SPLIT = { companyPct: 50, salesPct: 30, expensesPct: 20, salesTeamPct: 40, managementPct: 20, operationPct: 20, partnerPct: 20 };
+  const setSplit = async (t: Team, v: Record<string, number>) => {
+    const row = await prisma.setting.findUnique({ where: { key: "finance.salesSplit" } });
+    return updateSetting(t.owner.actor, "finance.salesSplit", v, row?.version ?? 0);
+  };
+  const expense = async (t: Team, amount: string, date: string, status: "approved" | "rejected" | "paid") => {
+    const category = await prisma.expenseCategory.findFirstOrThrow();
+    // An approved expense is waiting to be paid, so it carries its next action (DB check constraint).
+    const next = status === "approved" ? { nextAction: "Pay the vendor", nextActionDueAt: NOW } : {};
+    await prisma.expense.create({ data: { number: `EXP-P-${++seq}`, date: day(date), categoryId: category.id, payeeName: "Vendor", description: "Test", amount, baseAmount: amount, paymentMethod: "bank", responsibleUserId: t.owner.user.id, status, ...next } });
+  };
+  const ledger = async (partnerId: string, type: "accrual" | "payout", amount: string, month: string) => prisma.partnerLedgerEntry.create({ data: { partnerId, type, amount, month, reason: "Test" } });
+
+  it("E-77 splits the month's sales into Company / Sales / Expenses and the Sales share into four teams, against actuals", async () => {
+    const t = await team();
+    await t.set({ commissionPct: 0, approvalLimit: 0 });
+    await setSplit(t, SPLIT);
+    const md = await employee("Director One", { department: "Management", basic: "300000" });
+    const partner = await prisma.partner.create({ data: { name: "Partner One", services: "Hosting" } });
+    await closedDeal(t.rep.id, "200000", "2026-11-05");
+    await closedDeal(t.rep.id, "900000", "2026-10-20");
+
+    await approved(t, { type: "commission", amount: "5000", reason: "November commission" });
+    await entry(t, { amount: "2000", reason: "Waiting incentive" });
+    const no = await entry(t, { amount: "8888", reason: "Not agreed" });
+    await rejectStaffPayment(t.f2.actor, no.id, { reason: "Not agreed with the team", version: no.version }, NOW);
+    await approved(t, { type: "bonus", amount: "9999", reason: "Bonus is not in the split" });
+    await approved(t, { employeeId: md.id, type: "commission", amount: "3000", reason: "OR November" });
+    await approved(t, { employeeId: md.id, amount: "1000", reason: "Management incentive" });
+    await approved(t, { employeeId: t.yasas.id, amount: "1500", reason: "Operation incentive" });
+    await ledger(partner.id, "accrual", "4000", "2026-11");
+    await ledger(partner.id, "payout", "-4000", "2026-11");
+    await ledger(partner.id, "accrual", "7000", "2026-10");
+    await expense(t, "20000", "2026-11-10", "approved");
+    await expense(t, "7000", "2026-11-11", "rejected");
+    await expense(t, "5000", "2026-10-30", "paid");
+
+    const p = await pay(t.f1.actor, {}, NOW);
+    expect(p.teams[1].rows.map((r) => [r.name, r.commission.toString(), r.incentive.toString()])).toEqual([["Director One", "3000", "1000"]]);
+    const s = p.split;
+    expect([s.set, s.teamsSet, s.sales.toString(), s.deals]).toEqual([true, true, "200000", 1]);
+    expect(s.shares.map((x) => [x.key, x.planned?.toString(), x.actual.toString()])).toEqual([["company", "100000", "163500"], ["sales", "60000", "16500"], ["expenses", "40000", "20000"]]);
+    expect(s.teams.map((x) => [x.key, x.planned?.toString(), x.actual.toString()])).toEqual([["sales", "24000", "7000"], ["management", "12000", "4000"], ["operation", "12000", "1500"], ["partner", "12000", "4000"]]);
+    // The three actuals always add up to the sales; the teams add up to the Sales share.
+    expect(s.shares.reduce((x, y) => x.plus(y.actual), dec(0)).eq(s.sales)).toBe(true);
+    expect(s.teams.reduce((x, y) => x.plus(y.actual), dec(0)).eq(s.shares[1].actual)).toBe(true);
+
+    const tables = payTables(p);
+    expect(tables.find((x) => x.key === "split")!.rows).toEqual([
+      ["Company", "50%", "100,000", "163,500", "LKR 63,500 more than planned"],
+      ["Sales", "30%", "60,000", "16,500", "LKR 43,500 left"],
+      ["Expenses", "20%", "40,000", "20,000", "LKR 20,000 left"],
+    ]);
+    expect(tables.find((x) => x.key === "split")!.total).toEqual(["Sales", "100%", "200,000", "200,000", ""]);
+    expect(tables.find((x) => x.key === "split_teams")!.rows.map((r) => r[0])).toEqual(["Salesperson commission + incentive", "Management OR commission + incentive", "Operation commission + incentive", "Partner commission"]);
+    expect(tables.find((x) => x.key === "pay_management")!.columns[2].label).toBe("OR commission");
+    // CSV and PDF carry the same tables.
+    expect((await tabReport(t.owner.actor, "finance", "performance", {}, NOW)).tables.map((x) => x.key).slice(0, 2)).toEqual(["split", "split_teams"]);
+  });
+
+  it("E-77 shows actuals without a plan until the owner sets the split, and refuses a split that doesn't add up", async () => {
+    const t = await team();
+    await closedDeal(t.rep.id, "100000", "2026-11-05");
+    await approved(t, { type: "commission", amount: "5000", reason: "November commission" });
+    const p = await pay(t.f1.actor, {}, NOW);
+    expect([p.split.set, p.split.teamsSet]).toEqual([false, false]);
+    expect(p.split.shares.map((x) => [x.planned, x.actual.toString()])).toEqual([[null, "95000"], [null, "5000"], [null, "0"]]);
+    expect(payTables(p).find((x) => x.key === "split")!.rows[0]).toEqual(["Company", "—", "—", "95,000", "—"]);
+
+    await expect(setSplit(t, { ...SPLIT, expensesPct: 10 })).rejects.toThrow(ValidationError);
+    await expect(setSplit(t, { ...SPLIT, partnerPct: 30 })).rejects.toThrow(/four teams/);
+    await expect(setSplit(t, { ...SPLIT, companyPct: 33.33, salesPct: 33.33, expensesPct: 33.34 })).resolves.toBeTruthy();
+    await expect(setSplit(t, { companyPct: 0, salesPct: 0, expensesPct: 0, salesTeamPct: 0, managementPct: 0, operationPct: 0, partnerPct: 0 })).resolves.toBeTruthy();
+    // Owner only: it decides how money is read.
+    const row = await prisma.setting.findUnique({ where: { key: "finance.salesSplit" } });
+    await expect(updateSetting(t.f1.actor, "finance.salesSplit", SPLIT, row!.version)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("E-77 suggests the management OR commission on all sales of the month, less what is entered", async () => {
+    const t = await team();
+    await t.set({ commissionPct: 5, approvalLimit: 0, managementOrPct: 2 });
+    const md = await employee("Director One", { department: "Management" });
+    await closedDeal(t.rep.id, "200000", "2026-11-05");
+    await closedDeal(t.owner.user.id, "50000", "2026-11-06");
+    await entry(t, { employeeId: md.id, type: "commission", amount: "1000", reason: "Part of OR" });
+    const p = await pay(t.f1.actor, {}, NOW);
+    expect(p.managementOr && [p.managementOr.pct, p.managementOr.deals, p.managementOr.value.toString(), p.managementOr.suggested.toString(), p.managementOr.entered.toString(), p.managementOr.left.toString()]).toEqual([2, 2, "250000", "5000", "1000", "4000"]);
+    expect(payTables(p).find((x) => x.key === "commission")!.rows.at(-1)).toEqual(["Management team (OR 2%)", "2", "250,000", "5,000", "1,000", "4,000"]);
+    // Nothing is paid by a suggestion.
+    expect(p.teams[1].rows[0].commission.toString()).toBe("0");
+  });
+
+  it("E-77 reads a commission setting saved before the OR percentage existed", async () => {
+    const t = await team();
+    await prisma.setting.create({ data: { key: "finance.staffPay", value: { commissionPct: 5, approvalLimit: 1000 } } });
+    const r = await readSetting(prisma, "finance.staffPay");
+    expect([r.invalid, r.value]).toEqual([false, { commissionPct: 5, managementOrPct: 0, approvalLimit: 1000 }]);
+    expect((await pay(t.f1.actor, {}, NOW)).managementOr).toBeNull();
   });
 });
 

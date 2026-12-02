@@ -14,11 +14,11 @@ import { expenses, expensesTables } from "@/server/services/command-centre/expen
 import { operation, operationTables } from "@/server/services/command-centre/operation";
 import { people, peopleTables } from "@/server/services/command-centre/people";
 import { performance, performanceTables } from "@/server/services/command-centre/performance";
-import { pipeline, pipelineTables } from "@/server/services/command-centre/pipeline";
+import { pipeline, pipelineTables, type Pipeline } from "@/server/services/command-centre/pipeline";
 import { renewals, renewalsTables } from "@/server/services/command-centre/renewals";
 import { change, sales, salesTables } from "@/server/services/command-centre/sales";
 import type { CommandFilters } from "@/server/services/command-centre/filters";
-import { HR_TEAM_EMPTY, percent, rangeOptions } from "@/lib/command";
+import { HR_TEAM_EMPTY, percent, rangeOptions, type PipelineStep } from "@/lib/command";
 import { formatMoneyCompact } from "@/lib/money";
 
 interface TabProps {
@@ -35,25 +35,64 @@ const compact = (v: Parameters<typeof formatMoneyCompact>[0]) => formatMoneyComp
 
 // ─── Pipeline ────────────────────────────────────────────────────────────────
 
+/** The two columns of the owner's pipeline (E-78): the main path, and the follow-ups off it. */
+const STEP_ROWS: [PipelineStep, PipelineStep | null][] = [
+  ["lead", null],
+  ["qualified_lead", "follow_up"],
+  ["sale_confirmed", "payment_follow_up"],
+  ["advance_paid", null],
+  ["full_payment", null],
+];
+const STEP_GRID = "grid grid-cols-1 items-stretch gap-2 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)]";
+
+function PipelineStructure({ p, params }: { p: Pipeline; params: CommandParams }) {
+  const tile = (key: PipelineStep) => {
+    const s = p.steps.find((x) => x.step === key)!;
+    const on = p.selectedStep === key;
+    return <KpiTile label={on ? `${s.label} (filter on)` : s.label} value={s.count} hint={`${compact(s.value)} · ${s.hint}`} href={commandHref(params, { state: on ? undefined : key })} accent="crm" alert={key === "payment_follow_up" && s.count > 0} />;
+  };
+  return (
+    <ol aria-label="Pipeline steps" className="flex flex-col">
+      {STEP_ROWS.map(([main, side], i) => (
+        <li key={main} className="flex flex-col">
+          {i > 0 && (
+            <div aria-hidden className={STEP_GRID}>
+              <div className="mx-auto h-5 w-px bg-border" />
+            </div>
+          )}
+          <div className={STEP_GRID}>
+            {tile(main)}
+            {side && (
+              <>
+                <span aria-hidden className="hidden self-center text-center text-muted-foreground sm:block">
+                  →
+                </span>
+                <div className="ml-6 sm:ml-0">{tile(side)}</div>
+              </>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export async function PipelineTab({ actor, params, filters, startMonth, now }: TabProps) {
   const p = await pipeline(actor, filters, now);
-  const [stages, list] = pipelineTables(p);
+  const tables = new Map(pipelineTables(p).map((t) => [t.key, t]));
+  const stages = tables.get("stages")!;
+  const list = tables.get("opportunities")!;
   const open = p.rows.filter((o) => !o.won);
   return (
     <>
       <FilterBar params={params} periods={rangeOptions(now, startMonth)} teams={p.options.teams} members={p.options.members} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {p.stages.map((s) => {
-          const on = p.selected === s.stage;
-          return <KpiTile key={s.stage} label={on ? `${s.label} (filter on)` : s.label} value={s.count} hint={compact(s.value)} href={commandHref(params, { state: on ? undefined : s.stage })} accent="crm" />;
-        })}
-      </div>
+      <PipelineStructure p={p} params={params} />
       <p className="text-sm text-muted-foreground">
         Side exits in {p.range.label}: {p.exits.map((e) => `${e.label} ${e.count} (${compact(e.value)})`).join(", ")}. Nothing is dragged: a lead moves when its event is recorded.
       </p>
       <Card>
-        <CardHeader title={list.title} description="Select a stage above to filter the list." action={<ExportButtons params={exportParams(params)} />} />
-        <ReportTableView table={list} hrefs={p.rows.map((o) => (o.won || p.canOpenAll ? `/crm/opportunities/${o.id}` : undefined))} empty="Nothing in this stage. Add a lead, or choose another stage." />
+        <CardHeader title={list.title} description="Select a step above to filter the list." action={<ExportButtons params={exportParams(params)} />} />
+        <ReportTableView table={list} hrefs={p.rows.map((o) => (o.won || p.canOpenAll ? `/crm/opportunities/${o.id}` : undefined))} empty="Nothing in this step. Add a lead, or choose another step." />
       </Card>
       {p.canOpenAll && open.length > 0 && (
         <Disclosure title="Reassign a lead" icon="chevron">

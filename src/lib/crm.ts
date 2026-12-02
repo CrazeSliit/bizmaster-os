@@ -42,11 +42,27 @@ export const DEFAULT_PROBABILITY: Record<OpportunityStage, number> = {
   LOST: 0,
 };
 
-/** C-1: the CEO chart groups Lead = New lead + Contacted; Meeting = Meeting/visit + Requirement. */
+/**
+ * E-79: the stages people work with on the board. Contacted, Meeting / visit and Requirement are off the
+ * board (owner's choice, 2026-12-02). Their values stay in the database, and a record saved in one of
+ * them shows in the column it now belongs to; OPEN_STAGES still lists them so every open record counts.
+ */
+export const BOARD_STAGES: OpportunityStage[] = ["NEW_LEAD", "QUALIFIED", "PROPOSAL_QUOTATION", "NEGOTIATION"];
+
+/** The board column of a stage: Contacted is a new lead; Meeting / visit and Requirement are qualified. */
+export function boardStage(s: OpportunityStage): OpportunityStage {
+  if (s === "CONTACTED") return "NEW_LEAD";
+  if (s === "MEETING_VISIT" || s === "REQUIREMENT") return "QUALIFIED";
+  return s;
+}
+
+/** The label people see for a record's current stage (history keeps the stage it really had). */
+export const stageLabel = (s: OpportunityStage) => STAGE_LABELS[boardStage(s)];
+
+/** C-1: the CEO chart groups Lead = New lead + Contacted; Qualified = Qualified + Meeting/visit + Requirement (E-79). */
 export const CHART_GROUPS: { label: string; stages: OpportunityStage[] }[] = [
   { label: "Lead", stages: ["NEW_LEAD", "CONTACTED"] },
-  { label: "Qualified", stages: ["QUALIFIED"] },
-  { label: "Meeting", stages: ["MEETING_VISIT", "REQUIREMENT"] },
+  { label: "Qualified", stages: ["QUALIFIED", "MEETING_VISIT", "REQUIREMENT"] },
   { label: "Proposal", stages: ["PROPOSAL_QUOTATION"] },
   { label: "Negot.", stages: ["NEGOTIATION"] },
   { label: "Won", stages: ["WON"] },
@@ -54,6 +70,7 @@ export const CHART_GROUPS: { label: string; stages: OpportunityStage[] }[] = [
 ];
 
 export const stageIndex = (s: OpportunityStage) => STAGES.indexOf(s);
+const boardIndex = (s: OpportunityStage) => (s === "WON" ? BOARD_STAGES.length : BOARD_STAGES.indexOf(boardStage(s)));
 
 /** Facts the exit criteria need about one opportunity. */
 export interface StageFacts {
@@ -124,10 +141,17 @@ export function entryRequirements(stage: OpportunityStage, f: StageFacts): Missi
   return m;
 }
 
+/** E-79: criteria no move checks any more — a meeting or visit is no longer required. */
+const NOT_CHECKED: OpportunityStage[] = ["MEETING_VISIT"];
+/** E-79: Qualified means the requirement is gathered too (the owner's "Qualified lead"). */
+const reach = (to: OpportunityStage) => stageIndex(to === "QUALIFIED" ? "REQUIREMENT" : to);
+
 /**
  * CRM-EXIT: forward moves must satisfy the target's criteria and every
  * skipped stage's criteria (skipping is only allowed when those are already
  * met). Backward moves are allowed (and logged). WON/LOST are terminal.
+ * E-79: only board stages are targets. Moving into Qualified checks the two-way conversation, need, budget,
+ * decision-maker, timeline and the requirement; a record already past one of those has met it.
  */
 export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: StageFacts): { allowed: boolean; missing: MissingItem[]; backward: boolean } {
   if (from === to) return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
@@ -138,12 +162,15 @@ export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: 
     const missing = entryRequirements("LOST", f);
     return { allowed: missing.length === 0, missing, backward: false };
   }
-  const fi = stageIndex(from);
-  const ti = stageIndex(to);
+  if (to !== "WON" && !BOARD_STAGES.includes(to)) return { allowed: false, missing: [{ key: "stage", message: `${STAGE_LABELS[to]} is no longer a stage — use ${STAGE_LABELS[boardStage(to)]}.` }], backward: false };
+  const fi = boardIndex(from);
+  const ti = boardIndex(to);
+  if (ti === fi) return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
   if (ti < fi) return { allowed: true, missing: [], backward: true };
   const missing: MissingItem[] = [];
   const seen = new Set<string>();
-  for (let i = fi + 1; i <= ti; i++) {
+  for (let i = stageIndex(from) + 1; i <= reach(to); i++) {
+    if (NOT_CHECKED.includes(STAGES[i])) continue;
     for (const item of entryRequirements(STAGES[i], f)) {
       if (!seen.has(item.key)) {
         seen.add(item.key);
