@@ -124,7 +124,7 @@ export default async function DashboardsPage({ searchParams }: { searchParams: P
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
             <Card className="lg:col-span-3">
               <CardHeader title="Pipeline by stage" description="Open now; Won and Lost closed this month" />
-              <PipelineChart bars={w.pipeline as never} caption="Opportunities per stage — hover or focus a bar for its LKR value." />
+              <PipelineChart bars={w.pipeline as never} caption="Projects per stage — hover or focus a bar for its LKR value." />
             </Card>
             <Card className="lg:col-span-2">
               <CardHeader title={`Leads by source — ${data.period.label}`} />
@@ -165,7 +165,7 @@ export default async function DashboardsPage({ searchParams }: { searchParams: P
         {domain === "operations" && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
-              <CardHeader title="Projects by stage" />
+              <CardHeader title="Delivery by stage" />
               <ul className="flex flex-col gap-1 text-sm">
                 {(w.byStage as { stage: string; count: number }[]).map((s) => (
                   <li key={s.stage} className="flex justify-between">

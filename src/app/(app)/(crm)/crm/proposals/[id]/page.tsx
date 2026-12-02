@@ -11,6 +11,7 @@ import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { proposalLabel } from "@/lib/crm";
 import { PROPOSAL_STATUS } from "../../proposal-status";
 import { GeneratePdfButton } from "@/components/shared/pdf-button";
 import { ProposalBuilder, ProposalStep } from "../../forms";
@@ -42,14 +43,14 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <PageHeader eyebrow={`CRM · ${p.number} v${p.revision}`} title={opp.company.name} description={opp.title} icon="file-text" accent="crm" />
+      <PageHeader eyebrow={`CRM · ${p.number} · ${proposalLabel(versions.findIndex((v) => v.id === p.id) + 1)}`} title={opp.company.name} description={opp.title} icon="file-text" accent="crm" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div className="flex flex-wrap gap-4 text-sm">
           <Link href="/crm/proposals" className="text-muted-foreground hover:text-foreground">
             ← Proposals
           </Link>
           <Link href={`/crm/opportunities/${opp.id}`} className="text-muted-foreground hover:text-foreground">
-            Opportunity {opp.number}
+            Project {opp.number}
           </Link>
         </div>
 
@@ -227,15 +228,15 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         )}
 
         <Card>
-          <CardHeader title="Versions" description="All revisions of this proposal number" />
+          <CardHeader title="Proposals" description="Every new proposal made under this number, oldest first" />
           <ul className="flex flex-col gap-2 text-sm">
-            {versions.map((v) => (
+            {versions.map((v, i) => (
               <li key={v.id} className="flex flex-wrap items-center justify-between gap-2">
                 {v.id === p.id ? (
-                  <span className="font-semibold">v{v.revision} (this version)</span>
+                  <span className="font-semibold">{proposalLabel(i + 1)} (this one)</span>
                 ) : (
                   <Link href={`/crm/proposals/${v.id}`} className="hover:underline">
-                    v{v.revision}
+                    {proposalLabel(i + 1)}
                   </Link>
                 )}
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">

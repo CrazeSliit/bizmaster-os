@@ -35,7 +35,7 @@ export default async function LeadsPage() {
         <Card>
             <CardHeader
               title="Add a lead"
-              description="Creates (or links) the company, the contact and an opportunity in New lead, assigns an owner, and starts the 1-working-day first-contact clock. Website and WhatsApp leads arrive by themselves through the signed webhook."
+              description="Creates (or links) the company, the contact and a project in New lead, assigns an owner, and starts the 1-working-day first-contact clock. Website and WhatsApp leads arrive by themselves through the signed webhook."
             />
             <LeadForm users={users} sources={sources.map((s) => ({ key: s.key, label: s.label }))} units={units} selfId={ownWorkOnly(actor) ? actor.userId : undefined} />
           </Card>

@@ -376,7 +376,7 @@ export default async function SettingsPage() {
         <Card>
           <CardHeader
             title="Business units"
-            description="5.3 — opportunities, deals, projects, invoices and expenses can be filtered by unit."
+            description="5.3 — projects, deals, delivery projects, invoices and expenses can be filtered by unit."
           />
           <ul className="flex flex-wrap gap-2">
             {units.map((u) => (

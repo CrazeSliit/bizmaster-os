@@ -34,7 +34,7 @@ export function PipelineChart({ bars, caption }: { bars: PipelineChartBar[]; cap
               key={b.label}
               role="listitem"
               tabIndex={0}
-              aria-label={`${b.label}: ${b.count} ${b.count === 1 ? "opportunity" : "opportunities"}, ${formatMoney(b.value)}`}
+              aria-label={`${b.label}: ${b.count} ${b.count === 1 ? "project" : "projects"}, ${formatMoney(b.value)}`}
               className="group relative grid grid-cols-[5.5rem_1fr] items-center gap-3 rounded-md py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[6.5rem_1fr]"
             >
               <span className="truncate text-sm text-muted-foreground">{b.label}</span>
@@ -51,7 +51,7 @@ export function PipelineChart({ bars, caption }: { bars: PipelineChartBar[]; cap
               >
                 <span className="block font-medium">{b.label}</span>
                 <span className="block tabular-nums">
-                  {b.count} {b.count === 1 ? "opportunity" : "opportunities"} · {formatMoney(b.value)}
+                  {b.count} {b.count === 1 ? "project" : "projects"} · {formatMoney(b.value)}
                 </span>
               </span>
             </div>

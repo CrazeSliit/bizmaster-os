@@ -37,7 +37,7 @@ export default async function OpsPage() {
       <PageHeader eyebrow="Operations · Ch.04" title={route.label} description={route.purpose} icon="folder-kanban" accent="operations" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiTile label="Active projects" value={projects.length} href="/ops/projects" accent="operations" />
+          <KpiTile label="In delivery" value={projects.length} href="/ops/projects" accent="operations" />
           <KpiTile label="Late milestones" value={late.length} accent="operations" alert={late.length > 0} />
           <KpiTile label="Open tickets" value={tickets.length} hint={`${tickets.filter((t) => t.breachedAt).length} past SLA`} href="/ops/support" accent="operations" alert={tickets.some((t) => t.breachedAt)} />
           <KpiTile label="Health checks due" value={checks.filter((c) => c.dueAt <= now).length} href="/ops/health-checks" accent="operations" />
@@ -47,7 +47,7 @@ export default async function OpsPage() {
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
-              <CardHeader title="Projects by stage" />
+              <CardHeader title="Delivery by stage" />
               <ul className="flex flex-col gap-2 text-sm">
                 {byStage.map((s) => (
                   <li key={s.stage} className="flex justify-between">

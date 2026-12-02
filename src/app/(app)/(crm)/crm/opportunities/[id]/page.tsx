@@ -14,7 +14,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { Badge } from "@/components/ui/badge";
 import { GeneratePdfButton } from "@/components/shared/pdf-button";
-import { BOARD_STAGES, STAGE_LABELS, OPEN_STAGES, boardStage, checkStageMove, proposalForWon, stageLabel } from "@/lib/crm";
+import { BOARD_STAGES, STAGE_LABELS, OPEN_STAGES, boardStage, checkStageMove, proposalForWon, proposalLabel, proposalSeqs, stageLabel } from "@/lib/crm";
 import { formatDate, formatDateTime, toLocalInput } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { getSetting } from "@/server/services/settings";
@@ -26,7 +26,7 @@ import { ActivityForm, CreateDealInvoicesForm, InvoiceIssueDateForm, IssueInvoic
 const INVOICE_KIND_LABELS: Record<string, string> = { advance: "Advance", interim: "Interim", final: "Final", recurring: "Recurring" };
 const INVOICE_STATUS_LABELS: Record<string, string> = { draft: "Draft", ready: "Ready to issue", approved: "Issued", sent: "Sent, waiting for payment", partly_paid: "Part paid", paid: "Paid", overdue: "Overdue", void: "Void", written_off: "Written off" };
 
-export const metadata: Metadata = { title: "Opportunity" };
+export const metadata: Metadata = { title: "Project" };
 
 export default async function OpportunityPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
   const actor = await requirePage("app", "crm.opportunity");
@@ -58,6 +58,8 @@ export default async function OpportunityPage({ params, searchParams }: { params
   const readiness = nextStage ? checkStageMove(opp.stage, nextStage, facts) : null;
   // E-83: Mark won starts from the proposal the client said yes to — its lines and its value before tax.
   const quoted = proposalForWon(opp.proposals);
+  // E-92: revisions read as "New proposal 1, 2, …".
+  const proposalNo = proposalSeqs(opp.proposals);
   const wonLines = quoted?.lines.map((l) => ({ description: l.description, quantity: l.quantity.toString(), unitPrice: l.unitPrice.toString(), catalogItemId: l.catalogItemId && catalog.some((c) => c.id === l.catalogItemId) ? l.catalogItemId : undefined })) ?? [];
   const wonValue = quoted ? quoted.subtotal.minus(quoted.discountAmount).toFixed(2) : (opp.potentialValue?.toString() ?? "");
   const defaultValidUntil = addDaysToKey(toDateKey(new Date(), TIME_ZONE), rules.defaultProposalValidityDays);
@@ -77,10 +79,10 @@ export default async function OpportunityPage({ params, searchParams }: { params
           ← Pipeline
         </Link>
         {created && <Callout tone="success" role="status">Lead added. First contact is due {lead ? formatDateTime(lead.firstContactDueAt) : "within 1 working day"}.</Callout>}
-        {!canEdit && <Callout tone="info">Read-only — only Sales and the Owner change opportunities (CRM-S14).</Callout>}
+        {!canEdit && <Callout tone="info">Read-only — only Sales and the Owner change projects (CRM-S14).</Callout>}
         {opp.reopenedFromId && (
           <Callout tone="info">
-            Reopened from a lost opportunity —{" "}
+            Reopened from a lost project —{" "}
             <Link href={`/crm/opportunities/${opp.reopenedFromId}`} className="underline">
               see its history
             </Link>
@@ -204,7 +206,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                     {opp.proposals.map((p) => (
                       <li key={p.id} className="flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
                         <Link href={`/crm/proposals/${p.id}`} className="hover:underline">
-                          {p.number} v{p.revision}
+                          {p.number} · {proposalLabel(proposalNo.get(p.id) ?? 1)}
                         </Link>
                         <span className="text-xs text-muted-foreground">
                           {formatMoney(p.amount, p.currency)} · {PROPOSAL_STATUS[p.status].label}
@@ -361,7 +363,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 .filter((p) => p.status === "sent" || p.status === "viewed")
                 .map((p) => (
                   <div key={p.id} className="flex gap-2">
-                    <ProposalStep id={p.id} version={p.version} step="accepted" label={`Accepted (v${p.revision})`} variant="primary" />
+                    <ProposalStep id={p.id} version={p.version} step="accepted" label={`Accepted (${proposalLabel(proposalNo.get(p.id) ?? 1).toLowerCase()})`} variant="primary" />
                     <ProposalStep id={p.id} version={p.version} step="rejected" label="Rejected" />
                   </div>
                 ))}

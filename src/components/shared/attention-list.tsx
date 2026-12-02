@@ -16,7 +16,7 @@ export interface AttentionRow {
 const KIND_LABEL: Record<string, string> = {
   task: "Task",
   approval: "Approval",
-  opportunity: "Opportunity",
+  opportunity: "Project",
   lead: "Lead",
   renewal: "Renewal",
   proposal: "Proposal",

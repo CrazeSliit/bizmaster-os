@@ -127,7 +127,7 @@ export const KPIS: KpiDef[] = [
     unit: "count",
     area: "crm",
     kind: "flow",
-    formula: "Opportunities moved into Qualified in the period (each counted once).",
+    formula: "Projects moved into Qualified in the period (each counted once).",
     drill: "/crm/opportunities?view=all",
     compute: async (db, p) => count((await db.opportunityStageChange.groupBy({ by: ["opportunityId"], where: { toStage: "QUALIFIED", at: inRange(p) } })).length),
   },
@@ -160,7 +160,7 @@ export const KPIS: KpiDef[] = [
     unit: "lkr",
     area: "crm",
     kind: "stock",
-    formula: "Σ potential value of open opportunities, in LKR.",
+    formula: "Σ potential value of open projects, in LKR.",
     drill: "/crm/opportunities",
     compute: async (db) => sum((await openPipeline(db)).filter((o) => o.potentialValue).map((o) => ({ amount: o.potentialValue!, fx: o.fxRate }))),
   },
@@ -171,7 +171,7 @@ export const KPIS: KpiDef[] = [
     unit: "lkr",
     area: "crm",
     kind: "stock",
-    formula: "Σ open value × stage probability (Lead 5, Contacted 10, Qualified 20, Meeting 30, Requirement 40, Proposal 55, Negotiation 75 — or the opportunity's own probability).",
+    formula: "Σ open value × stage probability (Lead 5, Contacted 10, Qualified 20, Meeting 30, Requirement 40, Proposal 55, Negotiation 75 — or the project's own probability).",
     drill: "/crm/opportunities",
     compute: async (db) =>
       (await openPipeline(db))
@@ -186,7 +186,7 @@ export const KPIS: KpiDef[] = [
     unit: "pct",
     area: "crm",
     kind: "flow",
-    formula: "Won ÷ (Won + Lost), opportunities closed in the period (count).",
+    formula: "Won ÷ (Won + Lost), projects closed in the period (count).",
     compute: async (db, p) => {
       const closed = await closedDeals(db, p);
       return pct(closed.filter((o) => o.stage === "WON").length, closed.length);
@@ -304,7 +304,7 @@ export const KPIS: KpiDef[] = [
   // ─── Operations ───────────────────────────────────────────────────────────
   {
     key: "ops.active_projects",
-    label: "Active projects",
+    label: "Active deliveries",
     domain: "operations",
     unit: "count",
     area: "projects",
@@ -315,7 +315,7 @@ export const KPIS: KpiDef[] = [
   },
   {
     key: "ops.completed_projects",
-    label: "Completed projects",
+    label: "Completed deliveries",
     domain: "operations",
     unit: "count",
     area: "projects",
@@ -405,12 +405,12 @@ export const KPIS: KpiDef[] = [
   },
   {
     key: "customers.upsell_opportunities",
-    label: "Upsell opportunities",
+    label: "Upsell projects",
     domain: "customers",
     unit: "count",
     area: "crm",
     kind: "flow",
-    formula: "Upsell and renewal opportunities opened in the period.",
+    formula: "Upsell and renewal projects opened in the period.",
     drill: "/crm/opportunities",
     compute: async (db, p) => count(await db.opportunity.count({ where: { deletedAt: null, type: { not: "new_business" }, createdAt: inRange(p) } })),
   },
@@ -484,13 +484,13 @@ export const KPIS: KpiDef[] = [
   // ─── System health (Ch.10, /adoption/health) ──────────────────────────────
   {
     key: "health.open_opps_complete",
-    label: "Open opportunities with owner + next action + due date",
+    label: "Open projects with owner + next action + due date",
     domain: "health",
     unit: "pct",
     area: "adoption",
     kind: "stock",
     target: { value: 100, direction: "up" },
-    formula: "Open opportunities that have an owner, a next action and a due date ÷ open opportunities.",
+    formula: "Open projects that have an owner, a next action and a due date ÷ open projects.",
     drill: "/crm",
     compute: async (db) => {
       const open = await db.opportunity.count({ where: { deletedAt: null, stage: { in: OPEN_STAGES } } });

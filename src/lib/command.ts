@@ -316,9 +316,9 @@ export const PROJECT_STATES = ["received", "ongoing", "completed", "servicing"] 
 export type ProjectState = (typeof PROJECT_STATES)[number];
 
 export const STATE_LABELS: Record<ProjectState, string> = {
-  received: "Projects received",
-  ongoing: "Projects ongoing",
-  completed: "Completed projects",
+  received: "Received for delivery",
+  ongoing: "In delivery",
+  completed: "Delivered",
   servicing: "After servicing",
 };
 

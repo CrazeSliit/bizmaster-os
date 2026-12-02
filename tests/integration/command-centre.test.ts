@@ -513,7 +513,7 @@ describe("p.14 / 16I pipeline", () => {
     const after = await prisma.opportunity.findUniqueOrThrow({ where: { id: mine.opp.id } });
     expect(after.ownerId).toBe(t.a2.id);
     expect(await auditEntries({ action: "opportunity.update", outcome: "success" })).toHaveLength(1);
-    expect(await prisma.notification.count({ where: { userId: t.a2.id, title: "Opportunity assigned to you" } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: t.a2.id, title: "Project assigned to you" } })).toBe(1);
 
     await expect(reassignLead(leadActor, { opportunityId: mine.opp.id, ownerId: t.b1.id, version: after.version })).rejects.toThrow("may assign");
     await expect(reassignLead(leadActor, { opportunityId: other.opp.id, ownerId: t.a2.id, version: other.opp.version })).rejects.toThrow("not found");

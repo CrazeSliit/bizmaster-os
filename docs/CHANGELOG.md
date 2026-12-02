@@ -1,5 +1,15 @@
 # Changelog
 
+## Projects, Delivery, and planned invoice dates (2026-12-02)
+
+DECISIONS.md E-89, E-90, E-91.
+
+- In CRM, **Opportunities are now called Projects**. In Operations, **Projects are now called Delivery**. Only the
+  names change; links, numbers (OPP-, PRJ-) and history stay the same.
+- **Companies** is no longer in the sidebar. Open a company from its project, an invoice or search (Ctrl/⌘ + K).
+- On a won project's Invoices card, set an invoice's **Issue date** (e.g. the final 50% on the day the work ends). On
+  that day it can be issued and you get a task; the due date moves with it.
+
 ## No second 2FA code; clearer instalments (2026-12-02)
 
 DECISIONS.md E-87, E-88.

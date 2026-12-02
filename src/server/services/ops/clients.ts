@@ -152,7 +152,7 @@ export async function createUpsellFromHealthCheck(actor: Actor, checkId: string,
   const check = await prisma.healthCheck.findUnique({ where: { id: checkId }, include: { client: { include: { company: true } } } });
   if (!check) throw new NotFoundError("Health check not found.");
   if (!hasArea(user, "crm", "full") && user.access.projects !== "full" && check.client.accountManagerId !== user.userId) throw new ForbiddenError();
-  if (check.upsellOpportunityId) throw new ValidationError("An upsell opportunity already exists for this health check.");
+  if (check.upsellOpportunityId) throw new ValidationError("An upsell project already exists for this health check.");
   if (!check.upsellNotes) throw new ValidationError("Write the upsell idea in the health check first.");
   const cal = await loadCalendar();
   return prisma.$transaction(async (tx) => {

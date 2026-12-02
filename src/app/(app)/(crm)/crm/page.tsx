@@ -80,7 +80,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {full ? (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <KpiTile label="Open opportunities" value={rows.length} href="/crm/opportunities" accent="crm" />
+            <KpiTile label="Open projects" value={rows.length} href="/crm/opportunities" accent="crm" />
             <KpiTile label="Pipeline value (LKR)" value={formatMoney(value.unweighted)} accent="crm" />
             <KpiTile label="Weighted value (LKR)" value={formatMoney(value.weighted)} hint="Value × stage probability" accent="crm" />
             <KpiTile label="Missing next action / due" value={rows.filter((r) => !r.nextAction || !r.nextActionDueAt).length} hint="Target 0 (CRM-S15)" alert={rows.some((r) => !r.nextAction || !r.nextActionDueAt)} />

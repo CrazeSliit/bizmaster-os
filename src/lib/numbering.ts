@@ -31,10 +31,10 @@ export interface SequenceDef {
 
 export const SEQUENCES: Record<SequenceKey, SequenceDef> = {
   LEAD: { label: "Lead", gapFree: false },
-  OPP: { label: "Opportunity", gapFree: false },
+  OPP: { label: "Project (CRM)", gapFree: false },
   QUO: { label: "Quotation / proposal", gapFree: false },
   DEAL: { label: "Deal", gapFree: false },
-  PRJ: { label: "Project", gapFree: false },
+  PRJ: { label: "Delivery project", gapFree: false },
   INV: { label: "Invoice", gapFree: true },
   CN: { label: "Credit note", gapFree: true },
   RCPT: { label: "Receipt", gapFree: false },

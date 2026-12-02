@@ -257,7 +257,7 @@ function MissingDialog({ blocked, onClose, onRetry }: { blocked: Blocked; onClos
         ) : (
           <div className="mt-4 flex flex-wrap gap-2">
             <Link href={`/crm/opportunities/${blocked.card.id}`} className="inline-flex h-11 items-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
-              Open the opportunity
+              Open the project
             </Link>
             <Button variant="ghost" onClick={onClose}>
               Close

@@ -156,7 +156,7 @@ const reach = (to: OpportunityStage) => stageIndex(to === "QUALIFIED" ? "REQUIRE
 export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: StageFacts): { allowed: boolean; missing: MissingItem[]; backward: boolean } {
   if (from === to) return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
   if (from === "WON" || from === "LOST") {
-    return { allowed: false, missing: [{ key: "closed", message: "Closed opportunities can't move — reopen it as a new opportunity." }], backward: false };
+    return { allowed: false, missing: [{ key: "closed", message: "Closed projects can't move — reopen it as a new project." }], backward: false };
   }
   if (to === "LOST") {
     const missing = entryRequirements("LOST", f);
@@ -179,6 +179,18 @@ export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: 
     }
   }
   return { allowed: missing.length === 0, missing, backward: false };
+}
+
+/** E-92: the revisions of one proposal number are shown as "New proposal 1, 2, …" in the order they were made. */
+export const proposalLabel = (seq: number) => `New proposal ${seq}`;
+
+/** E-92: each revision's place (1, 2, …) among the revisions of its proposal number. */
+export function proposalSeqs(revisions: { id: string; number: string; revisionMajor: number; revisionMinor: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const list of Map.groupBy(revisions, (r) => r.number).values()) {
+    [...list].sort((a, b) => a.revisionMajor - b.revisionMajor || a.revisionMinor - b.revisionMinor).forEach((r, i) => out.set(r.id, i + 1));
+  }
+  return out;
 }
 
 /**

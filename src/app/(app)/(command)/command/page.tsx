@@ -145,8 +145,8 @@ async function CeoDashboard({ actor, view, tabBar }: { actor: UserActor; view: V
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
           <Card className="lg:col-span-3">
-            <CardHeader title="Pipeline by stage" description="Open opportunities now; Won and Lost closed this month" />
-            <PipelineChart bars={d.pipeline} caption="Number of opportunities per stage — hover or focus a bar for its LKR value." />
+            <CardHeader title="Pipeline by stage" description="Open projects now; Won and Lost closed this month" />
+            <PipelineChart bars={d.pipeline} caption="Number of projects per stage — hover or focus a bar for its LKR value." />
           </Card>
           <Card className="lg:col-span-2">
             <CardHeader title="Needs your attention" description="Overdue first, then by due date" />
@@ -262,7 +262,7 @@ function WeekView({ d, now }: { d: Ceo; now: Date }) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card>
-        <CardHeader title="Follow-ups this week" description="Open opportunities whose next action falls this week" />
+        <CardHeader title="Follow-ups this week" description="Open projects whose next action falls this week" />
         {d.week.followUps.length === 0 ? (
           <p className="text-sm text-muted-foreground">No follow-ups due this week.</p>
         ) : (

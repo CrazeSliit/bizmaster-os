@@ -24,7 +24,7 @@ function Options({ items, empty }: { items: Option[]; empty?: string }) {
 
 export function NewProjectForm({ clients, templates, users, me, today }: { clients: Option[]; templates: Option[]; users: Option[]; me: string; today: string }) {
   return (
-    <ActionForm action={createProjectAction} aria-label="New project">
+    <ActionForm action={createProjectAction} aria-label="New delivery project">
       {(state) => (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -33,7 +33,7 @@ export function NewProjectForm({ clients, templates, users, me, today }: { clien
                 <Options items={clients} empty="Choose" />
               </Select>
             </Field>
-            <Field label="Project name" htmlFor="np-name">
+            <Field label="Delivery project name" htmlFor="np-name">
               <Input id="np-name" name="name" required maxLength={160} />
             </Field>
             <Field label="Template" htmlFor="np-template" hint="Tasks and milestones come from it (OPS-09)">
@@ -51,7 +51,7 @@ export function NewProjectForm({ clients, templates, users, me, today }: { clien
             </Field>
           </div>
           <div>
-            <SubmitButton>Create project</SubmitButton>
+            <SubmitButton>Create delivery project</SubmitButton>
           </div>
         </>
       )}
@@ -379,7 +379,7 @@ export function HealthCheckForm({ id }: { id: string }) {
         <Field label="Notes" htmlFor={`hc-notes-${id}`}>
           <Textarea id={`hc-notes-${id}`} name="notes" className="min-h-16" />
         </Field>
-        <Field label="Upsell idea" htmlFor={`hc-upsell-${id}`} hint="e.g. “wants a mobile app” — becomes an opportunity in one click">
+        <Field label="Upsell idea" htmlFor={`hc-upsell-${id}`} hint="e.g. “wants a mobile app” — becomes a CRM project in one click">
           <Textarea id={`hc-upsell-${id}`} name="upsellNotes" className="min-h-16" />
         </Field>
       </div>
@@ -392,7 +392,7 @@ export function HealthCheckForm({ id }: { id: string }) {
 
 export function UpsellButton({ id }: { id: string }) {
   return (
-    <ActionForm action={healthCheckAction} aria-label="Create upsell opportunity">
+    <ActionForm action={healthCheckAction} aria-label="Create upsell project">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="step" value="upsell" />
       <div>
@@ -454,7 +454,7 @@ export function TicketForm({ clients, projects, users }: { clients: Option[]; pr
                 <Options items={clients} empty="Choose" />
               </Select>
             </Field>
-            <Field label="Project" htmlFor="tk-project">
+            <Field label="Delivery project" htmlFor="tk-project">
               <Select id="tk-project" name="projectId" defaultValue="">
                 <Options items={projects.filter((p) => p.clientId === clientId)} empty="—" />
               </Select>
@@ -542,7 +542,7 @@ export function CancelDealForm({ dealId }: { dealId: string }) {
           <Field label="Why is the deal cancelled?" htmlFor={`cd-${dealId}`} error={fieldError(state, "reason")}>
             <Textarea id={`cd-${dealId}`} name="reason" required className="min-h-16" />
           </Field>
-          <p className="text-xs text-muted-foreground">The project is cancelled, unsent invoice drafts are discarded, issued invoices go to the Owner to void, and renewal drafts are cancelled (OPS-S9).</p>
+          <p className="text-xs text-muted-foreground">The delivery project is cancelled, unsent invoice drafts are discarded, issued invoices go to the Owner to void, and renewal drafts are cancelled (OPS-S9).</p>
           <div>
             <SubmitButton variant="destructive" size="sm">
               Cancel the deal

@@ -26,6 +26,7 @@ import { renderProposalPdf } from "@/pdf/proposal";
 import { BASE_CURRENCY, TIME_ZONE } from "@/config/brand";
 import { documentName } from "@/lib/naming";
 import { dec, isCurrencyCode } from "@/lib/money";
+import { proposalSeqs } from "@/lib/crm";
 import { addDaysToKey, addWorkingDays, toDateKey } from "@/lib/workdays";
 import { storeGeneratedFile } from "@/server/services/generated-files";
 import { fileGeneratedDocument } from "@/server/services/documents";
@@ -74,8 +75,8 @@ async function editableOpportunity(actor: Actor, opportunityId: string) {
   await requireHuman(actor, ctx);
   await requireArea(actor, "crm", "full", ctx);
   const opp = await prisma.opportunity.findFirst({ where: { id: opportunityId, deletedAt: null, AND: opportunityScope(actor) }, include: { company: true } });
-  if (!opp) throw new NotFoundError("Opportunity not found.");
-  if (opp.stage === "WON" || opp.stage === "LOST") throw new ValidationError("The opportunity is closed.");
+  if (!opp) throw new NotFoundError("Project not found.");
+  if (opp.stage === "WON" || opp.stage === "LOST") throw new ValidationError("The project is closed.");
   return opp;
 }
 
@@ -352,6 +353,11 @@ export async function listProposals(actor: Actor, filter: { status?: ProposalSta
     include: { opportunity: { select: { id: true, title: true, company: { select: { name: true } } } }, owner: { select: { name: true } } },
     orderBy: [{ createdAt: "desc" }],
     take: 300,
+  }).then(async (rows) => {
+    // E-92: each row's place among the revisions of its number ("New proposal 2").
+    const all = await prisma.proposal.findMany({ where: { number: { in: [...new Set(rows.map((r) => r.number))] } }, select: { id: true, number: true, revisionMajor: true, revisionMinor: true } });
+    const seq = proposalSeqs(all);
+    return rows.map((r) => ({ ...r, seq: seq.get(r.id) ?? 1 }));
   });
 }
 

@@ -236,7 +236,7 @@ export const MODULES: ModuleDef[] = [
         requirements: ["CRM-06", "CRM-07", "CRM-EXIT"],
         purpose: "Kanban of the 8 canonical stages; every move runs the stage exit criteria on the server.",
         emptyState: {
-          title: "No open opportunities.",
+          title: "No open projects.",
           nextAction: "Add your first lead.",
         },
       },
@@ -286,14 +286,14 @@ export const MODULES: ModuleDef[] = [
       {
         key: "crm.opportunities",
         href: "/crm/opportunities",
-        label: "Opportunities",
+        label: "Projects",
         icon: "briefcase",
         milestone: "M3",
         requirements: ["CRM-02", "CRM-13", "CRM-14"],
         purpose: "List view of the pipeline with filters by owner, unit, source and value.",
         emptyState: {
-          title: "No open opportunities.",
-          nextAction: "Qualify a lead to open its first opportunity.",
+          title: "No open projects.",
+          nextAction: "Qualify a lead to open its first project.",
         },
       },
       {
@@ -319,7 +319,7 @@ export const MODULES: ModuleDef[] = [
         purpose: "Versioned, branded proposals from the service catalog, saved to Drive with the naming convention.",
         emptyState: {
           title: "No proposals yet.",
-          nextAction: "Build a proposal from an opportunity at the Requirement stage.",
+          nextAction: "Build a proposal from a qualified project.",
         },
         // Limited CRM (Admin/Ops, Finance) reads companies, contacts and won deals only (11.2).
         access: { area: "crm", min: "full" },
@@ -364,14 +364,14 @@ export const MODULES: ModuleDef[] = [
       {
         key: "ops.projects",
         href: "/ops/projects",
-        label: "Projects",
+        label: "Delivery",
         icon: "folder-kanban",
         milestone: "M5",
         requirements: ["OPS-03", "OPS-04", "OPS-05", "OPS-07", "OPS-09"],
         purpose: "Delivery stages with a definition of done, milestones and the handover pack.",
         emptyState: {
-          title: "No projects in delivery.",
-          nextAction: "Projects start from the onboarding template when a deal is won.",
+          title: "Nothing in delivery yet.",
+          nextAction: "Delivery starts from the onboarding template when a deal is won.",
         },
       },
       {
@@ -963,12 +963,12 @@ export const HIDDEN_ROUTES: RouteDef[] = [
   {
     key: "crm.opportunity",
     href: "/crm/opportunities/[id]",
-    label: "Opportunity",
+    label: "Project",
     icon: "briefcase",
     milestone: "M3",
     requirements: ["CRM-02", "CRM-03", "CRM-05", "CRM-EXIT", "CRM-S14", "C-5"],
-    purpose: "One opportunity: qualification, exit criteria, activities, proposals, and the won/lost outcome.",
-    emptyState: { title: "No activity on this opportunity yet.", nextAction: "Log the first contact." },
+    purpose: "One project: qualification, exit criteria, activities, proposals, and the won/lost outcome.",
+    emptyState: { title: "No activity on this project yet.", nextAction: "Log the first contact." },
     access: { area: "crm" },
   },
   {
@@ -978,7 +978,7 @@ export const HIDDEN_ROUTES: RouteDef[] = [
     icon: "building",
     milestone: "M3",
     requirements: ["CRM-01", "CRM-11", "CRM-12", "SOR-1"],
-    purpose: "One company: contacts with consent, opportunities and the full timeline.",
+    purpose: "One company: contacts with consent, projects and the full timeline.",
     emptyState: { title: "Nothing has happened with this company yet.", nextAction: "Log an activity or add a lead for it." },
     access: { area: "crm" },
   },
@@ -1007,12 +1007,12 @@ export const HIDDEN_ROUTES: RouteDef[] = [
   {
     key: "ops.project",
     href: "/ops/projects/[id]",
-    label: "Project",
+    label: "Delivery project",
     icon: "folder-kanban",
     milestone: "M5",
     requirements: ["OPS-03", "OPS-04", "OPS-05", "OPS-07", "OPS-S3", "OPS-S4", "OPS-S5", "OPS-S11"],
-    purpose: "One project: its stage and definition of done, milestones, handover pack, team, tickets and lessons.",
-    emptyState: { title: "No milestones on this project.", nextAction: "Add the first milestone with its due date." },
+    purpose: "One delivery project: its stage and definition of done, milestones, handover pack, team, tickets and lessons.",
+    emptyState: { title: "No milestones on this delivery project.", nextAction: "Add the first milestone with its due date." },
     access: { area: "projects" },
   },
   {

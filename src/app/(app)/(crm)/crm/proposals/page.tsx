@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge, dueTone } from "@/components/ui/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { proposalLabel } from "@/lib/crm";
 import { PROPOSAL_STATUS } from "../proposal-status";
 
 export const metadata: Metadata = { title: getRoute("crm.proposals").route.label };
@@ -66,7 +67,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
                   <tr key={p.id}>
                     <td className={td}>
                       <Link href={`/crm/proposals/${p.id}`} className="font-medium hover:underline">
-                        {p.number} v{p.revision}
+                        {p.number} · {proposalLabel(p.seq)}
                       </Link>
                       <span className="block text-xs text-muted-foreground">
                         {p.opportunity.company.name} · {p.opportunity.title} · {p.owner.name}

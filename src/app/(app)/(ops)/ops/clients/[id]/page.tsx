@@ -75,7 +75,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             </ul>
           </Card>
           <Card>
-            <CardHeader title="Projects" />
+            <CardHeader title="Delivery" />
             {c.projects.length === 0 ? (
               <p className="text-sm text-muted-foreground">No projects.</p>
             ) : (

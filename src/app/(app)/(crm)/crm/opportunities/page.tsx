@@ -31,7 +31,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {full && (
           <LinkTabs
-            label="Opportunity views"
+            label="Project views"
             current={includeClosed ? "all" : "open"}
             items={[
               { key: "open", label: "Open", href: "/crm/opportunities" },
@@ -39,7 +39,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
             ]}
           />
         )}
-        <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search opportunities">
+        <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search projects">
           {includeClosed && <input type="hidden" name="view" value="all" />}
           <Field label="Search" htmlFor="q" className="min-w-56 flex-1">
             <Input id="q" name="q" defaultValue={sp.q} placeholder="Company, title or OPP number" />
@@ -57,10 +57,10 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
           <EmptyState icon="briefcase" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : (
           <Card>
-            <TableWrap label="Opportunities">
+            <TableWrap label="Projects">
               <thead>
                 <tr>
-                  <th className={th}>Opportunity</th>
+                  <th className={th}>Project</th>
                   <th className={th}>Stage</th>
                   <th className={th}>Value</th>
                   <th className={th}>Owner</th>

@@ -32,7 +32,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
         {full && (
           <Disclosure title="Add a company" icon="plus">
             <p className="mb-4 text-sm text-muted-foreground">
-              Most companies arrive with a lead. Add one here when there is no opportunity yet — the name, phone and email are checked for duplicates first (CRM-11).
+              Most companies arrive with a lead. Add one here when there is no project yet — the name, phone and email are checked for duplicates first (CRM-11).
             </p>
             <CompanyForm users={users} submitLabel="Add company" />
           </Disclosure>
@@ -65,7 +65,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
                   <th className={th}>Contact details</th>
                   <th className={th}>Account manager</th>
                   <th className={th}>Contacts</th>
-                  <th className={th}>Open opportunities</th>
+                  <th className={th}>Open projects</th>
                 </tr>
               </thead>
               <tbody>

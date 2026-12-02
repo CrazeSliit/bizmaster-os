@@ -1,7 +1,7 @@
 /** CRM stage rules (C-1, CRM-EXIT) with the board of E-79: New lead, Qualified, Proposal / quotation, Negotiation. */
 import { describe, expect, it } from "vitest";
 import type { OpportunityStage } from "@prisma/client";
-import { BOARD_STAGES, CHART_GROUPS, OPEN_STAGES, STAGES, boardStage, checkStageMove, proposalForWon, stageLabel, type StageFacts } from "@/lib/crm";
+import { BOARD_STAGES, CHART_GROUPS, OPEN_STAGES, STAGES, boardStage, checkStageMove, proposalForWon, proposalLabel, proposalSeqs, stageLabel, type StageFacts } from "@/lib/crm";
 
 const none: StageFacts = { hasTwoWayActivity: false, needKnown: false, budgetKnown: false, decisionMakerKnown: false, timelineKnown: false, hasMeeting: false, hasSentProposal: false };
 const qualified: StageFacts = {
@@ -47,6 +47,15 @@ describe("E-83 Mark won starts from the right proposal", () => {
     expect(proposalForWon([p("Q2", "internal_review"), p("Q1", "rejected")])?.number).toBe("Q2");
     expect(proposalForWon([p("Q2", "expired"), p("Q1", "superseded")])).toBeNull();
     expect(proposalForWon([])).toBeNull();
+  });
+});
+
+describe("E-92 proposal revisions read as New proposal 1, 2, …", () => {
+  it("numbers each proposal number's revisions in the order they were made", () => {
+    const r = (id: string, number: string, revisionMajor: number, revisionMinor: number) => ({ id, number, revisionMajor, revisionMinor });
+    const seq = proposalSeqs([r("c", "Q1", 2, 0), r("a", "Q1", 1, 0), r("b", "Q1", 1, 1), r("x", "Q2", 1, 0)]);
+    expect([seq.get("a"), seq.get("b"), seq.get("c"), seq.get("x")]).toEqual([1, 2, 3, 1]);
+    expect(proposalLabel(2)).toBe("New proposal 2");
   });
 });
 

@@ -152,7 +152,7 @@ export async function logActivityAction(_: ActionState | null, fd: FormData): Pr
         companyId: str(fd, "companyId"),
         contactId: opt(fd, "contactId"),
       });
-      return "Activity logged. The next action is on the opportunity.";
+      return "Activity logged. The next action is on the project.";
     },
     { routeKey: "crm.activities" },
   );
@@ -189,7 +189,7 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
       }
       // E-85: make the client, project and invoices now rather than waiting for the worker.
       const { processed: done } = await dispatchFor("Deal", deal.id, ["deal.won"]);
-      return done ? "Won! The client, onboarding project and invoices are ready — see Invoices below." : "Won! The client, onboarding project and invoice drafts are being created.";
+      return done ? "Won! The client, delivery project and invoices are ready — see Invoices below." : "Won! The client, delivery project and invoice drafts are being created.";
     },
     ROUTE,
   );
@@ -329,7 +329,7 @@ export async function mergeCompanyAction(_: ActionState | null, fd: FormData): P
   const id = str(fd, "id");
   const res = await runAction(fd, async (actor) => {
     const moved = await mergeCompanies(actor, id, str(fd, "mergedId"));
-    return `Merged: ${moved.contacts} contacts, ${moved.opportunities} opportunities, ${moved.activities} activities moved.`;
+    return `Merged: ${moved.contacts} contacts, ${moved.opportunities} projects, ${moved.activities} activities moved.`;
   }, { routeKey: "crm.companies" });
   if (res.ok) revalidatePath(`/crm/companies/${id}`);
   return res;
@@ -425,7 +425,7 @@ export async function proposalStepAction(_: ActionState | null, fd: FormData): P
       case "accepted":
       case "rejected":
         await decideProposal(actor, id, step, int(fd, "version"));
-        return step === "accepted" ? "Accepted — move the opportunity to Negotiation or mark it won." : "Rejected.";
+        return step === "accepted" ? "Accepted — move the project to Negotiation or mark it won." : "Rejected.";
       case "minor":
       case "major":
         target = `/crm/proposals/${(await reviseProposal(actor, id, step)).id}`;

@@ -364,9 +364,9 @@ export async function logActivity(actor: Actor, raw: ActivityInput, now: Date = 
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid activity");
   const input = p.data;
   const opp = input.opportunityId ? await prisma.opportunity.findFirst({ where: { id: input.opportunityId, deletedAt: null, AND: opportunityScope(actor) } }) : null;
-  if (input.opportunityId && !opp) throw new NotFoundError("Opportunity not found.");
+  if (input.opportunityId && !opp) throw new NotFoundError("Project not found.");
   if (!opp && ownWorkOnly(actor) && !(await prisma.company.findFirst({ where: { id: input.companyId, deletedAt: null, AND: companyScope(actor) }, select: { id: true } }))) throw new NotFoundError("Company not found.");
-  if (opp && opp.companyId !== input.companyId) throw new ValidationError("That opportunity belongs to another company.");
+  if (opp && opp.companyId !== input.companyId) throw new ValidationError("That project belongs to another company.");
   const openOpp = opp && OPEN_STAGES.includes(opp.stage);
   // CRM-03 / P-2: an activity on an open opportunity always sets the next action and follow-up date.
   if (openOpp && (!input.nextAction || !input.nextFollowUpAt)) {
@@ -482,11 +482,11 @@ export const opportunityUpdate = z.object({
 export async function updateOpportunity(actor: Actor, id: string, raw: z.input<typeof opportunityUpdate>) {
   const user = await requireCrmEdit(actor, { action: "opportunity.update", entityId: id });
   const p = opportunityUpdate.safeParse(raw);
-  if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid opportunity");
+  if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid project");
   const { version, ...c } = p.data;
   const before = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
-  if (!before) throw new NotFoundError("Opportunity not found.");
-  if (!OPEN_STAGES.includes(before.stage)) throw new ValidationError("This opportunity is closed.");
+  if (!before) throw new NotFoundError("Project not found.");
+  if (!OPEN_STAGES.includes(before.stage)) throw new ValidationError("This project is closed.");
   const currency = c.currency ?? before.currency;
   if (!isCurrencyCode(currency)) throw new ValidationError("Use a 3-letter currency code.");
   // A currency change needs a new rate; the stored one only carries over while the currency stays the same.
@@ -518,7 +518,7 @@ export async function updateOpportunity(actor: Actor, id: string, raw: z.input<t
     const after = await tx.opportunity.findUniqueOrThrow({ where: { id } });
     await writeAudit(tx, { actor, action: "opportunity.update", entityType: ENTITY, entityId: id, before, after });
     if (c.ownerId && c.ownerId !== before.ownerId && c.ownerId !== user.userId) {
-      await notify(tx, { userId: c.ownerId, type: "task.assigned", title: "Opportunity assigned to you", body: after.title, link: `/crm/opportunities/${id}` });
+      await notify(tx, { userId: c.ownerId, type: "task.assigned", title: "Project assigned to you", body: after.title, link: `/crm/opportunities/${id}` });
     }
     return after;
   });
@@ -529,7 +529,7 @@ export async function moveStage(actor: Actor, id: string, to: OpportunityStage, 
   const user = await requireCrmEdit(actor, { action: "opportunity.stage", entityId: id });
   if (to === "WON" || to === "LOST") throw new ValidationError(`Use “Mark ${to === "WON" ? "won" : "lost"}” — it captures what that stage needs.`);
   const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
-  if (!opp) throw new NotFoundError("Opportunity not found.");
+  if (!opp) throw new NotFoundError("Project not found.");
   // E-79: Contacted, Meeting / visit and Requirement are off the board; nothing moves into them any more.
   if (!BOARD_STAGES.includes(to)) throw new ValidationError(`${STAGE_LABELS[to]} is no longer a stage — use ${STAGE_LABELS[boardStage(to)]}.`);
   const facts = await stageFacts(prisma, opp);
@@ -602,7 +602,7 @@ export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonI
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid deal");
   const input = p.data;
   const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
-  if (!opp) throw new NotFoundError("Opportunity not found.");
+  if (!opp) throw new NotFoundError("Project not found.");
   const facts = await stageFacts(prisma, opp);
   // E-84: the win itself answers the value and the close date — its value is the final value, and it closes today
   // unless a date was set. The written requirement is optional.
@@ -681,7 +681,7 @@ export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonI
 export async function markLost(actor: Actor, id: string, input: { lostReasonId: string; lostNotes: string; reengageOn?: string; version: number }, now: Date = new Date()) {
   const user = await requireCrmEdit(actor, { action: "opportunity.lost", entityId: id });
   const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
-  if (!opp) throw new NotFoundError("Opportunity not found.");
+  if (!opp) throw new NotFoundError("Project not found.");
   const reason = input.lostReasonId ? await prisma.lostReason.findUnique({ where: { id: input.lostReasonId } }) : null;
   const check = checkStageMove(opp.stage, "LOST", { ...(await stageFacts(prisma, opp)), lostReasonCaptured: !!reason && input.lostNotes.trim().length >= 3 });
   if (!check.allowed) throw new StageBlockedError(check.missing);
@@ -729,8 +729,8 @@ export async function markLost(actor: Actor, id: string, input: { lostReasonId: 
 export async function reopenOpportunity(actor: Actor, id: string, now: Date = new Date()) {
   const user = await requireCrmEdit(actor, { action: "opportunity.reopen", entityId: id });
   const old = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
-  if (!old) throw new NotFoundError("Opportunity not found.");
-  if (old.stage !== "LOST") throw new ValidationError("Only a lost opportunity can be reopened.");
+  if (!old) throw new NotFoundError("Project not found.");
+  if (old.stage !== "LOST") throw new ValidationError("Only a lost project can be reopened.");
   const cal = await loadCalendar();
   return prisma.$transaction(async (tx) => {
     const opp = await tx.opportunity.create({
@@ -837,7 +837,7 @@ export async function getOpportunity(actor: Actor, id: string) {
       stageChanges: { orderBy: { at: "desc" }, take: 50 },
     },
   });
-  if (!opp) throw new NotFoundError("Opportunity not found.");
+  if (!opp) throw new NotFoundError("Project not found.");
   const [facts, lead, reasons] = await Promise.all([
     stageFacts(prisma, opp),
     prisma.lead.findUnique({ where: { opportunityId: id } }),

@@ -272,7 +272,7 @@ export function OpportunityFieldsForm({
   contacts: Option[];
 }) {
   return (
-    <ActionForm action={updateOpportunityAction} aria-label="Opportunity details">
+    <ActionForm action={updateOpportunityAction} aria-label="Project details">
       {(state) => (
         <>
           <input type="hidden" name="id" value={id} />
@@ -502,7 +502,7 @@ export function ReopenForm({ id }: { id: string }) {
     <ActionForm action={reopenAction} aria-label="Reopen">
       <input type="hidden" name="id" value={id} />
       <div>
-        <SubmitButton variant="outline">Reopen as a new opportunity</SubmitButton>
+        <SubmitButton variant="outline">Reopen as a new project</SubmitButton>
       </div>
     </ActionForm>
   );
@@ -741,7 +741,7 @@ export function MergeForm({ id, others }: { id: string; others: Option[] }) {
   return (
     <ActionForm action={mergeCompanyAction} aria-label="Merge a duplicate">
       <input type="hidden" name="id" value={id} />
-      <Field label="Merge this duplicate into the company above" htmlFor="merge-other" hint="Contacts, opportunities, activities, invoices and renewals move here; history is kept">
+      <Field label="Merge this duplicate into the company above" htmlFor="merge-other" hint="Contacts, projects, activities, invoices and renewals move here; history is kept">
         <Select id="merge-other" name="mergedId" required defaultValue="">
           <Options items={others} empty="Choose the duplicate" />
         </Select>

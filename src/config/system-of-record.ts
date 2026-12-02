@@ -15,7 +15,7 @@ export interface SystemOfRecordRow {
 export const SYSTEM_OF_RECORD: SystemOfRecordRow[] = [
   {
     id: "SOR-1",
-    information: "Leads, contacts, opportunities, deals",
+    information: "Leads, contacts, projects, deals",
     system: "CRM",
     ownerRole: "Sales owner",
     rule: "Each company/client links to its Drive client folder.",

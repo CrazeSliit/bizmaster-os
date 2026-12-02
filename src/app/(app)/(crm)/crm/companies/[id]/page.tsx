@@ -132,14 +132,14 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
         </div>
 
         <Card>
-          <CardHeader title="Opportunities" />
+          <CardHeader title="Projects" />
           {company.opportunities.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{full ? "No opportunities — add a lead for this company to open one." : "No won deals yet."}</p>
+            <p className="text-sm text-muted-foreground">{full ? "No projects — add a lead for this company to open one." : "No won deals yet."}</p>
           ) : (
-            <TableWrap label="Opportunities">
+            <TableWrap label="Projects">
               <thead>
                 <tr>
-                  <th className={th}>Opportunity</th>
+                  <th className={th}>Project</th>
                   <th className={th}>Stage</th>
                   <th className={th}>Value</th>
                   <th className={th}>Owner</th>

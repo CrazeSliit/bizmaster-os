@@ -49,7 +49,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {full && companies.length > 0 && (
           <Disclosure title="Log a company activity" icon="plus">
-            <p className="mb-4 text-sm text-muted-foreground">For a deal in progress, log it on the opportunity instead — that also moves its next action and follow-up date (CRM-03).</p>
+            <p className="mb-4 text-sm text-muted-foreground">For a deal in progress, log it on the project instead — that also moves its next action and follow-up date (CRM-03).</p>
             <ActivityForm companies={companies} />
           </Disclosure>
         )}
