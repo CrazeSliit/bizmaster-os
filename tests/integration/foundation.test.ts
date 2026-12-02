@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ConflictError, ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
 import { writeAudit } from "@/server/audit/logger";
 import { emitEvent } from "@/server/events/outbox";
 import { dispatchPendingEvents, MAX_ATTEMPTS, replayEvent } from "@/server/events/dispatcher";
@@ -414,8 +414,6 @@ describe("11.2 access matrix editor — Owner only, step-up, audited", () => {
     expect(sales.actor.access.docs).toBe("none");
     const [entry] = await auditEntries({ action: "access_matrix.update", outcome: "success" });
     expect(entry.diff).toMatchObject({ before: [{ level: "limited" }], after: [{ level: "none" }] });
-    const stale = await actorFor(owner.user.id, { verifiedAgoMs: 60 * 60_000 });
-    await expect(updateMatrix(stale, [])).rejects.toThrow(StepUpRequiredError);
     await expect(updateMatrix(owner.actor, [{ roleKey: "sales", area: "nope", level: "none" }])).rejects.toThrow(
       ValidationError,
     );

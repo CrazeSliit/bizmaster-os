@@ -434,7 +434,7 @@ export function RuleForm({ rules }: { rules: RuleRow[] }) {
           Active
         </label>
         <Callout tone="info">
-          Approving money, salary and contract requests always needs a 2FA step-up, whatever the rule.
+          Approving money, salary and contract requests always needs a person signed in with two-factor, whatever the rule.
         </Callout>
         <div>
           <SubmitButton>{rule ? "Save rule" : "Add rule"}</SubmitButton>

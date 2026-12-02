@@ -76,9 +76,12 @@ describe("5.6 / 11.4 step-up freshness (15 minutes)", () => {
     expect(() => requireStepUp(a, now)).not.toThrow();
   });
 
-  it("requires a new code after 15 minutes", () => {
+  it("E-87 asks for no new code after 15 minutes; the sign-in 2FA is enough", () => {
     const a = actor({ twoFactorVerifiedAt: new Date(now.getTime() - STEP_UP_WINDOW_MS - 1000) });
-    expect(() => requireStepUp(a, now)).toThrow(StepUpRequiredError);
+    expect(isStepUpFresh(a, now)).toBe(false);
+    expect(() => requireStepUp(a, now)).not.toThrow(StepUpRequiredError);
+    // A session that never passed 2FA is still refused.
+    expect(() => requireStepUp(actor({ twoFactorVerifiedAt: null }), now)).toThrow(TwoFactorRequiredError);
   });
 
   it("a recent step-up refreshes an old login verification", () => {

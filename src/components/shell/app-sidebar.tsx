@@ -44,7 +44,8 @@ export function AppSidebar({
   return (
     <nav aria-label="Modules" className="flex flex-col gap-6 px-3 py-4">
       {GROUPS.map((group) => {
-        const modules = MODULES.map((m) => ({ ...m, routes: m.routes.filter((r) => allowed.has(r.href)) })).filter(
+        // `open` keeps a module's sub-pages showing on a page that is not listed (E-90), such as a company.
+        const modules = MODULES.map((m) => ({ ...m, open: m.routes.filter((r) => allowed.has(r.href)), routes: m.routes.filter((r) => allowed.has(r.href) && !r.hideInNav) })).filter(
           (m) => m.group === group.key && m.routes.length > 0,
         );
         if (!modules.length) return null;
@@ -58,7 +59,7 @@ export function AppSidebar({
             <ul className="flex flex-col gap-0.5">
               {modules.map((m) => {
                 // Sub-pages are listed only for the module you are in, to keep the menu short.
-                const moduleOpen = m.routes.some((r) => isActivePath(pathname, r.href, ALL_HREFS));
+                const moduleOpen = m.open.some((r) => isActivePath(pathname, r.href, ALL_HREFS));
                 return m.routes.map((r, i) => {
                   const active = isActivePath(pathname, r.href, ALL_HREFS);
                   const isSub = i > 0;

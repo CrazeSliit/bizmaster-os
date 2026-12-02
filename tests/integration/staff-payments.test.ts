@@ -1,14 +1,14 @@
 /** Finance tab and pay entries (v1.1 guide 16H, E-67): totals, two people, limits, corrections, encryption, access. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ConflictError, ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
 import { decryptField, encryptField } from "@/server/security/crypto";
 import { pay, payTables, splitSalary } from "@/server/services/command-centre/pay";
 import { exportTab, reportCsv, tabReport } from "@/server/services/command-centre/report";
 import { approveStaffPayment, createStaffPayment, markStaffPaymentPaid, needsOwner, rejectStaffPayment } from "@/server/services/finance/staff-payments";
 import { readSetting, updateSetting } from "@/server/services/settings";
 import { dec } from "@/lib/money";
-import { actorFor, auditEntries, createUser, resetDb, userWithActor } from "./helpers";
+import { auditEntries, createUser, resetDb, userWithActor } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -294,16 +294,13 @@ describe("16H approval", () => {
     await expect(createStaffPayment(owner.actor, { employeeId: e.id, type: "bonus", month: "2026-11", amount: "10", reason: "Nobody else" }, NOW)).rejects.toThrow("Nobody else can approve");
   });
 
-  it("approving and paying need a fresh step-up; the automation engine can do neither (P-4)", async () => {
+  it("the automation engine can neither approve nor pay (P-4)", async () => {
     const t = await team();
     const e = await entry(t);
-    const stale = await actorFor(t.owner.user.id, { now: NOW, verifiedAgoMs: 20 * 60_000 });
-    await expect(approveStaffPayment(stale, e.id, e.version, NOW)).rejects.toThrow(StepUpRequiredError);
     const robot = { kind: "system", job: "test" } as const;
     await expect(createStaffPayment(robot, { employeeId: t.nimal.id, type: "bonus", month: "2026-11", amount: "1", reason: "Robot" }, NOW)).rejects.toThrow(ForbiddenError);
     await expect(approveStaffPayment(robot, e.id, e.version, NOW)).rejects.toThrow(ForbiddenError);
     await approveStaffPayment(t.owner.actor, e.id, e.version, NOW);
-    await expect(markStaffPaymentPaid(stale, e.id, { paidOn: "2026-11-27", via: "payout", version: e.version + 1 }, NOW)).rejects.toThrow(StepUpRequiredError);
     await expect(markStaffPaymentPaid(robot, e.id, { paidOn: "2026-11-27", via: "payout", version: e.version + 1 }, NOW)).rejects.toThrow(ForbiddenError);
     expect(await status(e.id)).toBe("approved");
   });
@@ -433,8 +430,6 @@ describe("16H privacy and access", () => {
     expect((await auditEntries({ action: "command.finance.view" })).every((a) => a.sensitivity === "hr")).toBe(true);
     const csv = reportCsv(await tabReport(t.f1.actor, "finance", "performance", {}, NOW));
     expect(csv).toContain("Team total,60000,—,25000,—,—,85000,—");
-    const stale = await actorFor(t.owner.user.id, { now: NOW, verifiedAgoMs: 20 * 60_000 });
-    await expect(exportTab(stale, "finance", "performance", {}, "csv", NOW)).rejects.toThrow(StepUpRequiredError);
     const pdf = await exportTab(t.f1.actor, "finance", "performance", {}, "pdf", NOW);
     expect(Buffer.from(pdf.base64, "base64").subarray(0, 5).toString()).toBe("%PDF-");
     expect((await auditEntries({ action: "export" })).map((a) => a.sensitivity)).toEqual(["hr"]);

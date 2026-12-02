@@ -205,7 +205,7 @@ function TodayView({ d, now }: { d: Ceo; now: Date }) {
         )}
       </Card>
       <Card>
-        <CardHeader title="Approvals waiting" description="Urgent and overdue first — money, salary and contract decisions need a 2FA step-up" />
+        <CardHeader title="Approvals waiting" description="Urgent and overdue first." />
         {d.today.urgentApprovals.length === 0 ? (
           <p className="text-sm text-muted-foreground">No approvals waiting.</p>
         ) : (

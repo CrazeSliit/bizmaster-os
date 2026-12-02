@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { InvoiceKind } from "@prisma/client";
 import { prisma } from "@/server/db";
-import { ConflictError, ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
 import { emitEvent } from "@/server/events/outbox";
 import { visibleTabs } from "@/server/policies/command";
 import { applyInvoiceKinds, planInvoiceKinds } from "@/server/services/command-centre/backfill";
@@ -388,10 +388,8 @@ describe("16A exports", () => {
     expect(reportCsv(report).split("\r\n").slice(2, 7)).toEqual(["-20.8%", "7.9%", "-1250", "'=1+1", "'-2+3"]);
   });
 
-  it("needs a fresh 2FA step-up and the tab's own access", async () => {
+  it("needs the tab's own access (E-87: no second 2FA code)", async () => {
     const t = await team();
-    const stale = await actorFor(t.owner.user.id, { now: NOW, verifiedAgoMs: 20 * 60_000 });
-    await expect(exportTab(stale, "business", "sales", YTD, "csv", NOW)).rejects.toThrow(StepUpRequiredError);
     await expect(exportTab(t.finance.actor, "hr", "performance", YTD, "csv", NOW)).rejects.toThrow(ForbiddenError);
     await expect(exportTab(t.owner.actor, "hr", "performance", YTD, "xlsx", NOW)).rejects.toThrow(ValidationError);
     expect(await auditEntries({ action: "export" })).toHaveLength(0);
@@ -606,8 +604,6 @@ describe("16I sales teams", () => {
     expect(members.map((m) => m.id).sort()).toEqual([t.a1.id, t.a2.id].sort());
     expect(await auditEntries({ action: "sales_team.save", outcome: "success" })).toHaveLength(2);
     await expect(saveSalesTeam(t.ops.actor, { name: "X team", leadId: t.a1.id, memberIds: [] }, undefined, NOW)).rejects.toThrow(ForbiddenError);
-    const stale = await actorFor(t.owner.user.id, { now: NOW, verifiedAgoMs: 20 * 60_000 });
-    await expect(saveSalesTeam(stale, { name: "X team", leadId: t.a1.id, memberIds: [] }, undefined, NOW)).rejects.toThrow(StepUpRequiredError);
   });
 
   it("refuses people outside Sales, a duplicate name and a stale version", async () => {

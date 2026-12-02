@@ -18,7 +18,7 @@ import {
   updateOpportunity,
 } from "@/server/services/crm/pipeline";
 import { createProposal, decideProposal, requestDiscountApproval, reviseProposal, sendProposal, updateDraft } from "@/server/services/crm/proposals";
-import { attachPaymentSlip, createDealInvoicesNow, issueDealInvoice } from "@/server/services/finance/invoices";
+import { attachPaymentSlip, createDealInvoicesNow, issueDealInvoice, planDealInvoiceIssue } from "@/server/services/finance/invoices";
 import { dispatchFor } from "@/server/events/dispatcher";
 import type { ActionState } from "@/lib/action-state";
 
@@ -188,12 +188,26 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
         throw e;
       }
       // E-85: make the client, project and invoices now rather than waiting for the worker.
-      const done = await dispatchFor("Deal", deal.id, ["deal.won"]);
+      const { processed: done } = await dispatchFor("Deal", deal.id, ["deal.won"]);
       return done ? "Won! The client, onboarding project and invoices are ready — see Invoices below." : "Won! The client, onboarding project and invoice drafts are being created.";
     },
     ROUTE,
   );
   if (res.ok) refresh(`/crm/opportunities/${id}`);
+  return res;
+}
+
+/** E-89: plan the day a deal's draft invoice is issued. */
+export async function planInvoiceIssueAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const inv = await planDealInvoiceIssue(actor, str(fd, "invoiceId"), { issueOn: str(fd, "issueOn"), version: int(fd, "version") });
+      return `It will be ready to issue on ${str(fd, "issueOn")}; payment is then due ${inv.dueDate.toISOString().slice(0, 10)}. You'll get a task that day.`;
+    },
+    ROUTE,
+  );
+  if (res.ok) refresh(`/crm/opportunities/${str(fd, "opportunityId")}`, "/finance/invoices");
   return res;
 }
 

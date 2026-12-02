@@ -15,7 +15,7 @@ function download(state: ActionState) {
   URL.revokeObjectURL(url);
 }
 
-/** SEC-S5: exports need a fresh 2FA step-up and are themselves audited. */
+/** SEC-S5: exports need a session signed in with 2FA (E-87) and are themselves audited. */
 export function ExportAuditForm({ filter }: { filter: Record<string, string | undefined> }) {
   return (
     <ActionForm action={exportAuditAction} onSuccess={download} aria-label="Export audit log">

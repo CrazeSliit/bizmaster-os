@@ -230,6 +230,8 @@ async function numberInvoice(actor: Actor, user: UserActor, inv: Invoice, versio
     });
     if (res.count === 0) throw new ConflictError();
     const after = await tx.invoice.findUniqueOrThrow({ where: { id } });
+    // E-89: the "issue it on …" reminder is done once it is issued.
+    await tx.task.updateMany({ where: { sourceKey: `invoice:${id}:issue-on`, status: { in: ["open", "in_progress"] } }, data: { status: "done", completedAt: now } });
     await writeAudit(tx, { actor, action: "invoice.approve", entityType: ENTITY, entityId: id, after: { number, issueDate: issueKey, total: after.total.toString(), currency: after.currency, fxRate: after.fxRate.toString() } });
     await emitEvent(tx, { type: "invoice.approved", entityType: ENTITY, entityId: id, actor, payload: { number, companyId: after.companyId } });
     return after;
@@ -315,6 +317,20 @@ async function deliverInvoice(actor: Actor, user: UserActor, id: string, version
 // ─── The salesperson issues the deal's invoices (E-80) ───────────────────────
 
 const ISSUABLE: InvoiceStatus[] = ["draft", "ready"];
+/** E-89: a draft's next action when its salesperson has planned the day it is issued. */
+const ISSUE_ON = "Issue on ";
+type Plannable = { status: InvoiceStatus; milestoneId: string | null; nextAction: string | null; nextActionDueAt: Date | null };
+/** The day a draft is planned to be issued (YYYY-MM-DD), or null. */
+const plannedIssue = (i: Plannable): string | null => (ISSUABLE.includes(i.status) && i.nextAction?.startsWith(ISSUE_ON) && i.nextActionDueAt ? toDateKey(i.nextActionDueAt, TIME_ZONE) : null);
+/**
+ * A draft tied to a milestone (the go-live part) waits until the milestone is accepted and it turns "ready" —
+ * or, E-89, until the issue date its salesperson planned for it has come.
+ */
+const waitsForGoLive = (i: Plannable, today: string) => {
+  if (i.status !== "draft" || !i.milestoneId) return false;
+  const planned = plannedIssue(i);
+  return !planned || planned > today;
+};
 
 /** A won deal this person may work on (E-73: a salesperson's own, a team lead's team, the Owner's all). */
 async function ownDeal(user: UserActor, dealId: string | null) {
@@ -323,20 +339,26 @@ async function ownDeal(user: UserActor, dealId: string | null) {
 }
 
 /** The instalment invoices of a won deal, for its opportunity page. */
-export async function dealInvoices(actor: Actor, dealId: string) {
+export async function dealInvoices(actor: Actor, dealId: string, now: Date = new Date()) {
   const ctx = { action: "invoice.list", entityType: ENTITY, entityId: dealId };
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "crm", "limited", ctx);
   const deal = await ownDeal(user, dealId);
   if (!deal) return { canIssue: false, invoices: [] };
-  const rows = await prisma.invoice.findMany({ where: { dealId, kind: { not: "recurring" } }, orderBy: [{ createdAt: "asc" }], select: { id: true, number: true, kind: true, scheduleLabel: true, status: true, total: true, currency: true, dueDate: true, version: true, fileId: true } });
+  const rows = await prisma.invoice.findMany({ where: { dealId, kind: { not: "recurring" } }, orderBy: [{ createdAt: "asc" }], select: { id: true, number: true, kind: true, scheduleLabel: true, status: true, total: true, currency: true, dueDate: true, version: true, fileId: true, milestoneId: true, nextAction: true, nextActionDueAt: true } });
+  const today = toDateKey(now, TIME_ZONE);
   const slips = await prisma.storedFile.findMany({ where: { relatedEntityType: SLIP, relatedEntityId: { in: rows.map((r) => r.id) } }, orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, createdAt: true, relatedEntityId: true } });
   return {
     canIssue: user.access.crm === "full",
     invoices: rows.map((r) => ({
       ...r,
       dueDate: keyOf(r.dueDate),
-      issuable: ISSUABLE.includes(r.status),
+      issuable: ISSUABLE.includes(r.status) && !waitsForGoLive(r, today),
+      /** E-89: a draft's issue date can be planned here. */
+      plannable: ISSUABLE.includes(r.status),
+      plannedIssue: plannedIssue(r),
+      /** The go-live instalment is billed once the client accepts go-live (OPS-S5), or on its planned issue date. */
+      waitsForGoLive: waitsForGoLive(r, today),
       takesSlip: SLIP_STATUSES.includes(r.status),
       slips: slips.filter((s) => s.relatedEntityId === r.id).map((s) => ({ id: s.id, name: s.fileName, on: toDateKey(s.createdAt, TIME_ZONE) })),
     })),
@@ -359,11 +381,16 @@ export async function createDealInvoicesNow(actor: Actor, dealId: string): Promi
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "crm", "full", ctx);
   if (!(await ownDeal(user, dealId))) throw new NotFoundError("Deal not found.");
-  await dispatchFor("Deal", dealId, ["deal.won"]);
+  const run = await dispatchFor("Deal", dealId, ["deal.won"]);
   const made = await prisma.invoice.count({ where: { dealId, kind: { not: "recurring" } } });
   if (!made) {
-    const event = await prisma.domainEvent.findFirst({ where: { type: "deal.won", entityId: dealId }, select: { deadAt: true, lastError: true } });
-    throw new ValidationError(event?.deadAt || event?.lastError ? `The invoices could not be made: ${event.lastError ?? "the step stopped"}. Ask an admin to replay it in Admin > Automations.` : "The invoices could not be made yet. Try again in a minute.");
+    // Say exactly why, so nobody presses the button again and again in the dark.
+    const event = await prisma.domainEvent.findFirst({ where: { type: "deal.won", entityId: dealId }, select: { processedAt: true, deadAt: true, lastError: true } });
+    const why = run.error ?? event?.lastError;
+    if (why) throw new ValidationError(`The invoices could not be made: ${why}${event?.deadAt ? " Ask an admin to replay it in Admin > Automations." : ""}`);
+    if (!event) throw new ValidationError("This deal has no record of being won, so there is nothing to make its invoices from. Ask Finance to create them.");
+    if (event.processedAt) throw new ValidationError("The deal-won step has run but made no invoices. Check that automation AUT-4 (Deal won) is on in Admin > Automations, or ask Finance to create them.");
+    throw new ValidationError("Another process is making the invoices right now. Refresh in a minute.");
   }
   return made;
 }
@@ -429,7 +456,7 @@ export async function paymentSlips(actor: Actor, invoiceId: string) {
  * E-80 (owner's choice, 2026-12-02): the salesperson who won the deal issues its instalment invoices — the INV
  * number, the PDF and the email to the client — exactly as the draft was made from the payment terms. Changing a
  * draft stays with Finance. Finance is told at once and confirms the money when it arrives: only Finance
- * records payments (P-4). Issuing asks for the authenticator code, as Finance's approval does.
+ * records payments (P-4). Like Finance's approval, it needs a session signed in with two-factor (E-87).
  */
 export async function issueDealInvoice(actor: Actor, id: string, version: number, now: Date = new Date()) {
   const ctx = { action: "invoice.issue", entityType: ENTITY, entityId: id };
@@ -440,6 +467,7 @@ export async function issueDealInvoice(actor: Actor, id: string, version: number
   const deal = inv && inv.kind !== "recurring" ? await ownDeal(user, inv.dealId) : null;
   if (!inv || !deal) throw new NotFoundError("Invoice not found.");
   if (!ISSUABLE.includes(inv.status)) throw new ValidationError(`This invoice is already ${inv.status.replace("_", " ")}.`);
+  if (waitsForGoLive(inv, toDateKey(now, TIME_ZONE))) throw new ValidationError(plannedIssue(inv) ? `This instalment is planned to be issued on ${plannedIssue(inv)}.` : "This instalment is billed when the client accepts go-live. Set its issue date to bill it on a day of your choosing.");
   if (keyOf(inv.dueDate) < toDateKey(now, TIME_ZONE)) throw new ValidationError("The due date is before today — ask Finance to change it first.", { dueDate: "Today or later" });
   const numbered = await numberInvoice(actor, user, inv, version, now);
   const sent = await deliverInvoice(actor, user, id, numbered.version, now);
@@ -459,6 +487,43 @@ export async function issueDealInvoice(actor: Actor, id: string, version: number
     await writeAudit(tx, { actor, action: "invoice.issue", entityType: ENTITY, entityId: id, after: { number: numbered.number, dealId: deal.id, financeTold: people.length } });
   });
   return { number: numbered.number!, ...sent };
+}
+
+/**
+ * E-89 (owner's request, 2026-12-02): the salesperson of a deal plans the day one of its draft instalment invoices is
+ * issued — typically the go-live half, on the day the project ends. The issue date itself is still the day it is
+ * issued (the gap-free numbers stay in date order); this plans it. On that day the invoice can be issued even if
+ * go-live has not been accepted in the system, the salesperson gets a task for it, and the due date follows: the
+ * planned day plus the usual payment days (Settings > Invoice terms). Amounts and lines stay with Finance (E-80).
+ */
+export async function planDealInvoiceIssue(actor: Actor, id: string, input: { issueOn: string; version: number }, now: Date = new Date()) {
+  const ctx = { action: "invoice.plan_issue", entityType: ENTITY, entityId: id };
+  const user = await requireHuman(actor, ctx);
+  await requireArea(actor, "crm", "full", ctx);
+  const inv = await prisma.invoice.findUnique({ where: { id } });
+  const deal = inv && inv.kind !== "recurring" ? await ownDeal(user, inv.dealId) : null;
+  if (!inv || !deal) throw new NotFoundError("Invoice not found.");
+  if (!ISSUABLE.includes(inv.status)) throw new ValidationError("This invoice has already been issued.");
+  if (!DATE.test(input.issueOn) || Number.isNaN(dateOnly(input.issueOn).getTime())) throw new ValidationError("Pick the day to issue it.", { issueOn: "Required" });
+  if (input.issueOn < toDateKey(now, TIME_ZONE)) throw new ValidationError("The issue date can't be in the past.", { issueOn: "Today or later" });
+  const [settings, cal, opp] = await Promise.all([getSetting(prisma, "finance.invoicing"), loadCalendar(), prisma.opportunity.findUnique({ where: { id: deal.opportunityId }, select: { ownerId: true } })]);
+  const dueKey = addDaysToKey(input.issueOn, settings.defaultDueDays);
+  const before = { issueOn: plannedIssue(inv), dueDate: keyOf(inv.dueDate) };
+  return prisma.$transaction(async (tx) => {
+    const res = await tx.invoice.updateMany({
+      where: { id, version: input.version, status: { in: ISSUABLE } },
+      data: { dueDate: dateOnly(dueKey), nextAction: `${ISSUE_ON}${input.issueOn}`, nextActionDueAt: endOfDay(input.issueOn, cal), version: { increment: 1 } },
+    });
+    if (res.count === 0) throw new ConflictError();
+    // One reminder per invoice, moved with the plan.
+    const sourceKey = `invoice:${id}:issue-on`;
+    const title = `Issue invoice ${inv.scheduleLabel ?? ""} of ${deal.number} today`.replace(/s+/g, " ");
+    const moved = await tx.task.updateMany({ where: { sourceKey, status: { in: ["open", "in_progress"] } }, data: { dueAt: endOfDay(input.issueOn, cal), title } });
+    if (!moved.count) await createSystemTask(tx, { sourceKey, source: "crm", title, ownerId: opp?.ownerId ?? user.userId, dueAt: endOfDay(input.issueOn, cal), relatedEntityType: ENTITY, relatedEntityId: id, link: `/crm/opportunities/${deal.opportunityId}`, notifyOwner: false });
+    await writeAudit(tx, { actor, action: "invoice.plan_issue", entityType: ENTITY, entityId: id, before, after: { issueOn: input.issueOn, dueDate: dueKey }, meta: { dealId: deal.id } });
+    await emitEvent(tx, { type: "invoice.issue_planned", entityType: ENTITY, entityId: id, actor, payload: { dealId: deal.id, issueOn: input.issueOn, dueDate: dueKey } });
+    return tx.invoice.findUniqueOrThrow({ where: { id } });
+  });
 }
 
 /** Discard a draft that was never approved (no number was used). */

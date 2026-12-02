@@ -51,6 +51,7 @@ export type DomainEventType =
   | "proposal.decided"
   | "invoice.created"
   | "invoice.approved"
+  | "invoice.issue_planned"
   | "invoice.sent"
   | "invoice.overdue"
   | "payment.recorded"

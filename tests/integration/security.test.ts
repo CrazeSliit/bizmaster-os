@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ForbiddenError, ValidationError } from "@/server/errors";
 import { requireArea } from "@/server/policies/access";
 import { canOpenRoute, routeForPath } from "@/server/policies/routes";
 import { sessionGate } from "@/server/auth/gate";
@@ -103,15 +103,14 @@ describe("SEC-S3 role changed from Finance to Sales → next request uses new pe
     expect(entry.actorId).toBe(owner.userId);
   });
 
-  it("role changes are Owner-only and need a fresh step-up", async () => {
+  it("role changes are Owner-only (E-87: the sign-in 2FA is enough)", async () => {
     const { actor: admin } = await userWithActor(["admin_ops"]);
     const target = await createUser(["sales"]);
     await expect(changeUserRoles(admin, target.id, ["finance"], target.version)).rejects.toThrow(ForbiddenError);
 
-    const { actor: staleOwner } = await userWithActor(["owner"], { verifiedAgoMs: 20 * 60_000 });
-    await expect(changeUserRoles(staleOwner, target.id, ["finance"], target.version)).rejects.toThrow(
-      StepUpRequiredError,
-    );
+    const { actor: owner } = await userWithActor(["owner"], { verifiedAgoMs: 20 * 60_000 });
+    await changeUserRoles(owner, target.id, ["finance"], target.version);
+    expect(await auditEntries({ action: "user.roles_change", entityId: target.id, outcome: "success" })).toHaveLength(1);
   });
 });
 
@@ -136,10 +135,10 @@ describe("SEC-S4 Sales calls an HR endpoint → 403 and audit 'denied' entry", (
 });
 
 describe("SEC-S5 export of sensitive data → requires step-up 2FA; audited", () => {
-  it("refuses an export without a fresh step-up and writes nothing", async () => {
+  it("E-87 an export needs only the sign-in 2FA, and is still audited", async () => {
     const { actor } = await userWithActor(["owner"], { verifiedAgoMs: 16 * 60_000 });
-    await expect(exportAuditCsv(actor, {})).rejects.toThrow(StepUpRequiredError);
-    expect(await auditEntries({ action: "export" })).toHaveLength(0);
+    await exportAuditCsv(actor, {});
+    expect(await auditEntries({ action: "export" })).toHaveLength(1);
   });
 
   it("allows it after step-up and records who exported what", async () => {

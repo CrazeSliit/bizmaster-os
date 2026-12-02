@@ -116,7 +116,7 @@ export async function FinanceTab({ actor, params, filters, now }: { actor: UserA
       </Disclosure>
       {open.length > 0 && (
         <Card>
-          <CardHeader title="For you to do" description="Approving and recording a payment ask for your authenticator code." />
+          <CardHeader title="For you to do" description="Approve, reject or record the payment of each entry." />
           <ul className="flex flex-col gap-4">
             {open.map((e) => {
               const entry = { id: e.id, version: e.version, label: `${PAY_TYPE_LABELS[e.type]} of ${e.name}` };

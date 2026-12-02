@@ -1,7 +1,7 @@
 /** Ch.06 renewals: REN-S1..S8, S10 + REN-07 (paid → linked expense) + REN-09 wizard. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ForbiddenError, ValidationError } from "@/server/errors";
 import { dispatchPendingEvents } from "@/server/events/dispatcher";
 import { decideApproval } from "@/server/services/approvals";
 import {
@@ -142,12 +142,10 @@ describe("REN-S4 / REN-07 paid → receipt required → next renewal date → li
     expect(event.expenseId).toBe(expense.id);
   });
 
-  it("only Finance or an Owner records payment, with a fresh step-up (P-4)", async () => {
-    const { admin, finance } = await team();
+  it("only Finance or an Owner records payment (P-4)", async () => {
+    const { admin } = await team();
     const item = await createRenewal(admin.actor, domain(admin.user.id), at("2026-11-27T10:00:00"));
     await expect(markRenewalPaid(admin.actor, item.id, { amount: "4500", paidOn: "2026-11-27", receipt: PDF, version: item.version }, at("2026-11-27T10:05:00"))).rejects.toThrow(ForbiddenError);
-    const stale = await actorFor(finance.user.id, { verifiedAgoMs: 60 * 60_000 });
-    await expect(markRenewalPaid(stale, item.id, { amount: "4500", paidOn: "2026-11-27", receipt: PDF, version: item.version })).rejects.toThrow(StepUpRequiredError);
   });
 
   it("adds the cycle correctly, clamping month ends", () => {

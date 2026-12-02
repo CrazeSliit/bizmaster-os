@@ -4,7 +4,7 @@
  */
 import { prisma } from "@/server/db";
 import { writeAudit } from "@/server/audit/logger";
-import { ForbiddenError, StepUpRequiredError, TwoFactorRequiredError } from "@/server/errors";
+import { ForbiddenError, TwoFactorRequiredError } from "@/server/errors";
 import type { Actor, UserActor } from "@/server/policies/actor";
 import { atLeast, type AccessLevel, type Area } from "@/server/policies/matrix";
 
@@ -65,8 +65,11 @@ export function isStepUpFresh(actor: UserActor, now: Date = new Date()): boolean
   return now.getTime() - latest <= STEP_UP_WINDOW_MS;
 }
 
-/** Re-enter TOTP if the last verification is older than 15 minutes. */
-export function requireStepUp(actor: UserActor, now: Date = new Date()): void {
+/**
+ * Sensitive actions (money, HR fields, exports, roles) need a session that passed 2FA at sign-in.
+ * E-87 (owner's choice, 2026-12-02): the code is no longer asked for again when the last entry is older than
+ * 15 minutes — the "Confirm it's you" step is gone. `isStepUpFresh` still says when it was last entered.
+ */
+export function requireStepUp(actor: UserActor, _now: Date = new Date()): void {
   requireTwoFactor(actor);
-  if (!isStepUpFresh(actor, now)) throw new StepUpRequiredError();
 }

@@ -15,6 +15,7 @@ import {
   createProposalAction,
   issueInvoiceAction,
   logActivityAction,
+  planInvoiceIssueAction,
   markLostAction,
   markWonAction,
   mergeCompanyAction,
@@ -503,6 +504,27 @@ export function ReopenForm({ id }: { id: string }) {
       <div>
         <SubmitButton variant="outline">Reopen as a new opportunity</SubmitButton>
       </div>
+    </ActionForm>
+  );
+}
+
+/** E-89: plan the day a deal's draft invoice is issued (the due date follows; amounts stay with Finance). */
+export function InvoiceIssueDateForm({ invoiceId, version, issueOn, opportunityId, min }: { invoiceId: string; version: number; issueOn: string; opportunityId: string; min: string }) {
+  return (
+    <ActionForm action={planInvoiceIssueAction} aria-label="Set the issue date">
+      {(state) => (
+        <div className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="invoiceId" value={invoiceId} />
+          <input type="hidden" name="version" value={version} />
+          <input type="hidden" name="opportunityId" value={opportunityId} />
+          <Field label="Issue date" htmlFor={`issue-${invoiceId}`} error={fieldError(state, "issueOn")}>
+            <Input id={`issue-${invoiceId}`} name="issueOn" type="date" defaultValue={issueOn} min={min} required className="w-44" />
+          </Field>
+          <SubmitButton size="sm" variant="outline">
+            Set issue date
+          </SubmitButton>
+        </div>
+      )}
     </ActionForm>
   );
 }

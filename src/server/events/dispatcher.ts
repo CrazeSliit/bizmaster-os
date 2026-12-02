@@ -11,6 +11,13 @@ import { logger } from "@/server/logger";
 
 export const MAX_ATTEMPTS = 8;
 
+/**
+ * One event's handlers can make dozens of writes (Mark won: client, checklist, folders, project, milestones, invoices,
+ * notifications). At ~0.3 s a statement to a distant database (measured 0.28 s from Colombo to Neon us-east-1) that
+ * passes the shared 20 s limit (E-55) and the whole step was rolled back unseen, so events get two minutes (E-85).
+ */
+export const EVENT_TX = { maxWait: 15_000, timeout: 120_000 } as const;
+
 export interface DispatchReport {
   processed: number;
   failed: number;
@@ -43,7 +50,7 @@ export async function dispatchPendingEvents(
       const event = rows[0];
       if (!event) return "empty" as const;
       return handle(tx, event, handlers, now);
-    });
+    }, EVENT_TX);
     if (outcome === "empty") break;
     report[outcome]++;
   }
@@ -81,8 +88,9 @@ async function handle(tx: Tx, event: DomainEvent, handlers: Record<string, Event
  * running. The same handlers and rules as the worker; an event another process holds is left to it, and a failure
  * is kept for the worker's retry. Never throws: the user's own action has already succeeded.
  */
-export async function dispatchFor(entityType: string, entityId: string, types: string[], opts: { handlers?: Record<string, EventHandler[]>; now?: Date } = {}): Promise<number> {
+export async function dispatchFor(entityType: string, entityId: string, types: string[], opts: { handlers?: Record<string, EventHandler[]>; now?: Date } = {}): Promise<{ processed: number; error: string | null }> {
   let processed = 0;
+  let error: string | null = null;
   try {
     const events = await prisma.domainEvent.findMany({ where: { entityType, entityId, type: { in: types }, processedAt: null, deadAt: null }, orderBy: { seq: "asc" }, select: { id: true } });
     for (const { id } of events) {
@@ -90,13 +98,16 @@ export async function dispatchFor(entityType: string, entityId: string, types: s
         const rows = await tx.$queryRaw<DomainEvent[]>`
           SELECT * FROM "DomainEvent" WHERE "id" = ${id} AND "processedAt" IS NULL AND "deadAt" IS NULL FOR UPDATE SKIP LOCKED`;
         return rows[0] ? handle(tx, rows[0], opts.handlers ?? HANDLERS, opts.now ?? new Date()) : ("skipped" as const);
-      });
+      }, EVENT_TX);
       if (outcome === "processed") processed++;
+      else if (outcome === "failed" || outcome === "dead") error = (await prisma.domainEvent.findUnique({ where: { id }, select: { lastError: true } }))?.lastError ?? "the step failed";
     }
   } catch (err) {
+    // The transaction itself gave out (time limit, lost connection): nothing was kept, so say why here.
+    error = (err as Error).message.split("\n").find((l) => l.trim())?.slice(0, 300) ?? "the database did not answer in time";
     logger.warn({ err, entityType, entityId }, "inline dispatch failed — the worker will retry");
   }
-  return processed;
+  return { processed, error };
 }
 
 /** Re-queue a parked event (admin replay). */

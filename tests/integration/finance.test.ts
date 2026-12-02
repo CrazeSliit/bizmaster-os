@@ -1,7 +1,7 @@
 /** Ch.05 Finance: FIN-S1..S6, S10..S12 + FIN-04/05/06/10/12/13/14 and REN-06/S11. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ForbiddenError, ValidationError } from "@/server/errors";
 import { dispatchPendingEvents } from "@/server/events/dispatcher";
 import { decideApproval } from "@/server/services/approvals";
 import {
@@ -83,13 +83,13 @@ describe("FIN-S1 draft → approve → send", () => {
     expect(await prisma.domainEvent.count({ where: { type: "invoice.sent", entityId: d.id } })).toBe(1);
   });
 
-  it("approval needs Finance with a fresh 2FA step-up; Sales has no Finance access", async () => {
+  it("approval needs Finance (E-87: the sign-in 2FA is enough); Sales has no Finance access", async () => {
     const now = at("2026-12-01T10:00:00");
     const { finance, sales } = await team(now);
     const c = await client();
     const d = await createInvoiceDraft(finance.actor, draft(c.id), now);
-    const stale = await actorFor(finance.user.id, { now: new Date(now.getTime() - 60 * 60_000) });
-    await expect(approveInvoice(stale, d.id, d.version, now)).rejects.toBeInstanceOf(StepUpRequiredError);
+    const earlier = await actorFor(finance.user.id, { now: new Date(now.getTime() - 60 * 60_000) });
+    expect((await approveInvoice(earlier, d.id, d.version, now)).status).toBe("approved");
     await expect(createInvoiceDraft(sales.actor, draft(c.id), now)).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
@@ -334,8 +334,6 @@ describe("FIN-10 / FIN-13 / FIN-14 cash flow, P&L, export", () => {
     const pnl = await computePnl(prisma, periodFromKey("2026-12"));
     expect(pnl.revenue).toBe("90000.00");
     expect(Number(pnl.taxCollected)).toBeGreaterThan(0);
-    const stale = await actorFor(finance.user.id, { now: new Date(now.getTime() - 60 * 60_000) });
-    await expect(exportMonth(stale, "2026-12", "invoices", now)).rejects.toBeInstanceOf(StepUpRequiredError);
     const out = await exportMonth(finance.actor, "2026-12", "invoices", now);
     expect(out.fileName).toBe("2026-12_BIZmaster_invoices_provisional.csv");
     expect(out.csv.split("\r\n")[1]).toContain("INV-2026-0001");

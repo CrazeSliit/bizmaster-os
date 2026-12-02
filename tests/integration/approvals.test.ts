@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ConflictError, ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
 import { systemActor } from "@/server/policies/actor";
 import { dispatchPendingEvents } from "@/server/events/dispatcher";
 import {
@@ -133,13 +133,12 @@ describe("5.6 deciding — human only, step-up for money, segregation of duties"
     expect(await auditEntries({ action: "approval.approved", entityId: r.id })).toHaveLength(1);
   });
 
-  it("money approvals need a TOTP within 15 minutes", async () => {
+  it("E-87 money approvals need the sign-in 2FA only — no new code after 15 minutes", async () => {
     const { finance, requester } = await team();
     const r = await requestApproval(requester.actor, expense());
-    const stale = await actorFor(finance.user.id, { verifiedAgoMs: 20 * 60_000 });
-    await expect(decideApproval(stale, r.id, { decision: "approve", version: r.version })).rejects.toThrow(
-      StepUpRequiredError,
-    );
+    const earlier = await actorFor(finance.user.id, { verifiedAgoMs: 20 * 60_000 });
+    await decideApproval(earlier, r.id, { decision: "approve", version: r.version });
+    expect((await prisma.approvalRequest.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("approved");
   });
 
   it("P-4: the automation/system actor can raise a request but never decide one", async () => {

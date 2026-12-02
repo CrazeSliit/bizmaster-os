@@ -5,18 +5,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { InvoiceKind } from "@prisma/client";
 import { prisma } from "@/server/db";
-import { ForbiddenError, NotFoundError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { dispatchFor, dispatchPendingEvents } from "@/server/events/dispatcher";
 import { markWon } from "@/server/services/crm/pipeline";
 import { readStoredFile } from "@/server/services/files";
 import { commissionsForPayment } from "@/server/services/finance/auto-commission";
-import { approveInvoice, attachPaymentSlip, createDealInvoicesNow, createInvoiceDraft, dealInvoices, invoicePrintPdf, issueDealInvoice, paymentSlips, sendInvoice } from "@/server/services/finance/invoices";
+import { approveInvoice, attachPaymentSlip, createDealInvoicesNow, createInvoiceDraft, dealInvoices, invoicePrintPdf, issueDealInvoice, paymentSlips, planDealInvoiceIssue, sendInvoice } from "@/server/services/finance/invoices";
 import { recordPayment } from "@/server/services/finance/payments";
 import { AUTO_REASON, amountOf, approveStaffPayment, createStaffPayment } from "@/server/services/finance/staff-payments";
 import { unreadByModule } from "@/server/services/notifications";
 import { updateSetting } from "@/server/services/settings";
 import { moduleOfLink } from "@/lib/nav-badges";
-import { actorFor, createUser, resetDb, userWithActor } from "./helpers";
+import { createUser, resetDb, userWithActor } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -96,14 +96,12 @@ describe("E-80 the salesperson issues the deal's invoice", () => {
     expect(list.invoices.map((i) => [i.kind, i.issuable])).toEqual([["advance", false], ["final", true]]);
   });
 
-  it("E-80 only the deal's own salesperson, with the authenticator code, and only a draft", async () => {
+  it("E-80 only the deal's own salesperson, and only a draft", async () => {
     const t = await team();
     const { deal, invoices } = await wonDeal(t, [["advance", "100000"], ["final", "100000"]]);
     const inv = invoices[0];
     await expect(issueDealInvoice(t.other.actor, inv.id, inv.version, NOW)).rejects.toBeInstanceOf(NotFoundError);
     expect((await dealInvoices(t.other.actor, deal.id)).invoices).toEqual([]);
-    const stale = await actorFor(t.rep.user.id, { now: new Date(NOW.getTime() - 60 * 60_000) });
-    await expect(issueDealInvoice(stale, inv.id, inv.version, NOW)).rejects.toBeInstanceOf(StepUpRequiredError);
     await issue(t, inv.id);
     await expect(issue(t, inv.id)).rejects.toBeInstanceOf(ValidationError);
     // An invoice with no deal (a renewal, a one-off) stays with Finance.
@@ -131,6 +129,24 @@ describe("E-85 invoices made at once, the PDF and the client's payment slip", ()
     // The worker finds nothing left to do.
     await dispatchPendingEvents();
     expect(await prisma.invoice.count({ where: { dealId: deal.id } })).toBe(2);
+    // 50/50: the advance can be issued now; the go-live half waits until the client accepts go-live.
+    const list = (await dealInvoices(t.rep.actor, deal.id, NOW)).invoices;
+    expect(list.map((i) => [i.kind, i.total.toFixed(2), i.issuable, i.waitsForGoLive])).toEqual([["advance", "100000.00", true, false], ["final", "100000.00", false, true]]);
+    await expect(issueDealInvoice(t.rep.actor, list[1].id, list[1].version, NOW)).rejects.toThrow(/accepts go-live/);
+    // E-89: the salesperson plans the go-live half's issue date; the due date follows (+14 days, the default terms).
+    await expect(planDealInvoiceIssue(t.rep.actor, list[1].id, { issueOn: "2026-11-20", version: list[1].version }, NOW)).rejects.toThrow(/past/);
+    await expect(planDealInvoiceIssue(t.other.actor, list[1].id, { issueOn: "2026-12-15", version: list[1].version }, NOW)).rejects.toBeInstanceOf(NotFoundError);
+    const planned = await planDealInvoiceIssue(t.rep.actor, list[1].id, { issueOn: "2026-12-15", version: list[1].version }, NOW);
+    expect([planned.dueDate.toISOString().slice(0, 10), planned.total.toFixed(2), planned.status, planned.issueDate]).toEqual(["2026-12-29", "100000.00", "draft", null]);
+    await expect(planDealInvoiceIssue(t.rep.actor, list[1].id, { issueOn: "2027-01-05", version: list[1].version }, NOW)).rejects.toBeInstanceOf(ConflictError);
+    expect(await prisma.task.count({ where: { sourceKey: `invoice:${list[1].id}:issue-on`, status: "open" } })).toBe(1);
+    // Before the day it still waits; on the day it can be issued, and its reminder is done.
+    await expect(issueDealInvoice(t.rep.actor, list[1].id, planned.version, NOW)).rejects.toThrow(/planned to be issued on 2026-12-15/);
+    const onTheDay = at("2026-12-15T10:00:00");
+    expect((await dealInvoices(t.rep.actor, deal.id, onTheDay)).invoices[1]).toMatchObject({ issuable: true, plannedIssue: "2026-12-15" });
+    expect((await issueDealInvoice(t.rep.actor, list[1].id, planned.version, onTheDay)).number).toMatch(/^INV-/);
+    expect(await prisma.task.count({ where: { sourceKey: `invoice:${list[1].id}:issue-on`, status: "done" } })).toBe(1);
+    expect((await issueDealInvoice(t.rep.actor, list[0].id, list[0].version, NOW)).number).toMatch(/^INV-/);
   });
 
   it("E-85 prints a draft as a preview and an issued invoice as the client got it; nothing changes", async () => {
@@ -155,9 +171,9 @@ describe("E-85 invoices made at once, the PDF and the client's payment slip", ()
     const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: invoices[0].id } });
     const r = await recordPayment(t.f1.actor, { companyId: inv.companyId, amount: inv.total.toFixed(2), method: "bank", receivedOn: "2026-11-27", allocations: [{ invoiceId: inv.id, amount: inv.total.toFixed(2) }] }, NOW);
     expect(await automatic()).toEqual([]);
-    expect(await dispatchFor("Payment", r.payment.id, ["payment.recorded"])).toBe(1);
+    expect((await dispatchFor("Payment", r.payment.id, ["payment.recorded"])).processed).toBe(1);
     expect((await automatic()).map((e) => e.amount)).toEqual(["5000.00"]);
-    expect(await dispatchFor("Payment", r.payment.id, ["payment.recorded"])).toBe(0);
+    expect((await dispatchFor("Payment", r.payment.id, ["payment.recorded"])).processed).toBe(0);
   });
 
   it("E-85 the salesperson files the payment slip of an issued invoice; Finance is told; only they and Finance open it", async () => {

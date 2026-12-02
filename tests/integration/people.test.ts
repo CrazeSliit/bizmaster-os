@@ -1,7 +1,7 @@
 /** Ch.07 People, assets & vendors: HR-S1, S3..S10 + HR-05/06/07/08 and AST-01/02. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ForbiddenError, ValidationError } from "@/server/errors";
 import { dispatchPendingEvents } from "@/server/events/dispatcher";
 import { decideApproval } from "@/server/services/approvals";
 import { createEmployee, getEmployee, listEmployees, revealSensitive, setExitDate } from "@/server/services/hr/employees";
@@ -70,8 +70,6 @@ describe("HR-S10 / HR-S8 sensitive fields", () => {
     expect(JSON.stringify(view)).not.toContain("199512345678");
     expect(await revealSensitive(t.hr.actor, e.id, "nic")).toBe("199512345678");
     expect(await prisma.auditLog.count({ where: { action: "employee.reveal", entityId: e.id, sensitivity: "hr" } })).toBe(1);
-    const stale = await actorFor(t.hr.user.id, { verifiedAgoMs: 60 * 60_000 });
-    await expect(revealSensitive(stale, e.id, "nic")).rejects.toBeInstanceOf(StepUpRequiredError);
     await salary(t, e.id, "200000", "25000");
     expect((await salaryHistory(t.finance.actor, e.id))[0]).toMatchObject({ basic: "200000", allowance: "25000", status: "approved" });
     await expect(salaryHistory(t.sales.actor, e.id)).rejects.toBeInstanceOf(ForbiddenError);
@@ -241,9 +239,7 @@ describe("AST-01 / AST-02 / HR-S9 assets", () => {
     const approval = await reportLoss(t.admin.actor, a.id, { kind: "lost", details: "Left in a taxi on the way to a client" });
     expect(approval.ownerId).toBe(t.owner.user.id);
     expect((await prisma.asset.findUniqueOrThrow({ where: { id: a.id } })).status).toBe("assigned");
-    // AST-02 / 5.6: the write-off is a money decision — the Owner confirms with a fresh 2FA code.
-    const stale = await actorFor(t.owner.user.id, { verifiedAgoMs: 20 * 60_000 });
-    await expect(decideApproval(stale, approval.id, { decision: "approve", version: approval.version })).rejects.toBeInstanceOf(StepUpRequiredError);
+    // AST-02 / 5.6: the write-off is a money decision — the Owner decides it (E-87: no second 2FA code).
     await decideApproval(await actorFor(t.owner.user.id), approval.id, { decision: "approve", version: approval.version });
     await settle();
     const after = await prisma.asset.findUniqueOrThrow({ where: { id: a.id } });

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { requirePage } from "@/server/auth/next";
 import { NotFoundError } from "@/server/errors";
 import { prisma } from "@/server/db";
-import { getOpportunity } from "@/server/services/crm/pipeline";
+import { PAYMENT_TERMS, getOpportunity } from "@/server/services/crm/pipeline";
 import { crmOwnerOptions } from "@/server/services/users";
 import { paymentBadgeForDeal } from "@/server/services/finance/payment-badge";
 import { dealInvoices } from "@/server/services/finance/invoices";
@@ -21,7 +21,7 @@ import { getSetting } from "@/server/services/settings";
 import { TIME_ZONE } from "@/config/brand";
 import { addDaysToKey, toDateKey } from "@/lib/workdays";
 import { PROPOSAL_STATUS } from "../../proposal-status";
-import { ActivityForm, CreateDealInvoicesForm, IssueInvoiceForm, LostForm, MissingChecklist, PaymentSlipForm, OpportunityFieldsForm, ProposalBuilder, ProposalStep, QualificationForm, ReopenForm, WonForm } from "../../forms";
+import { ActivityForm, CreateDealInvoicesForm, InvoiceIssueDateForm, IssueInvoiceForm, LostForm, MissingChecklist, PaymentSlipForm, OpportunityFieldsForm, ProposalBuilder, ProposalStep, QualificationForm, ReopenForm, WonForm } from "../../forms";
 
 const INVOICE_KIND_LABELS: Record<string, string> = { advance: "Advance", interim: "Interim", final: "Final", recurring: "Recurring" };
 const INVOICE_STATUS_LABELS: Record<string, string> = { draft: "Draft", ready: "Ready to issue", approved: "Issued", sent: "Sent, waiting for payment", partly_paid: "Part paid", paid: "Paid", overdue: "Overdue", void: "Void", written_off: "Written off" };
@@ -264,6 +264,11 @@ export default async function OpportunityPage({ params, searchParams }: { params
         {billing && (
           <Card>
             <CardHeader title="Invoices" description="Made from the payment terms when the deal was won. Issue one to give it its number and email it to the client, then file the client's payment slip; Finance is told and records the payment (E-80, E-85). Changes to an invoice go through Finance." />
+            {opp.deal && (
+              <p className="mb-3 text-sm">
+                Deal value <span className="font-medium tabular-nums">{formatMoney(opp.deal.finalValue, opp.deal.currency)}</span> · {PAYMENT_TERMS[opp.deal.paymentTerms]?.label ?? opp.deal.paymentTerms}
+              </p>
+            )}
             {billing.invoices.length === 0 ? (
               <div className="flex flex-col gap-3 text-sm">
                 <p className="text-muted-foreground">No invoice yet. Make them from the payment terms now.</p>
@@ -277,9 +282,12 @@ export default async function OpportunityPage({ params, searchParams }: { params
                     <li key={inv.id} className="flex flex-col gap-3 rounded-xl border border-border p-3 text-sm">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <span>
-                          <span className="font-medium">{label}</span>
+                          <span className="font-medium">
+                            {label}
+                            {inv.number && inv.scheduleLabel ? ` · ${inv.scheduleLabel}` : ""}
+                          </span>
                           <span className="block text-xs text-muted-foreground">
-                            {INVOICE_KIND_LABELS[inv.kind]} · {formatMoney(inv.total, inv.currency)} · due {inv.dueDate} · {INVOICE_STATUS_LABELS[inv.status] ?? inv.status}
+                            {INVOICE_KIND_LABELS[inv.kind]} · {formatMoney(inv.total, inv.currency)}{inv.plannedIssue ? ` · to be issued ${inv.plannedIssue}` : ""} · due {inv.dueDate} · {inv.waitsForGoLive ? (inv.plannedIssue ? "Waiting for its issue date" : "Billed when the client accepts go-live, or on the issue date you set") : (INVOICE_STATUS_LABELS[inv.status] ?? inv.status)}
                           </span>
                         </span>
                         <span className="flex flex-wrap items-center gap-2">
@@ -300,6 +308,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                           ))}
                         </ul>
                       )}
+                      {billing.canIssue && inv.plannable && <InvoiceIssueDateForm key={`${inv.id}-${inv.version}`} invoiceId={inv.id} version={inv.version} issueOn={inv.plannedIssue ?? toDateKey(new Date(), TIME_ZONE)} opportunityId={opp.id} min={toDateKey(new Date(), TIME_ZONE)} />}
                       {billing.canIssue && inv.takesSlip && inv.status !== "paid" && <PaymentSlipForm invoiceId={inv.id} opportunityId={opp.id} label={label} />}
                     </li>
                   );

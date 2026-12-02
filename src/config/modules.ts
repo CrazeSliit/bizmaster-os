@@ -99,6 +99,8 @@ export interface RouteDef {
    * records (own tasks, own leave, own payslips, own assets — 11.2 self-service).
    */
   access?: RouteAccess;
+  /** E-90: left out of the sidebar; the page still opens from links and search. */
+  hideInNav?: boolean;
 }
 
 export interface RouteAccess {
@@ -257,6 +259,8 @@ export const MODULES: ModuleDef[] = [
         key: "crm.companies",
         href: "/crm/companies",
         label: "Companies",
+        // E-90 (owner's request): not in the sidebar; opportunities, invoices and search still link here.
+        hideInNav: true,
         icon: "building",
         milestone: "M3",
         requirements: ["CRM-01", "SOR-1"],

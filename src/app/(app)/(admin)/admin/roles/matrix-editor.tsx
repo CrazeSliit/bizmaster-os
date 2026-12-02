@@ -113,7 +113,7 @@ export function MatrixEditor({
           </SubmitButton>
           <span className="text-xs text-muted-foreground">
             {changed
-              ? "Unsaved changes are highlighted. Saving needs your authenticator code."
+              ? "Unsaved changes are highlighted."
               : "Click a circle to change it. The Owner row is always Full."}
           </span>
         </div>

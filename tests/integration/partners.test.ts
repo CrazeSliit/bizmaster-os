@@ -1,7 +1,7 @@
 /** Partners (v1.1 guide 16G, page 21, E-69): terms, cash-based commission, append-only ledger, payouts, access. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { ForbiddenError, StepUpRequiredError, ValidationError } from "@/server/errors";
+import { ForbiddenError, ValidationError } from "@/server/errors";
 import { dispatchPendingEvents } from "@/server/events/dispatcher";
 import { visibleTabs } from "@/server/policies/command";
 import { operation } from "@/server/services/command-centre/operation";
@@ -294,15 +294,11 @@ describe("16G payouts", () => {
     expect((await row(t)).payable.toFixed(2)).toBe("-1000.00");
   });
 
-  it("money steps need a fresh step-up, and the automation engine can take none (P-4)", async () => {
+  it("the automation engine can take no money step (P-4)", async () => {
     const t = await team();
     await owed(t, "1000");
     const p = await createPartnerPayout(t.f1.actor, t.partnerId, NOW);
-    const stale = await actorFor(t.owner.user.id, { now: NOW, verifiedAgoMs: 20 * 60_000 });
     const robot = { kind: "system", job: "test" } as const;
-    await expect(approvePartnerPayout(stale, p.id, p.version, NOW)).rejects.toThrow(StepUpRequiredError);
-    await expect(adjustPartnerLedger(stale, { partnerId: t.partnerId, amount: "5", reason: "No step-up" }, NOW)).rejects.toThrow(StepUpRequiredError);
-    await expect(savePartner(stale, { name: "Other", services: "Hosting" }, undefined, NOW)).rejects.toThrow(StepUpRequiredError);
     for (const run of [() => approvePartnerPayout(robot, p.id, p.version, NOW), () => createPartnerPayout(robot, t.partnerId, NOW), () => markPartnerPayoutPaid(robot, p.id, { paidOn: "2026-11-27", reference: "R", version: p.version }, NOW), () => adjustPartnerLedger(robot, { partnerId: t.partnerId, amount: "5", reason: "Robot here" }, NOW)]) await expect(run()).rejects.toThrow(ForbiddenError);
   });
 

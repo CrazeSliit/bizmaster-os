@@ -1,5 +1,14 @@
 # Changelog
 
+## No second 2FA code; clearer instalments (2026-12-02)
+
+DECISIONS.md E-87, E-88.
+
+- The **"Confirm it's you" code is no longer asked** before approving, paying, exporting or changing roles. Signing in
+  still needs the authenticator code.
+- The deal's **Invoices** card shows the deal value and payment terms, and each invoice's part (e.g. 50% advance). The
+  go-live instalment can be issued once the client accepts go-live.
+
 ## Invoices on the deal page, payment slips and sidebar badges (2026-12-02)
 
 DECISIONS.md E-84, E-85, E-86.

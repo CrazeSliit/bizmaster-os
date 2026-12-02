@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { RateLimitedError, StepUpRequiredError, UnauthenticatedError, ValidationError } from "@/server/errors";
+import { RateLimitedError, UnauthenticatedError, ValidationError } from "@/server/errors";
 import { hashSecret } from "@/server/security/password";
 import { totp } from "@/server/security/totp";
 import {
@@ -266,13 +266,10 @@ describe("11.4 mandatory TOTP — enrolment, verification, replay, backup codes"
     await expect(beginTotpEnrollment(noSession!)).rejects.toThrow(UnauthenticatedError);
   });
 
-  it("regenerating backup codes needs step-up and replaces the old set", async () => {
+  it("regenerating backup codes replaces the old set (E-87: no second code asked)", async () => {
     const u = await createUser(["sales"]);
     await enrolTotp(u.id);
-    await expect(regenerateBackupCodes(await actorFor(u.id, { verifiedAgoMs: 30 * 60_000 }))).rejects.toThrow(
-      StepUpRequiredError,
-    );
-    const codes = await regenerateBackupCodes(await actorFor(u.id));
+    const codes = await regenerateBackupCodes(await actorFor(u.id, { verifiedAgoMs: 30 * 60_000 }));
     expect(codes).toHaveLength(10);
     expect(await prisma.backupCode.count({ where: { userId: u.id } })).toBe(10);
   });
