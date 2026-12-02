@@ -15,6 +15,7 @@ import {
   requestVoid,
   requestWriteOff,
   sendInvoice,
+  sendInvoiceToClient,
   updateInvoiceDraft,
   type InvoiceInput,
 } from "@/server/services/finance/invoices";
@@ -120,6 +121,22 @@ export async function creditNoteAction(_: ActionState | null, fd: FormData): Pro
     return `Credit note ${r.creditNote.number} issued. ${r.invoice.status === "void" ? "The invoice is fully credited." : ""}`;
   }, INVOICES);
   if (res.ok) refresh("/finance/invoices", `/finance/invoices/${id}`);
+  return res;
+}
+
+/** E-93: Finance sends an issued invoice to the client by email or WhatsApp. */
+export async function financeSendInvoiceAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const channel = str(fd, "channel") === "whatsapp" ? "whatsapp" : "email";
+      const r = await sendInvoiceToClient(actor, str(fd, "id"), { channel, to: channel === "email" ? str(fd, "email") : str(fd, "phone") });
+      return channel === "email"
+        ? { message: `Invoice emailed to ${r.to}.`, data: { waUrl: null } }
+        : { message: "Ready — press the button to open WhatsApp with the message and the link, then send it.", data: { waUrl: r.waUrl } };
+    },
+    INVOICES,
+  );
   return res;
 }
 

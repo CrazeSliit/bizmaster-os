@@ -19,6 +19,8 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@
 import { hasArea, requireArea, requireHuman, requireStepUp } from "@/server/policies/access";
 import { dispatchFor } from "@/server/events/dispatcher";
 import { readStoredFile, saveUpload } from "@/server/services/files";
+import { clientAddress, type SendChannel } from "@/server/services/crm/proposals";
+import { shareToken, shareUrl, whatsappLink } from "@/server/services/share-links";
 import type { Actor, UserActor } from "@/server/policies/actor";
 import { opportunityScope } from "@/server/policies/crm-scope";
 import { requestApproval } from "@/server/services/approvals";
@@ -344,12 +346,15 @@ export async function dealInvoices(actor: Actor, dealId: string, now: Date = new
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "crm", "limited", ctx);
   const deal = await ownDeal(user, dealId);
-  if (!deal) return { canIssue: false, invoices: [] };
+  if (!deal) return { canIssue: false, invoices: [], recipient: { name: null, email: null, phone: null } };
   const rows = await prisma.invoice.findMany({ where: { dealId, kind: { not: "recurring" } }, orderBy: [{ createdAt: "asc" }], select: { id: true, number: true, kind: true, scheduleLabel: true, status: true, total: true, currency: true, dueDate: true, version: true, fileId: true, milestoneId: true, nextAction: true, nextActionDueAt: true } });
   const today = toDateKey(now, TIME_ZONE);
   const slips = await prisma.storedFile.findMany({ where: { relatedEntityType: SLIP, relatedEntityId: { in: rows.map((r) => r.id) } }, orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, createdAt: true, relatedEntityId: true } });
+  const company = await prisma.opportunity.findUnique({ where: { id: deal.opportunityId }, select: { companyId: true } });
   return {
     canIssue: user.access.crm === "full",
+    /** E-93: who the invoices go to by default. */
+    recipient: company ? await clientContactFor(company.companyId, deal.opportunityId) : { name: null, email: null, phone: null },
     invoices: rows.map((r) => ({
       ...r,
       dueDate: keyOf(r.dueDate),
@@ -524,6 +529,60 @@ export async function planDealInvoiceIssue(actor: Actor, id: string, input: { is
     await emitEvent(tx, { type: "invoice.issue_planned", entityType: ENTITY, entityId: id, actor, payload: { dealId: deal.id, issueOn: input.issueOn, dueDate: dueKey } });
     return tx.invoice.findUniqueOrThrow({ where: { id } });
   });
+}
+
+/**
+ * E-93: who a client document goes to by default — the project's primary contact, else the company's decision-maker
+ * or first contact, else the company itself. The salesperson can change it before sending.
+ */
+export async function clientContactFor(companyId: string, opportunityId?: string | null): Promise<{ name: string | null; email: string | null; phone: string | null }> {
+  const opp = opportunityId ? await prisma.opportunity.findUnique({ where: { id: opportunityId }, select: { primaryContactId: true } }) : null;
+  const pick = { name: true, email: true, whatsapp: true, phone: true } as const;
+  const contact =
+    (opp?.primaryContactId ? await prisma.contact.findFirst({ where: { id: opp.primaryContactId, deletedAt: null }, select: pick }) : null) ??
+    (await prisma.contact.findFirst({ where: { companyId, deletedAt: null }, orderBy: [{ isDecisionMaker: "desc" }, { createdAt: "asc" }], select: pick }));
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { email: true, phone: true } });
+  return { name: contact?.name ?? null, email: contact?.email ?? company?.email ?? null, phone: contact?.whatsapp ?? contact?.phone ?? company?.phone ?? null };
+}
+
+/**
+ * E-93 (owner's request, 2026-12-02): send an issued invoice to the client — by email with the PDF attached, or on
+ * WhatsApp with a private, expiring link to it. Finance, or the salesperson of the deal. Who it went to is audited.
+ */
+export async function sendInvoiceToClient(actor: Actor, id: string, input: { channel: SendChannel; to: string }, now: Date = new Date()) {
+  const ctx = { action: "invoice.send_to_client", entityType: ENTITY, entityId: id };
+  const user = await requireHuman(actor, ctx);
+  const inv = await prisma.invoice.findUnique({ where: { id }, include: { company: { select: { name: true } } } });
+  const allowed = inv && (hasArea(user, "finance", "full") || (hasArea(user, "crm", "full") && (await ownDeal(user, inv.dealId))));
+  if (!inv || !allowed) throw new NotFoundError("Invoice not found.");
+  if (!inv.fileId || !inv.number) throw new ValidationError("Issue the invoice first — then it can be sent.");
+  if (inv.status === "void") throw new ValidationError("This invoice is void.");
+  const to = clientAddress(input.channel, input.to);
+  const deal = inv.dealId ? await prisma.deal.findUnique({ where: { id: inv.dealId }, select: { opportunityId: true } }) : null;
+  const dear = (await clientContactFor(inv.companyId, deal?.opportunityId)).name ?? inv.company.name;
+  const amount = `${inv.currency} ${inv.total.toFixed(2)}`;
+  const due = keyOf(inv.dueDate);
+  let waUrl: string | null = null;
+  if (input.channel === "email") {
+    const file = await readStoredFile(actor, inv.fileId);
+    await configuredMailer()!.send({
+      to,
+      subject: `Invoice ${inv.number} from BIZmaster Solutions`,
+      text: `Dear ${dear},
+
+Please find invoice ${inv.number} for ${amount} attached, due on ${due}.
+
+${inv.paymentInstructions ?? ""}
+
+BIZmaster Solutions | More Scale. Less Complexity.`,
+      attachments: [{ filename: file.name, content: file.bytes, contentType: file.type }],
+    });
+  } else {
+    const { token, expires } = shareToken(inv.fileId, now);
+    waUrl = whatsappLink(to, `Dear ${dear}, please find invoice ${inv.number} for ${amount} from BIZmaster Solutions, due on ${due}: ${shareUrl(token)} (the link works until ${expires.toISOString().slice(0, 10)}).`);
+  }
+  await writeAudit(prisma, { actor, action: `invoice.send_${input.channel}`, entityType: ENTITY, entityId: id, after: { to } });
+  return { channel: input.channel, to, waUrl, number: inv.number };
 }
 
 /** Discard a draft that was never approved (no number was used). */

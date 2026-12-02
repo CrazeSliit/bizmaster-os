@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePage } from "@/server/auth/next";
 import { NotFoundError } from "@/server/errors";
-import { getInvoice, invoiceFormOptions, paymentSlips } from "@/server/services/finance/invoices";
+import { clientContactFor, getInvoice, invoiceFormOptions, paymentSlips } from "@/server/services/finance/invoices";
+import { prisma } from "@/server/db";
+import { SendToClientForm } from "@/components/shared/send-to-client";
+import { financeSendInvoiceAction } from "../../actions";
 import { PageHeader } from "@/components/shared/page-header";
 import { Disclosure } from "@/components/shared/disclosure";
 import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
@@ -29,7 +32,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const editable = inv.status === "draft" || inv.status === "ready";
   const collectible = ["sent", "partly_paid", "overdue"].includes(inv.status);
   const status = INVOICE_STATUS[inv.status];
-  const [options, slips] = await Promise.all([editable ? invoiceFormOptions(actor) : Promise.resolve(null), paymentSlips(actor, id)]);
+  const deal = inv.dealId ? await prisma.deal.findUnique({ where: { id: inv.dealId }, select: { opportunityId: true } }) : null;
+  const [options, slips, recipient] = await Promise.all([editable ? invoiceFormOptions(actor) : Promise.resolve(null), paymentSlips(actor, id), clientContactFor(inv.companyId, deal?.opportunityId)]);
   const pendingApproval = approval?.status === "pending";
 
   return (
@@ -217,6 +221,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </Disclosure>
             )}
           </div>
+        )}
+
+        {/* E-93: send the issued invoice to the client by email or WhatsApp. */}
+        {inv.fileId && inv.number && inv.status !== "void" && (
+          <Card>
+            <CardHeader title="Send to the client" description="Email attaches the PDF; WhatsApp sends a private link to it." />
+            <SendToClientForm action={financeSendInvoiceAction} hidden={{ id: inv.id }} email={recipient.email} phone={recipient.phone} what="invoice" />
+          </Card>
         )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

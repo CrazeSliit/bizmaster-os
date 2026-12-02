@@ -26,7 +26,10 @@ import { renderProposalPdf } from "@/pdf/proposal";
 import { BASE_CURRENCY, TIME_ZONE } from "@/config/brand";
 import { documentName } from "@/lib/naming";
 import { dec, isCurrencyCode } from "@/lib/money";
-import { proposalSeqs } from "@/lib/crm";
+import { normalizeEmail, proposalSeqs } from "@/lib/crm";
+import { configuredMailer } from "@/server/integrations/email/mailer";
+import { readStoredFile } from "@/server/services/files";
+import { shareToken, shareUrl, whatsappDigits, whatsappLink } from "@/server/services/share-links";
 import { addDaysToKey, addWorkingDays, toDateKey } from "@/lib/workdays";
 import { storeGeneratedFile } from "@/server/services/generated-files";
 import { fileGeneratedDocument } from "@/server/services/documents";
@@ -325,6 +328,66 @@ export async function sendProposal(actor: Actor, id: string, version: number, no
     await emitEvent(tx, { type: "proposal.sent", entityType: ENTITY, entityId: id, actor, payload: { opportunityId: p.opportunityId } });
     return { fileId, fileName };
   });
+}
+
+/** E-93: which way a document goes to the client. */
+export type SendChannel = "email" | "whatsapp";
+
+/**
+ * E-93: check the address before anything changes, so a failed send never leaves a half-sent proposal. Email needs
+ * a mail server (SMTP_URL); WhatsApp needs a number we can dial.
+ */
+export function clientAddress(channel: SendChannel, to: string): string {
+  if (channel === "email") {
+    const email = normalizeEmail(to);
+    if (!email) throw new ValidationError("Enter the client's email address.", { email: "Check the address" });
+    if (!configuredMailer()) throw new ValidationError("Email isn't set up on this system yet (an admin sets SMTP_URL). Send it on WhatsApp, or print / save the PDF and send it yourself.", { email: "Email not set up" });
+    return email;
+  }
+  const digits = whatsappDigits(to);
+  if (!digits) throw new ValidationError("Enter the client's WhatsApp number, e.g. 077 123 4567.", { phone: "Check the number" });
+  return digits;
+}
+
+/**
+ * E-93 (owner's request, 2026-12-02; changes E-59): send the proposal to the client from its page. A draft is first
+ * sent the way "Mark as sent" does it (the PDF filed, status Sent, follow-up scheduled); one already sent goes again
+ * as it was. Email attaches the PDF. WhatsApp gives back a click-to-chat link with a private, expiring link to the
+ * PDF, which the salesperson sends from WhatsApp. Who it went to is audited.
+ */
+export async function sendProposalToClient(actor: Actor, id: string, input: { channel: SendChannel; to: string; version: number }, now: Date = new Date()) {
+  const ctx = { action: "proposal.send_to_client", entityType: ENTITY, entityId: id };
+  await requireHuman(actor, ctx);
+  await requireArea(actor, "crm", "full", ctx);
+  const found = await prisma.proposal.findFirst({ where: { id, AND: proposalScope(actor) }, select: { status: true } });
+  if (!found) throw new NotFoundError("Proposal not found.");
+  if (!["draft", "sent", "viewed", "accepted"].includes(found.status)) throw new ValidationError("This proposal was replaced, rejected or has expired — send the latest one.");
+  const to = clientAddress(input.channel, input.to);
+  const sentNow = found.status === "draft";
+  if (sentNow) await sendProposal(actor, id, input.version, now);
+  const p = await prisma.proposal.findUniqueOrThrow({ where: { id }, include: { opportunity: { include: { company: { select: { name: true } } } } } });
+  const contact = p.decisionMakerContactId ? await prisma.contact.findUnique({ where: { id: p.decisionMakerContactId }, select: { name: true } }) : null;
+  const dear = contact?.name ?? p.opportunity.company.name;
+  const until = p.validUntil.toISOString().slice(0, 10);
+  let waUrl: string | null = null;
+  if (input.channel === "email") {
+    const file = await readStoredFile(actor, p.fileId!);
+    await configuredMailer()!.send({
+      to,
+      subject: `Proposal ${p.number} from BIZmaster Solutions`,
+      text: `Dear ${dear},
+
+Please find our proposal ${p.number} attached. It is valid until ${until}.
+
+BIZmaster Solutions | More Scale. Less Complexity.`,
+      attachments: [{ filename: file.name, content: file.bytes, contentType: file.type }],
+    });
+  } else {
+    const { token, expires } = shareToken(p.fileId!, now);
+    waUrl = whatsappLink(to, `Dear ${dear}, please find our proposal ${p.number} from BIZmaster Solutions here: ${shareUrl(token)} (the link works until ${expires.toISOString().slice(0, 10)}).`);
+  }
+  await writeAudit(prisma, { actor, action: `proposal.send_${input.channel}`, entityType: ENTITY, entityId: id, after: { to, markedSent: sentNow } });
+  return { channel: input.channel, to, waUrl, sentNow };
 }
 
 export async function decideProposal(actor: Actor, id: string, outcome: "accepted" | "rejected", version: number, now: Date = new Date()) {

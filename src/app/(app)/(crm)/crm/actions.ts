@@ -17,8 +17,8 @@ import {
   reopenOpportunity,
   updateOpportunity,
 } from "@/server/services/crm/pipeline";
-import { createProposal, decideProposal, requestDiscountApproval, reviseProposal, sendProposal, updateDraft } from "@/server/services/crm/proposals";
-import { attachPaymentSlip, createDealInvoicesNow, issueDealInvoice, planDealInvoiceIssue } from "@/server/services/finance/invoices";
+import { createProposal, decideProposal, requestDiscountApproval, reviseProposal, sendProposal, sendProposalToClient, updateDraft } from "@/server/services/crm/proposals";
+import { attachPaymentSlip, createDealInvoicesNow, issueDealInvoice, planDealInvoiceIssue, sendInvoiceToClient } from "@/server/services/finance/invoices";
 import { dispatchFor } from "@/server/events/dispatcher";
 import type { ActionState } from "@/lib/action-state";
 
@@ -194,6 +194,39 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
     ROUTE,
   );
   if (res.ok) refresh(`/crm/opportunities/${id}`);
+  return res;
+}
+
+/** E-93: send the proposal to the client by email or WhatsApp. */
+export async function sendProposalToClientAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const channel = str(fd, "channel") === "whatsapp" ? "whatsapp" : "email";
+      const r = await sendProposalToClient(actor, str(fd, "id"), { channel, to: channel === "email" ? str(fd, "email") : str(fd, "phone"), version: int(fd, "version") });
+      return channel === "email"
+        ? { message: `Proposal emailed to ${r.to}.`, data: { waUrl: null } }
+        : { message: "Ready — press the button to open WhatsApp with the message and the link, then send it.", data: { waUrl: r.waUrl } };
+    },
+    ROUTE,
+  );
+  if (res.ok) refresh(`/crm/proposals/${str(fd, "id")}`, "/crm/proposals");
+  return res;
+}
+
+/** E-93: send an issued invoice of a deal to the client by email or WhatsApp. */
+export async function sendInvoiceToClientAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const channel = str(fd, "channel") === "whatsapp" ? "whatsapp" : "email";
+      const r = await sendInvoiceToClient(actor, str(fd, "id"), { channel, to: channel === "email" ? str(fd, "email") : str(fd, "phone") });
+      return channel === "email"
+        ? { message: `Invoice emailed to ${r.to}.`, data: { waUrl: null } }
+        : { message: "Ready — press the button to open WhatsApp with the message and the link, then send it.", data: { waUrl: r.waUrl } };
+    },
+    ROUTE,
+  );
   return res;
 }
 

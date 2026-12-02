@@ -14,6 +14,8 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { Badge } from "@/components/ui/badge";
 import { GeneratePdfButton } from "@/components/shared/pdf-button";
+import { SendToClientForm } from "@/components/shared/send-to-client";
+import { sendInvoiceToClientAction } from "../../actions";
 import { BOARD_STAGES, STAGE_LABELS, OPEN_STAGES, boardStage, checkStageMove, proposalForWon, proposalLabel, proposalSeqs, stageLabel } from "@/lib/crm";
 import { formatDate, formatDateTime, toLocalInput } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -312,6 +314,11 @@ export default async function OpportunityPage({ params, searchParams }: { params
                       )}
                       {billing.canIssue && inv.plannable && <InvoiceIssueDateForm key={`${inv.id}-${inv.version}`} invoiceId={inv.id} version={inv.version} issueOn={inv.plannedIssue ?? toDateKey(new Date(), TIME_ZONE)} opportunityId={opp.id} min={toDateKey(new Date(), TIME_ZONE)} />}
                       {billing.canIssue && inv.takesSlip && inv.status !== "paid" && <PaymentSlipForm invoiceId={inv.id} opportunityId={opp.id} label={label} />}
+                      {billing.canIssue && inv.fileId && inv.number && (
+                        <Disclosure title={`Send ${inv.number} to the client`} icon="chevron">
+                          <SendToClientForm action={sendInvoiceToClientAction} hidden={{ id: inv.id }} email={billing.recipient.email} phone={billing.recipient.phone} what="invoice" />
+                        </Disclosure>
+                      )}
                     </li>
                   );
                 })}

@@ -12,6 +12,8 @@ import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { proposalLabel } from "@/lib/crm";
+import { SendToClientForm } from "@/components/shared/send-to-client";
+import { sendProposalToClientAction } from "../../actions";
 import { PROPOSAL_STATUS } from "../../proposal-status";
 import { GeneratePdfButton } from "@/components/shared/pdf-button";
 import { ProposalBuilder, ProposalStep } from "../../forms";
@@ -181,13 +183,21 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               )}
               {latest && p.status !== "draft" && p.status !== "internal_review" && p.status !== "superseded" && (
                 <>
-                  <ProposalStep id={p.id} version={p.version} step="minor" label={`Revise (v${p.revisionMajor}.${p.revisionMinor + 1})`} />
-                  <ProposalStep id={p.id} version={p.version} step="major" label={`New version (v${p.revisionMajor + 1}.0)`} />
+                  <ProposalStep id={p.id} version={p.version} step="minor" label={`${proposalLabel(versions.length + 1)} — small change`} />
+                  <ProposalStep id={p.id} version={p.version} step="major" label={`${proposalLabel(versions.length + 1)} — big change`} />
                 </>
               )}
             </div>
           </Card>
         </div>
+
+        {/* E-93: send it to the client by email or WhatsApp. A draft is marked Sent when it goes. */}
+        {(["sent", "viewed", "accepted"].includes(p.status) || (p.status === "draft" && discountCleared && p.lines.length > 0)) && (
+          <Card>
+            <CardHeader title="Send to the client" description={p.status === "draft" ? "Email attaches the PDF; WhatsApp sends a private link to it. Sending marks the proposal Sent and starts the follow-up clock." : "Email attaches the PDF as it was sent; WhatsApp sends a private link to it."} />
+            <SendToClientForm action={sendProposalToClientAction} hidden={{ id: p.id, version: String(p.version) }} email={decisionMaker?.email ?? opp.company.email} phone={decisionMaker?.whatsapp ?? decisionMaker?.phone ?? opp.company.phone} what="proposal" />
+          </Card>
+        )}
 
         {p.status === "draft" && (
           <Disclosure title="Edit this draft" icon="chevron" defaultOpen={p.lines.length === 0}>

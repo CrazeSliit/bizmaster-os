@@ -21,6 +21,7 @@ import type { Actor, UserActor } from "@/server/policies/actor";
 import { companyScope, opportunityScope, ownWorkOnly, proposalScope } from "@/server/policies/crm-scope";
 import { documentScope } from "@/server/policies/document-scope";
 import type { Area } from "@/server/policies/matrix";
+import { SHAREABLE } from "@/server/services/share-links";
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -209,6 +210,17 @@ export async function readStoredFile(actor: Actor, id: string): Promise<{ name: 
       sensitivity: area === "hr" ? "hr" : "normal",
     });
   }
+  return { name: row.fileName, type: row.contentType, bytes: await readBytes(row) };
+}
+
+/**
+ * E-93: a client opens a document from a signed link (src/server/services/share-links.ts) without signing in. Only
+ * a proposal or invoice PDF can be opened this way, and each opening is audited.
+ */
+export async function readSharedFile(fileId: string): Promise<{ name: string; type: string; bytes: Buffer }> {
+  const row = await prisma.storedFile.findUnique({ where: { id: fileId }, include: { content: true } });
+  if (!row || !row.relatedEntityType || !(SHAREABLE as readonly string[]).includes(row.relatedEntityType) || row.contentType !== "application/pdf") throw new NotFoundError("This link doesn't open a document.");
+  await writeAudit(prisma, { actor: null, action: "file.share_open", entityType: "StoredFile", entityId: row.id, meta: { related: { type: row.relatedEntityType, id: row.relatedEntityId } } });
   return { name: row.fileName, type: row.contentType, bytes: await readBytes(row) };
 }
 

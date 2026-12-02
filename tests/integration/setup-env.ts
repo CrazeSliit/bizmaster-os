@@ -11,6 +11,9 @@ process.env.DATABASE_URL = inject("databaseUrl");
 process.env.FIELD_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 process.env.GOOGLE_WORKSPACE_DOMAIN = "bizmastersolutions.lk";
 delete process.env.SMTP_URL;
+// E-93: client links are signed with a key from AUTH_SECRET and point at APP_URL.
+process.env.AUTH_SECRET ??= "integration-test-auth-secret";
+process.env.APP_URL = "https://os.test";
 // Empty, not deleted: Prisma loads .env for whatever is undefined, and a test must never write to the real bucket (E-71).
 process.env.S3_BUCKET = "";
 // Uploaded files (receipts …) go to a throwaway directory.

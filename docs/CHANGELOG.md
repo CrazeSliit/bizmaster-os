@@ -1,12 +1,24 @@
 # Changelog
 
+## Send proposals and invoices to the client (2026-12-02)
+
+DECISIONS.md E-93. **Send to the client** on a proposal, on each issued invoice of a project, and on Finance's invoice
+page. The client's email and WhatsApp number are filled in from the contact.
+
+- **Send by email** attaches the PDF. It needs a mail server: set `SMTP_URL` in `.env` (for Google Workspace,
+  `smtps://you%40bizmastersolutions.lk:APP-PASSWORD@smtp.gmail.com:465`) and `MAIL_FROM`.
+- **Send on WhatsApp** opens WhatsApp with the message and a private link to the PDF (works for 30 days); press send.
+- Sending a draft proposal marks it Sent. Revisions now read "New proposal N — small change / big change".
+- No database change.
+
 ## Projects, Delivery, and planned invoice dates (2026-12-02)
 
-DECISIONS.md E-89, E-90, E-91.
+DECISIONS.md E-89, E-90, E-91, E-92.
 
 - In CRM, **Opportunities are now called Projects**. In Operations, **Projects are now called Delivery**. Only the
   names change; links, numbers (OPP-, PRJ-) and history stay the same.
 - **Companies** is no longer in the sidebar. Open a company from its project, an invoice or search (Ctrl/⌘ + K).
+- A proposal's revisions now read **New proposal 1, 2, …** instead of v1.0 / v1.1 (E-92).
 - On a won project's Invoices card, set an invoice's **Issue date** (e.g. the final 50% on the day the work ends). On
   that day it can be issued and you get a task; the due date moves with it.
 
