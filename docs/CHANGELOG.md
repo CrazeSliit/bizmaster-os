@@ -1,5 +1,11 @@
 # Changelog
 
+## Management team on the HR tab (2026-12-02)
+
+DECISIONS.md E-76. **Command Centre > HR** now lists a **Management team** first, then Sales, Back office and Admin. An
+employee goes there when their department is Management (or Executive, Directors, Board, Leadership); those people were
+in the Admin team before. CSV and PDF exports carry the new table. No database change.
+
 ## Sales ranking (2026-12-01)
 
 DECISIONS.md E-75. **Command Centre > Sales ranking** (`/ranking`), open to everyone: salespeople by successes, with their sales

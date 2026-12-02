@@ -18,7 +18,7 @@ import { pipeline, pipelineTables } from "@/server/services/command-centre/pipel
 import { renewals, renewalsTables } from "@/server/services/command-centre/renewals";
 import { change, sales, salesTables } from "@/server/services/command-centre/sales";
 import type { CommandFilters } from "@/server/services/command-centre/filters";
-import { percent, rangeOptions } from "@/lib/command";
+import { HR_TEAM_EMPTY, percent, rangeOptions } from "@/lib/command";
 import { formatMoneyCompact } from "@/lib/money";
 
 interface TabProps {
@@ -289,7 +289,7 @@ export async function HrTab({ actor, params, now }: TabProps) {
       {tables.map((t, i) => (
         <Card key={t.key}>
           <CardHeader title={t.title} />
-          <ReportTableView table={t} hrefs={p.teams[i].members.map((m) => `/hr/employees/${m.id}`)} empty="Nobody in this team yet. Add an employee, or put them in a sales team." />
+          <ReportTableView table={t} hrefs={p.teams[i].members.map((m) => `/hr/employees/${m.id}`)} empty={HR_TEAM_EMPTY[p.teams[i].key]} />
         </Card>
       ))}
     </>

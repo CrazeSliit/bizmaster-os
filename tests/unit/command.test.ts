@@ -168,10 +168,15 @@ describe("16F project states", () => {
 });
 
 describe("16G HR teams", () => {
-  it("splits people into sales, back office and admin", () => {
+  it("splits people into management, sales, back office and admin", () => {
     expect(hrTeam(true, "Engineering")).toBe("sales");
+    expect(hrTeam(true, "Management")).toBe("sales");
     expect(hrTeam(false, "Sales")).toBe("sales");
-    expect(hrTeam(false, "Management")).toBe("admin");
+    expect(hrTeam(false, "Management")).toBe("management");
+    expect(hrTeam(false, "Executive office")).toBe("management");
+    expect(hrTeam(false, "Board of Directors")).toBe("management");
+    expect(hrTeam(false, "Administration")).toBe("admin");
+    expect(hrTeam(false, "Admin")).toBe("admin");
     expect(hrTeam(false, "Accounts")).toBe("back_office");
     expect(hrTeam(false, "Wholesales support")).toBe("back_office");
   });

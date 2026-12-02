@@ -306,15 +306,26 @@ export const ALERT_DAYS = { notStarted: 3, noUpdate: 5, renewalNear: 30 } as con
 
 // ─── HR teams (16G) ──────────────────────────────────────────────────────────
 
-export const HR_TEAMS = ["sales", "back_office", "admin"] as const;
+export const HR_TEAMS = ["management", "sales", "back_office", "admin"] as const;
 export type HrTeam = (typeof HR_TEAMS)[number];
-export const HR_TEAM_LABELS: Record<HrTeam, string> = { sales: "Sales team", back_office: "Back office team", admin: "Admin team" };
+export const HR_TEAM_LABELS: Record<HrTeam, string> = { management: "Management team", sales: "Sales team", back_office: "Back office team", admin: "Admin team" };
+/** Who lands in each team, for the empty state (rule 9: name the next action). */
+export const HR_TEAM_EMPTY: Record<HrTeam, string> = {
+  management: "Nobody in this team yet. Set an employee's department to Management.",
+  sales: "Nobody in this team yet. Put an employee in a sales team, or set their department to Sales.",
+  back_office: "Nobody in this team yet. Add an employee with their department.",
+  admin: "Nobody in this team yet. Set an employee's department to Admin.",
+};
 
-/** Anyone in a sales team is Sales; otherwise the department decides, and everything else is back office. */
+/**
+ * Anyone in a sales team is Sales; otherwise the department decides (management, executive, directors,
+ * board or leadership → Management; admin → Admin), and everything else is back office.
+ */
 export function hrTeam(inSalesTeam: boolean, department: string): HrTeam {
   const d = department.trim().toLowerCase();
   if (inSalesTeam || /\bsales\b/.test(d)) return "sales";
-  return /\b(admin|administration|management|executive)\b/.test(d) ? "admin" : "back_office";
+  if (/\b(management|executive|directors?|board|leadership)\b/.test(d)) return "management";
+  return /\b(admin|administration)\b/.test(d) ? "admin" : "back_office";
 }
 
 // ─── Renewals (16I: the 90 / 60 / 30 / 7-day workflow) ───────────────────────

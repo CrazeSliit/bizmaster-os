@@ -68,7 +68,7 @@ const TAB_HINTS: Record<CommandTab, string> = {
   business: "The sales journey by team and member, and what it brought in.",
   operation: "Every project from sale to after-service.",
   clients: "Every client with stage, services, balance and next payment.",
-  hr: "The sales, back office and admin teams.",
+  hr: "The management, sales, back office and admin teams.",
   finance: "Salary, commission, incentive, bonus and promotion by person.",
   renewals: "Domains, hosting, licences and contracts by days left.",
   expenses: "One-off and recurring expenses with their approval status.",

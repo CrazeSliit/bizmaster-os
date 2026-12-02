@@ -1,5 +1,5 @@
 /**
- * HR tab (16G): sales, back office and admin teams from the employee master, with annual leave left
+ * HR tab (16G): management, sales, back office and admin teams from the employee master, with annual leave left
  * and attendance this month. HR and the Owner only, every view is written to the audit log as an HR
  * entry, and no salary, NIC, date of birth or bank field is read at all (HR-S8, HR-S10).
  * Figures are "now", so the period filter doesn't apply to this tab.

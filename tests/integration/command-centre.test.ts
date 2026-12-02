@@ -9,7 +9,7 @@ import { applyInvoiceKinds, planInvoiceKinds } from "@/server/services/command-c
 import { clients, clientsTables } from "@/server/services/command-centre/clients";
 import { expenses, expensesTables } from "@/server/services/command-centre/expenses";
 import { operation } from "@/server/services/command-centre/operation";
-import { people } from "@/server/services/command-centre/people";
+import { people, peopleTables } from "@/server/services/command-centre/people";
 import { performance, performanceTables, sumTallies } from "@/server/services/command-centre/performance";
 import { pipeline, pipelineTables, reassignLead } from "@/server/services/command-centre/pipeline";
 import { renewals, renewalsTables } from "@/server/services/command-centre/renewals";
@@ -260,20 +260,23 @@ describe("16F operation", () => {
 describe("16G HR", () => {
   const person = (o: { fullName: string; department: string; userId?: string; status?: "active" | "exited"; probationEndDate?: Date }) => prisma.employee.create({ data: { empNo: n("EMP"), jobTitle: "Executive", joinDate: day("2026-01-05"), status: "active", ...o } });
 
-  it("shows three teams with leave left, attendance and status, and audits every view", async () => {
+  it("shows four teams (management first) with leave left, attendance and status, and audits every view", async () => {
     const t = await team();
     const e = await person({ fullName: "Nimal Perera", department: "Sales", userId: t.a1.id });
     await person({ fullName: "Yasas", department: "Development", probationEndDate: day("2026-12-31") });
     await person({ fullName: "Office Manager", department: "Administration" });
+    await person({ fullName: "Director", department: "Management" });
     await person({ fullName: "Gone", department: "Development", status: "exited" });
     const annual = await prisma.leaveType.findUniqueOrThrow({ where: { key: "annual" } });
     await prisma.leaveBalance.create({ data: { employeeId: e.id, leaveTypeId: annual.id, year: 2026, entitled: 14, taken: 4.5 } });
     await prisma.attendance.createMany({ data: [{ employeeId: e.id, date: day("2026-11-02"), status: "present" }, { employeeId: e.id, date: day("2026-11-03"), status: "late" }, { employeeId: e.id, date: day("2026-11-04"), status: "absent" }] });
 
     const p = await people(t.hr.actor, NOW);
-    expect(p.teams.map((x) => [x.key, x.headcount])).toEqual([["sales", 1], ["back_office", 1], ["admin", 1]]);
-    expect(p.teams[0].members[0]).toMatchObject({ role: "Executive (team lead)", unit: "Team Alpha", leaveLeft: "9.5", present: 2, status: "Active" });
-    expect(p.teams[1].members.map((m) => [m.name, m.status])).toEqual([["Gone", "Exited"], ["Yasas", "Probation"]]);
+    expect(p.teams.map((x) => [x.key, x.headcount])).toEqual([["management", 1], ["sales", 1], ["back_office", 1], ["admin", 1]]);
+    expect(p.teams[0].members.map((m) => m.name)).toEqual(["Director"]);
+    expect(p.teams[1].members[0]).toMatchObject({ role: "Executive (team lead)", unit: "Team Alpha", leaveLeft: "9.5", present: 2, status: "Active" });
+    expect(p.teams[2].members.map((m) => [m.name, m.status])).toEqual([["Gone", "Exited"], ["Yasas", "Probation"]]);
+    expect(peopleTables(p).map((x) => x.title)).toEqual(["Management team (1 person)", "Sales team (1 person)", "Back office team (1 person)", "Admin team (1 person)"]);
 
     const views = await auditEntries({ action: "command.hr.view" });
     expect(views).toHaveLength(1);
