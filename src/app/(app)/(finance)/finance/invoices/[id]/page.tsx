@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePage } from "@/server/auth/next";
 import { NotFoundError } from "@/server/errors";
-import { getInvoice, invoiceFormOptions } from "@/server/services/finance/invoices";
+import { getInvoice, invoiceFormOptions, paymentSlips } from "@/server/services/finance/invoices";
 import { PageHeader } from "@/components/shared/page-header";
 import { Disclosure } from "@/components/shared/disclosure";
 import { Card, CardHeader, TableWrap, td, th } from "@/components/ui/card";
@@ -29,7 +29,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const editable = inv.status === "draft" || inv.status === "ready";
   const collectible = ["sent", "partly_paid", "overdue"].includes(inv.status);
   const status = INVOICE_STATUS[inv.status];
-  const options = editable ? await invoiceFormOptions(actor) : null;
+  const [options, slips] = await Promise.all([editable ? invoiceFormOptions(actor) : Promise.resolve(null), paymentSlips(actor, id)]);
   const pendingApproval = approval?.status === "pending";
 
   return (
@@ -222,6 +222,25 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader title="Payments" />
+            {slips.length > 0 && (
+              <div className="mb-4 rounded-xl border border-border p-3 text-sm">
+                <p className="font-medium">Payment slips from the client (E-85)</p>
+                <p className="text-xs text-muted-foreground">Check each against the bank, then record the payment under Finance › Payments.</p>
+                <ul className="mt-2 flex flex-col gap-1">
+                  {slips.map((s) => (
+                    <li key={s.id}>
+                      <a href={`/api/files/${s.id}`} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                        {s.fileName}
+                      </a>
+                      <span className="text-xs text-muted-foreground">
+                        {" "}
+                        · {s.uploadedBy?.name ?? "—"} · {formatDateTime(s.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {inv.allocations.length === 0 ? (
               <p className="text-sm text-muted-foreground">No payments yet.</p>
             ) : (

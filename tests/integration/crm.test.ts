@@ -100,7 +100,7 @@ describe("CRM-S2 no first activity by the deadline → reminder, +4 working hour
 });
 
 describe("CRM-S3 / CRM-EXIT stage moves are checked on the server", () => {
-  it("E-79 blocks QUALIFIED without budget or the requirement and lists what is missing", async () => {
+  it("E-79 blocks QUALIFIED without budget, value or close date and lists what is missing (E-84: no written requirement needed)", async () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
@@ -110,8 +110,8 @@ describe("CRM-S3 / CRM-EXIT stage moves are checked on the server", () => {
     const v2 = (await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).version;
     const err = await moveStage(sales.actor, o.id, "QUALIFIED", v2).catch((e) => e);
     expect(err).toBeInstanceOf(StageBlockedError);
-    // Qualified means the requirement is gathered too (the owner's pipeline).
-    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["budget", "requirement", "potentialValue", "expectedCloseDate"]);
+    // Qualified takes in the value and the close date (the owner's pipeline).
+    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["budget", "potentialValue", "expectedCloseDate"]);
   });
 
   it("E-79 moves to Qualified with no meeting, refuses the stages that left the board, and moves back freely (logged)", async () => {
@@ -246,6 +246,24 @@ describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
     expect(saved.contractFileId).not.toBeNull();
     expect(await prisma.domainEvent.count({ where: { type: "deal.won", entityId: deal.id } })).toBe(1);
     expect((await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).stage).toBe("WON");
+  });
+
+  it("E-84 Mark won needs no written requirement; the value is the final value and it closes today", async () => {
+    const { sales } = await team();
+    const res = await newLead(sales.actor);
+    let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
+    await logActivity(sales.actor, { type: "call", subject: "Intro", occurredAt: at("2026-11-23T11:00:00"), twoWay: true, outcome: "Interested", companyId: o.companyId, opportunityId: o.id, nextAction: "Quote", nextFollowUpAt: at("2026-11-24T10:00:00") });
+    o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
+    // Qualified answers, but no requirement, value or close date saved.
+    await updateOpportunity(sales.actor, o.id, { needKnown: true, needText: "Website", budgetKnown: true, budgetText: "1M", decisionMakerKnown: true, decisionMakerText: "Nimal", timelineKnown: true, timelineText: "Q1", version: o.version });
+    const p = await createProposal(sales.actor, o.id, { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" }, at("2026-11-26T10:00:00"));
+    await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00"));
+    o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
+    const won = { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], version: o.version };
+    const deal = await markWon(sales.actor, o.id, won, null, at("2026-11-27T10:00:00"));
+    const saved = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
+    expect([saved.stage, saved.requirement, saved.potentialValue?.toFixed(2), saved.expectedCloseDate?.toISOString().slice(0, 10)]).toEqual(["WON", null, "800000.00", "2026-11-27"]);
+    expect(deal.outcome).toBe("won");
   });
 
   it("E-82 WON without a contract creates the deal with none attached", async () => {

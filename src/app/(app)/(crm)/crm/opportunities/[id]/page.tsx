@@ -13,14 +13,15 @@ import { Disclosure } from "@/components/shared/disclosure";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Callout, StatusBadge, dueTone } from "@/components/ui/status";
 import { Badge } from "@/components/ui/badge";
-import { BOARD_STAGES, STAGE_LABELS, OPEN_STAGES, boardStage, checkStageMove, stageLabel } from "@/lib/crm";
+import { GeneratePdfButton } from "@/components/shared/pdf-button";
+import { BOARD_STAGES, STAGE_LABELS, OPEN_STAGES, boardStage, checkStageMove, proposalForWon, stageLabel } from "@/lib/crm";
 import { formatDate, formatDateTime, toLocalInput } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { getSetting } from "@/server/services/settings";
 import { TIME_ZONE } from "@/config/brand";
 import { addDaysToKey, toDateKey } from "@/lib/workdays";
 import { PROPOSAL_STATUS } from "../../proposal-status";
-import { ActivityForm, IssueInvoiceForm, LostForm, MissingChecklist, OpportunityFieldsForm, ProposalBuilder, ProposalStep, QualificationForm, ReopenForm, WonForm } from "../../forms";
+import { ActivityForm, CreateDealInvoicesForm, IssueInvoiceForm, LostForm, MissingChecklist, PaymentSlipForm, OpportunityFieldsForm, ProposalBuilder, ProposalStep, QualificationForm, ReopenForm, WonForm } from "../../forms";
 
 const INVOICE_KIND_LABELS: Record<string, string> = { advance: "Advance", interim: "Interim", final: "Final", recurring: "Recurring" };
 const INVOICE_STATUS_LABELS: Record<string, string> = { draft: "Draft", ready: "Ready to issue", approved: "Issued", sent: "Sent, waiting for payment", partly_paid: "Part paid", paid: "Paid", overdue: "Overdue", void: "Void", written_off: "Written off" };
@@ -55,6 +56,10 @@ export default async function OpportunityPage({ params, searchParams }: { params
   const position = BOARD_STAGES.indexOf(boardStage(opp.stage));
   const nextStage = open ? BOARD_STAGES[position + 1] : undefined;
   const readiness = nextStage ? checkStageMove(opp.stage, nextStage, facts) : null;
+  // E-83: Mark won starts from the proposal the client said yes to — its lines and its value before tax.
+  const quoted = proposalForWon(opp.proposals);
+  const wonLines = quoted?.lines.map((l) => ({ description: l.description, quantity: l.quantity.toString(), unitPrice: l.unitPrice.toString(), catalogItemId: l.catalogItemId && catalog.some((c) => c.id === l.catalogItemId) ? l.catalogItemId : undefined })) ?? [];
+  const wonValue = quoted ? quoted.subtotal.minus(quoted.discountAmount).toFixed(2) : (opp.potentialValue?.toString() ?? "");
   const defaultValidUntil = addDaysToKey(toDateKey(new Date(), TIME_ZONE), rules.defaultProposalValidityDays);
   const catalogOptions = catalog.map((c) => ({ id: c.id, name: c.name, unitPrice: c.unitPrice?.toString() ?? null, isRecurring: c.isRecurring }));
 
@@ -174,7 +179,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
             </Disclosure>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <Card id="qualification" className="scroll-mt-24">
-                <CardHeader title="Qualification" description="Need, budget, decision-maker, timeline — all four, and the requirement under Edit details, to reach Qualified" />
+                <CardHeader title="Qualification" description="Need, budget, decision-maker, timeline — all four, and the potential value and expected close under Edit details, to reach Qualified" />
                 <QualificationForm
                   id={opp.id}
                   version={opp.version}
@@ -245,8 +250,8 @@ export default async function OpportunityPage({ params, searchParams }: { params
               />
             </Disclosure>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Disclosure title="Mark won (payment terms required, contract optional)" icon="chevron">
-                <WonForm id={opp.id} version={opp.version} catalog={catalogOptions} value={opp.potentialValue?.toString() ?? ""} currency={opp.currency} />
+              <Disclosure id="mark-won" title="Mark won (payment terms required, contract optional)" icon="chevron">
+                <WonForm key={opp.version} id={opp.id} version={opp.version} catalog={catalogOptions} value={wonValue} currency={quoted?.currency ?? opp.currency} lines={wonLines} source={quoted ? `${quoted.number} v${quoted.revision}` : null} />
               </Disclosure>
               <Disclosure title="Mark lost" icon="chevron">
                 <LostForm id={opp.id} version={opp.version} reasons={reasons.map((r) => ({ id: r.id, name: r.label }))} />
@@ -258,22 +263,44 @@ export default async function OpportunityPage({ params, searchParams }: { params
 
         {billing && (
           <Card>
-            <CardHeader title="Invoices" description="Made from the payment terms when the deal was won. Issue one to give it its number and email it to the client; Finance is told and records the payment when it arrives (E-80). Changes to an invoice go through Finance." />
+            <CardHeader title="Invoices" description="Made from the payment terms when the deal was won. Issue one to give it its number and email it to the client, then file the client's payment slip; Finance is told and records the payment (E-80, E-85). Changes to an invoice go through Finance." />
             {billing.invoices.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No invoice yet — they are being created from the payment terms. Refresh in a moment.</p>
+              <div className="flex flex-col gap-3 text-sm">
+                <p className="text-muted-foreground">No invoice yet. Make them from the payment terms now.</p>
+                {billing.canIssue && opp.deal && <CreateDealInvoicesForm dealId={opp.deal.id} opportunityId={opp.id} />}
+              </div>
             ) : (
               <ul className="flex flex-col gap-3">
                 {billing.invoices.map((inv) => {
                   const label = inv.number ?? `${inv.scheduleLabel ?? INVOICE_KIND_LABELS[inv.kind]} (draft)`;
                   return (
-                    <li key={inv.id} className="flex flex-col gap-2 rounded-xl border border-border p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                      <span>
-                        <span className="font-medium">{label}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {INVOICE_KIND_LABELS[inv.kind]} · {formatMoney(inv.total, inv.currency)} · due {inv.dueDate} · {INVOICE_STATUS_LABELS[inv.status] ?? inv.status}
+                    <li key={inv.id} className="flex flex-col gap-3 rounded-xl border border-border p-3 text-sm">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <span>
+                          <span className="font-medium">{label}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {INVOICE_KIND_LABELS[inv.kind]} · {formatMoney(inv.total, inv.currency)} · due {inv.dueDate} · {INVOICE_STATUS_LABELS[inv.status] ?? inv.status}
+                          </span>
                         </span>
-                      </span>
-                      {billing.canIssue && inv.issuable && <IssueInvoiceForm id={inv.id} version={inv.version} label={label} opportunityId={opp.id} />}
+                        <span className="flex flex-wrap items-center gap-2">
+                          {inv.status !== "void" && <GeneratePdfButton href={`/api/invoices/${inv.id}/pdf`} label={inv.number ? "Print / save PDF" : "Preview the draft"} />}
+                          {billing.canIssue && inv.issuable && <IssueInvoiceForm id={inv.id} version={inv.version} label={label} opportunityId={opp.id} />}
+                        </span>
+                      </div>
+                      {inv.slips.length > 0 && (
+                        <ul className="flex flex-col gap-1 text-xs">
+                          {inv.slips.map((s) => (
+                            <li key={s.id}>
+                              Payment slip:{" "}
+                              <a href={`/api/files/${s.id}`} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                                {s.name}
+                              </a>{" "}
+                              <span className="text-muted-foreground">· {s.on}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {billing.canIssue && inv.takesSlip && inv.status !== "paid" && <PaymentSlipForm invoiceId={inv.id} opportunityId={opp.id} label={label} />}
                     </li>
                   );
                 })}

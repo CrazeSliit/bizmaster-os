@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NotificationBell } from "@/components/shell/notification-bell";
+import { useNavBadges } from "@/components/shell/use-nav-badges";
 import { ThemeSync, ThemeToggle } from "@/components/shell/theme-toggle";
 import { UserMenu } from "@/components/shell/user-menu";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ export function AppShell({
   user,
   allowedHrefs,
   unread,
+  badges: initialBadges,
   theme,
   signOut,
 }: {
@@ -51,12 +53,15 @@ export function AppShell({
   user: ShellUser;
   allowedHrefs: string[];
   unread: number;
+  /** E-86: unread notifications per sidebar module. */
+  badges: Record<string, number>;
   theme: "light" | "dark";
   signOut: () => Promise<void>;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const badges = useNavBadges(initialBadges);
 
   useEffect(() => {
     try {
@@ -109,7 +114,7 @@ export function AppShell({
         <div className={cn("flex h-16 shrink-0 items-center px-4", collapsed && "justify-center px-0")}>
           <BrandMark compact={collapsed} />
         </div>
-        <AppSidebar collapsed={collapsed} allowedHrefs={allowedHrefs} />
+        <AppSidebar collapsed={collapsed} allowedHrefs={allowedHrefs} badges={badges} />
       </aside>
 
       {/* Mobile drawer */}
@@ -128,7 +133,7 @@ export function AppShell({
                 <X aria-hidden="true" />
               </Button>
             </div>
-            <AppSidebar collapsed={false} allowedHrefs={allowedHrefs} onNavigate={() => setMobileOpen(false)} />
+            <AppSidebar collapsed={false} allowedHrefs={allowedHrefs} badges={badges} onNavigate={() => setMobileOpen(false)} />
           </aside>
         </div>
       )}

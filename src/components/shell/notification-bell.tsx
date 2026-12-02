@@ -5,6 +5,7 @@ import { Bell } from "lucide-react";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { UNREAD_EVENT } from "./use-nav-badges";
 
 /** In-app bell (5.7). The unread count updates live via server-sent events. */
 export function NotificationBell({ initial }: { initial: number }) {
@@ -20,7 +21,10 @@ export function NotificationBell({ initial }: { initial: number }) {
       source = new EventSource("/api/notifications/stream");
       source.addEventListener("unread", (e) => {
         const n = Number((e as MessageEvent).data);
-        if (Number.isFinite(n)) setCount(n);
+        if (!Number.isFinite(n)) return;
+        setCount(n);
+        // E-86: the sidebar's module badges follow the same live count.
+        window.dispatchEvent(new CustomEvent(UNREAD_EVENT, { detail: n }));
       });
     };
     if (document.readyState === "complete") start();

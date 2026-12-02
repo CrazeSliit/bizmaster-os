@@ -1,9 +1,26 @@
 # Changelog
 
+## Invoices on the deal page, payment slips and sidebar badges (2026-12-02)
+
+DECISIONS.md E-84, E-85, E-86.
+
+- **Mark won** now makes the client, project and invoices straight away (no need to wait for the worker). A won deal
+  without invoices shows **Create the invoices now**.
+- Every invoice has **Print / save PDF** (drafts print as a "Draft invoice" preview). On an issued invoice, upload the
+  client's **payment slip** (photo or PDF); Finance is told and sees it on the invoice.
+- When Finance records a payment, the commission entries appear at once too.
+- The written **requirement is optional**. Qualified still needs the value and close date, and Mark won fills them in
+  from the deal.
+- **Sidebar badges**: each module shows how many unread notifications are waiting in it.
+- Other background jobs (reminders, escalations, schedules) still need `pnpm worker` running. No database change.
+
 ## Mark won without a contract (2026-12-02)
 
 DECISIONS.md E-82. **Mark won** no longer requires the signed contract. Payment terms, the final value and the services
 sold are still required. Attach the contract (PDF or Drive link) when you have it. No database change.
+
+**Mark won is filled in from the proposal** (E-83): the products, the final value (before tax) and the currency come from
+the accepted proposal, or the latest one sent. Change anything the client agreed differently.
 
 When something is still missing, Mark won (and the Stage card) now lists each item with where it is filled in and a
 **Fill it in** button that opens that section and puts the cursor in the field, instead of one long "Not yet: …" line.

@@ -16,7 +16,9 @@ import { prisma, type Tx } from "@/server/db";
 import { writeAudit } from "@/server/audit/logger";
 import { emitEvent } from "@/server/events/outbox";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
-import { requireArea, requireHuman, requireStepUp } from "@/server/policies/access";
+import { hasArea, requireArea, requireHuman, requireStepUp } from "@/server/policies/access";
+import { dispatchFor } from "@/server/events/dispatcher";
+import { readStoredFile, saveUpload } from "@/server/services/files";
 import type { Actor, UserActor } from "@/server/policies/actor";
 import { opportunityScope } from "@/server/policies/crm-scope";
 import { requestApproval } from "@/server/services/approvals";
@@ -249,9 +251,9 @@ async function recipientFor(inv: { companyId: string; dealId: string | null }) {
   return company?.email ? { name: company.name, email: company.email } : null;
 }
 
-async function pdfFor(inv: Invoice & { lines: { description: string; quantity: Prisma.Decimal; unitPrice: Prisma.Decimal; taxAmount: Prisma.Decimal; lineTotal: Prisma.Decimal }[] }, company: { name: string; address: string | null; email: string | null }) {
+async function pdfFor(inv: Invoice & { lines: { description: string; quantity: Prisma.Decimal; unitPrice: Prisma.Decimal; taxAmount: Prisma.Decimal; lineTotal: Prisma.Decimal }[] }, company: { name: string; address: string | null; email: string | null }, docTitle = "Invoice") {
   return renderInvoicePdf({
-    docTitle: "Invoice",
+    docTitle,
     number: inv.number!,
     issueDate: keyOf(inv.issueDate!),
     dueDate: keyOf(inv.dueDate),
@@ -327,8 +329,100 @@ export async function dealInvoices(actor: Actor, dealId: string) {
   await requireArea(actor, "crm", "limited", ctx);
   const deal = await ownDeal(user, dealId);
   if (!deal) return { canIssue: false, invoices: [] };
-  const rows = await prisma.invoice.findMany({ where: { dealId, kind: { not: "recurring" } }, orderBy: [{ createdAt: "asc" }], select: { id: true, number: true, kind: true, scheduleLabel: true, status: true, total: true, currency: true, dueDate: true, version: true } });
-  return { canIssue: user.access.crm === "full", invoices: rows.map((r) => ({ ...r, dueDate: keyOf(r.dueDate), issuable: ISSUABLE.includes(r.status) })) };
+  const rows = await prisma.invoice.findMany({ where: { dealId, kind: { not: "recurring" } }, orderBy: [{ createdAt: "asc" }], select: { id: true, number: true, kind: true, scheduleLabel: true, status: true, total: true, currency: true, dueDate: true, version: true, fileId: true } });
+  const slips = await prisma.storedFile.findMany({ where: { relatedEntityType: SLIP, relatedEntityId: { in: rows.map((r) => r.id) } }, orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, createdAt: true, relatedEntityId: true } });
+  return {
+    canIssue: user.access.crm === "full",
+    invoices: rows.map((r) => ({
+      ...r,
+      dueDate: keyOf(r.dueDate),
+      issuable: ISSUABLE.includes(r.status),
+      takesSlip: SLIP_STATUSES.includes(r.status),
+      slips: slips.filter((s) => s.relatedEntityId === r.id).map((s) => ({ id: s.id, name: s.fileName, on: toDateKey(s.createdAt, TIME_ZONE) })),
+    })),
+  };
+}
+
+// ─── Payment slips and invoices made now (E-85) ──────────────────────────────
+
+/** A payment slip (photo or PDF of the client's transfer) is filed against its invoice as this file type. */
+export const SLIP = "InvoiceSlip";
+/** An invoice the client has been asked to pay. */
+const SLIP_STATUSES: InvoiceStatus[] = ["approved", "sent", "partly_paid", "overdue", "paid"];
+
+/**
+ * E-85: Mark won's invoices are made by the deal.won handler. When nothing has made them yet (no worker running),
+ * the salesperson makes them here — the same handler, once; a deal that already has its invoices is left as it is.
+ */
+export async function createDealInvoicesNow(actor: Actor, dealId: string): Promise<number> {
+  const ctx = { action: "invoice.create_from_deal", entityType: "Deal", entityId: dealId };
+  const user = await requireHuman(actor, ctx);
+  await requireArea(actor, "crm", "full", ctx);
+  if (!(await ownDeal(user, dealId))) throw new NotFoundError("Deal not found.");
+  await dispatchFor("Deal", dealId, ["deal.won"]);
+  const made = await prisma.invoice.count({ where: { dealId, kind: { not: "recurring" } } });
+  if (!made) {
+    const event = await prisma.domainEvent.findFirst({ where: { type: "deal.won", entityId: dealId }, select: { deadAt: true, lastError: true } });
+    throw new ValidationError(event?.deadAt || event?.lastError ? `The invoices could not be made: ${event.lastError ?? "the step stopped"}. Ask an admin to replay it in Admin > Automations.` : "The invoices could not be made yet. Try again in a minute.");
+  }
+  return made;
+}
+
+/**
+ * E-85: the salesperson (or Finance) files the client's payment slip — a photo or PDF of the transfer — against an
+ * issued invoice. Finance is told, with a task to check it and record the payment; the slip itself records no money
+ * (P-4: only Finance does that).
+ */
+export async function attachPaymentSlip(actor: Actor, invoiceId: string, file: { name: string; bytes: Buffer } | null, note?: string, now: Date = new Date()) {
+  const ctx = { action: "invoice.payment_slip", entityType: ENTITY, entityId: invoiceId };
+  const user = await requireHuman(actor, ctx);
+  if (!file) throw new ValidationError("Choose the payment slip (photo or PDF).", { slip: "Required" });
+  const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, include: { company: { select: { name: true } } } });
+  const finance = hasArea(user, "finance", "full");
+  const mine = inv && (finance || (hasArea(user, "crm", "full") && (await ownDeal(user, inv.dealId))));
+  if (!inv || !mine) throw new NotFoundError("Invoice not found.");
+  if (!SLIP_STATUSES.includes(inv.status)) throw new ValidationError(inv.status === "draft" || inv.status === "ready" ? "Issue the invoice first." : `This invoice is ${inv.status.replace("_", " ")}.`);
+  const text = note?.trim().slice(0, 300) || null;
+  return prisma.$transaction(async (tx) => {
+    const fileId = await saveUpload(tx, user, file, { entityType: SLIP, entityId: inv.id });
+    const people = await tx.user.findMany({ where: { status: "active", id: { not: user.userId }, roles: { some: { role: { key: "finance" } } } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    const told = people.length ? people : await tx.user.findMany({ where: { status: "active", id: { not: user.userId }, roles: { some: { role: { key: "owner" } } } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    for (const p of told) {
+      await notify(tx, { userId: p.id, type: "task.assigned", title: `Payment slip for ${inv.number}`, body: `${inv.company.name}: ${user.name} filed the client's payment slip${text ? ` — ${text}` : ""}. Check it and record the payment.`, link: `/finance/invoices/${inv.id}` }, now);
+    }
+    if (told[0]) {
+      const cal = await loadCalendar(tx);
+      await createSystemTask(tx, { sourceKey: `invoice:${inv.id}:slip:${fileId}`, source: "finance", title: `Check the payment slip for ${inv.number} and record the payment`, ownerId: told[0].id, dueAt: endOfDay(toDateKey(addWorkingDays(now, 1, cal), TIME_ZONE), cal), priority: "high", relatedEntityType: ENTITY, relatedEntityId: inv.id, link: `/finance/invoices/${inv.id}` });
+    }
+    await writeAudit(tx, { actor, action: "invoice.payment_slip", entityType: ENTITY, entityId: inv.id, after: { fileId, note: text, financeTold: told.length } });
+    return { fileId, number: inv.number };
+  });
+}
+
+/**
+ * E-85: an invoice to print or save — the issued PDF exactly as the client got it, or for a draft a preview marked
+ * "Draft invoice" with no number. Nothing is stored or changed. Finance, and the salesperson of the deal.
+ */
+export async function invoicePrintPdf(actor: Actor, id: string, now: Date = new Date()): Promise<{ fileName: string; bytes: Buffer }> {
+  const ctx = { action: "invoice.print", entityType: ENTITY, entityId: id };
+  const user = await requireHuman(actor, ctx);
+  const inv = await prisma.invoice.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } }, company: true } });
+  const allowed = inv && (hasArea(user, "finance", "limited") || (hasArea(user, "crm", "limited") && (await ownDeal(user, inv.dealId))));
+  if (!inv || !allowed) throw new NotFoundError("Invoice not found.");
+  if (inv.status === "void") throw new ValidationError("This invoice is void.");
+  if (inv.fileId) {
+    const file = await readStoredFile(actor, inv.fileId);
+    return { fileName: file.name, bytes: file.bytes };
+  }
+  const today = toDateKey(now, TIME_ZONE);
+  const bytes = await pdfFor({ ...inv, number: inv.number ?? "DRAFT", issueDate: inv.issueDate ?? dateOnly(today) }, inv.company, inv.number ? "Invoice" : "Draft invoice");
+  return { fileName: documentName({ date: today, party: inv.company.name, docType: inv.number ? `Invoice ${inv.number}` : "Draft invoice", version: "0.1", extension: "pdf" }), bytes };
+}
+
+/** The slips filed against an invoice, for Finance's invoice page. */
+export async function paymentSlips(actor: Actor, invoiceId: string) {
+  await requireFinance(actor, "invoice.payment_slips", invoiceId);
+  return prisma.storedFile.findMany({ where: { relatedEntityType: SLIP, relatedEntityId: invoiceId }, orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, createdAt: true, uploadedBy: { select: { name: true } } } });
 }
 
 /**

@@ -10,6 +10,7 @@ import type { ActionState } from "@/lib/action-state";
 import {
   createCompanyAction,
   createContactAction,
+  createDealInvoicesAction,
   createLeadAction,
   createProposalAction,
   issueInvoiceAction,
@@ -23,6 +24,7 @@ import {
   updateCompanyAction,
   updateContactAction,
   updateOpportunityAction,
+  uploadPaymentSlipAction,
 } from "./actions";
 
 type Option = { id: string; name: string };
@@ -277,7 +279,7 @@ export function OpportunityFieldsForm({
           <Field label="Title" htmlFor="o-title">
             <Input id="o-title" name="title" defaultValue={values.title} required maxLength={200} />
           </Field>
-          <Field label="Requirement" htmlFor="o-req" hint="At least 30 characters — needed to reach Qualified">
+          <Field label="Requirement" htmlFor="o-req" hint="What the client needs, in their words (optional)">
             <Textarea id="o-req" name="requirement" defaultValue={values.requirement} />
           </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -397,15 +399,24 @@ function MissingList({ state }: { state: ActionState }) {
   );
 }
 
-export function WonForm({ id, version, catalog, value, currency }: { id: string; version: number; catalog: CatalogItem[]; value: string; currency: string }) {
+/**
+ * E-83: `lines` and `value` come from the proposal the client said yes to (`source`), so only differences are typed.
+ * E-84: the win supplies the potential value and close date itself; the written requirement is optional.
+ */
+export function WonForm({ id, version, catalog, value, currency, lines, source }: { id: string; version: number; catalog: CatalogItem[]; value: string; currency: string; lines: { description: string; quantity: string; unitPrice: string; catalogItemId?: string }[]; source: string | null }) {
   return (
     <ActionForm action={markWonAction} aria-label="Mark won" showMessage={false}>
       {(state) => (
         <>
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="version" value={version} />
+          {source && (
+            <p className="text-sm text-muted-foreground">
+              Filled in from proposal {source}: its products and its value before tax. Change anything the client agreed differently.
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Final value" htmlFor="won-value" error={fieldError(state, "finalValue")}>
+            <Field label="Final value (before tax)" htmlFor="won-value" error={fieldError(state, "finalValue")}>
               <Input id="won-value" name="finalValue" inputMode="decimal" defaultValue={value} required />
             </Field>
             <Field label="Currency" htmlFor="won-cur">
@@ -420,7 +431,7 @@ export function WonForm({ id, version, catalog, value, currency }: { id: string;
               </Select>
             </Field>
           </div>
-          <LineEditor catalog={catalog} initial={[]} />
+          <LineEditor catalog={catalog} initial={lines} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Signed contract (PDF, optional)" htmlFor="won-contract" error={fieldError(state, "contract")}>
               <Input id="won-contract" name="contract" type="file" accept="application/pdf" className="py-2" />
@@ -492,6 +503,44 @@ export function ReopenForm({ id }: { id: string }) {
       <div>
         <SubmitButton variant="outline">Reopen as a new opportunity</SubmitButton>
       </div>
+    </ActionForm>
+  );
+}
+
+/** E-85: make a won deal's invoices now, when nothing has made them yet. */
+export function CreateDealInvoicesForm({ dealId, opportunityId }: { dealId: string; opportunityId: string }) {
+  return (
+    <ActionForm action={createDealInvoicesAction} aria-label="Create the invoices">
+      <input type="hidden" name="dealId" value={dealId} />
+      <input type="hidden" name="opportunityId" value={opportunityId} />
+      <div>
+        <SubmitButton size="sm">Create the invoices now</SubmitButton>
+      </div>
+    </ActionForm>
+  );
+}
+
+/** E-85: file the client's payment slip — a photo or PDF of the transfer — against an issued invoice. */
+export function PaymentSlipForm({ invoiceId, opportunityId, label }: { invoiceId: string; opportunityId: string; label: string }) {
+  return (
+    <ActionForm action={uploadPaymentSlipAction} resetOnSuccess aria-label={`Payment slip for ${label}`}>
+      {(state) => (
+        <>
+          <input type="hidden" name="invoiceId" value={invoiceId} />
+          <input type="hidden" name="opportunityId" value={opportunityId} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <Field label="Payment slip (photo or PDF)" htmlFor={`slip-${invoiceId}`} error={fieldError(state, "slip")}>
+              <Input id={`slip-${invoiceId}`} name="slip" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="py-2" />
+            </Field>
+            <Field label="Note (optional)" htmlFor={`slip-note-${invoiceId}`}>
+              <Input id={`slip-note-${invoiceId}`} name="note" maxLength={300} placeholder="e.g. paid LKR 59,000 by bank transfer on 27 Nov" />
+            </Field>
+            <SubmitButton size="sm" variant="outline">
+              Upload slip
+            </SubmitButton>
+          </div>
+        </>
+      )}
     </ActionForm>
   );
 }

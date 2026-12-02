@@ -604,8 +604,13 @@ export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonI
   const opp = await prisma.opportunity.findFirst({ where: { id, deletedAt: null, AND: opportunityScope(user) } });
   if (!opp) throw new NotFoundError("Opportunity not found.");
   const facts = await stageFacts(prisma, opp);
+  // E-84: the win itself answers the value and the close date — its value is the final value, and it closes today
+  // unless a date was set. The written requirement is optional.
+  const expectedCloseDate = facts.expectedCloseDate ?? toDateKey(now, TIME_ZONE);
   const check = checkStageMove(opp.stage, "WON", {
     ...facts,
+    potentialValue: input.finalValue,
+    expectedCloseDate,
     paymentTermsCaptured: true,
     finalValueCaptured: Number(input.finalValue) > 0,
     linesCaptured: input.lines.length > 0,
@@ -616,7 +621,17 @@ export async function markWon(actor: Actor, id: string, raw: z.input<typeof wonI
   return prisma.$transaction(async (tx) => {
     const res = await tx.opportunity.updateMany({
       where: { id, version: input.version, stage: opp.stage },
-      data: { stage: "WON", probability: 100, closedAt: now, stageChangedAt: now, nextAction: null, nextActionDueAt: null, potentialValue: dec(input.finalValue), version: { increment: 1 } },
+      data: {
+        stage: "WON",
+        probability: 100,
+        closedAt: now,
+        stageChangedAt: now,
+        nextAction: null,
+        nextActionDueAt: null,
+        potentialValue: dec(input.finalValue),
+        expectedCloseDate: new Date(`${expectedCloseDate}T00:00:00Z`),
+        version: { increment: 1 },
+      },
     });
     if (res.count === 0) throw new ConflictError();
     const deal = await tx.deal.create({
@@ -816,7 +831,8 @@ export async function getOpportunity(actor: Actor, id: string) {
       company: { include: { contacts: { where: { deletedAt: null }, orderBy: { name: "asc" } } } },
       owner: { select: { id: true, name: true } },
       activities: { orderBy: { occurredAt: "desc" }, take: 100, include: { owner: { select: { name: true } }, contact: { select: { name: true } } } },
-      proposals: { orderBy: [{ number: "desc" }, { revisionMajor: "desc" }, { revisionMinor: "desc" }] },
+      // Lines too: Mark won starts from the proposal the client said yes to (E-83).
+      proposals: { orderBy: [{ number: "desc" }, { revisionMajor: "desc" }, { revisionMinor: "desc" }], include: { lines: { orderBy: { sortOrder: "asc" } } } },
       deal: { include: { lines: true } },
       stageChanges: { orderBy: { at: "desc" }, take: 50 },
     },

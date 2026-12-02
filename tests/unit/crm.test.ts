@@ -1,7 +1,7 @@
 /** CRM stage rules (C-1, CRM-EXIT) with the board of E-79: New lead, Qualified, Proposal / quotation, Negotiation. */
 import { describe, expect, it } from "vitest";
 import type { OpportunityStage } from "@prisma/client";
-import { BOARD_STAGES, CHART_GROUPS, OPEN_STAGES, STAGES, boardStage, checkStageMove, stageLabel, type StageFacts } from "@/lib/crm";
+import { BOARD_STAGES, CHART_GROUPS, OPEN_STAGES, STAGES, boardStage, checkStageMove, proposalForWon, stageLabel, type StageFacts } from "@/lib/crm";
 
 const none: StageFacts = { hasTwoWayActivity: false, needKnown: false, budgetKnown: false, decisionMakerKnown: false, timelineKnown: false, hasMeeting: false, hasSentProposal: false };
 const qualified: StageFacts = {
@@ -39,10 +39,22 @@ describe("E-79 board stages", () => {
   });
 });
 
+describe("E-83 Mark won starts from the right proposal", () => {
+  const p = (number: string, status: string) => ({ number, status });
+  it("takes the accepted one, else the latest sent, else the latest draft; never a superseded, rejected or expired one", () => {
+    expect(proposalForWon([p("Q3", "sent"), p("Q2", "accepted"), p("Q1", "superseded")])?.number).toBe("Q2");
+    expect(proposalForWon([p("Q3", "draft"), p("Q2", "viewed"), p("Q1", "sent")])?.number).toBe("Q2");
+    expect(proposalForWon([p("Q2", "internal_review"), p("Q1", "rejected")])?.number).toBe("Q2");
+    expect(proposalForWon([p("Q2", "expired"), p("Q1", "superseded")])).toBeNull();
+    expect(proposalForWon([])).toBeNull();
+  });
+});
+
 describe("E-79 CRM-EXIT on the board", () => {
-  it("Qualified needs the conversation, need, budget, decision-maker, timeline and the requirement, but no meeting", () => {
-    expect(keys("NEW_LEAD", "QUALIFIED", none)).toEqual(["twoWay", "need", "budget", "decisionMaker", "timeline", "requirement", "potentialValue", "expectedCloseDate"]);
+  it("Qualified needs the conversation, need, budget, decision-maker, timeline, value and close date — no meeting, and (E-84) no written requirement", () => {
+    expect(keys("NEW_LEAD", "QUALIFIED", none)).toEqual(["twoWay", "need", "budget", "decisionMaker", "timeline", "potentialValue", "expectedCloseDate"]);
     expect(checkStageMove("NEW_LEAD", "QUALIFIED", qualified)).toEqual({ allowed: true, missing: [], backward: false });
+    expect(checkStageMove("NEW_LEAD", "QUALIFIED", { ...qualified, requirement: null }).allowed).toBe(true);
   });
 
   it("refuses the stages that left the board, and a move inside the same column", () => {
@@ -51,11 +63,11 @@ describe("E-79 CRM-EXIT on the board", () => {
     expect(keys("REQUIREMENT", "QUALIFIED", qualified)).toEqual(["same"]);
   });
 
-  it("a record saved before the change still meets the requirement check on its way forward", () => {
-    // Moved to Qualified under the old rule, without the requirement.
-    expect(keys("QUALIFIED", "PROPOSAL_QUOTATION", { ...qualified, requirement: null, hasSentProposal: true })).toEqual(["requirement"]);
+  it("a record saved before the change still meets the value and close-date check on its way forward", () => {
+    // Moved to Qualified under the old rule, without a value.
+    expect(keys("QUALIFIED", "PROPOSAL_QUOTATION", { ...qualified, potentialValue: null, hasSentProposal: true })).toEqual(["potentialValue"]);
     expect(keys("MEETING_VISIT", "PROPOSAL_QUOTATION", { ...qualified, hasSentProposal: true })).toEqual([]);
-    expect(keys("REQUIREMENT", "PROPOSAL_QUOTATION", { ...qualified, requirement: null, hasSentProposal: true })).toEqual([]);
+    expect(keys("REQUIREMENT", "PROPOSAL_QUOTATION", { ...qualified, potentialValue: null, hasSentProposal: true })).toEqual([]);
   });
 
   it("moves back freely, and won and lost stay terminal", () => {

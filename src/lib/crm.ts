@@ -118,7 +118,7 @@ export function entryRequirements(stage: OpportunityStage, f: StageFacts): Missi
       if (!f.hasMeeting) m.push({ key: "meeting", message: "Schedule or log a meeting / visit (with a date)." });
       break;
     case "REQUIREMENT":
-      if (!f.requirement || f.requirement.trim().length < 30) m.push({ key: "requirement", message: "Capture the requirement (at least 30 characters)." });
+      // E-84: the written requirement is optional (owner's choice); the value and the close date are still needed.
       if (!f.potentialValue) m.push({ key: "potentialValue", message: "Enter the potential value." });
       if (!f.expectedCloseDate) m.push({ key: "expectedCloseDate", message: "Enter the expected close date." });
       break;
@@ -142,7 +142,7 @@ export function entryRequirements(stage: OpportunityStage, f: StageFacts): Missi
 
 /** E-79: criteria no move checks any more — a meeting or visit is no longer required. */
 const NOT_CHECKED: OpportunityStage[] = ["MEETING_VISIT"];
-/** E-79: Qualified means the requirement is gathered too (the owner's "Qualified lead"). */
+/** E-79: Qualified takes in what the Requirement stage asked for (the owner's "Qualified lead"). */
 const reach = (to: OpportunityStage) => stageIndex(to === "QUALIFIED" ? "REQUIREMENT" : to);
 
 /**
@@ -150,7 +150,8 @@ const reach = (to: OpportunityStage) => stageIndex(to === "QUALIFIED" ? "REQUIRE
  * skipped stage's criteria (skipping is only allowed when those are already
  * met). Backward moves are allowed (and logged). WON/LOST are terminal.
  * E-79: only board stages are targets. Moving into Qualified checks the two-way conversation, need, budget,
- * decision-maker, timeline and the requirement; a record already past one of those has met it.
+ * decision-maker, timeline, potential value and expected close (the written requirement is optional, E-84);
+ * a record already past one of those has met it.
  */
 export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: StageFacts): { allowed: boolean; missing: MissingItem[]; backward: boolean } {
   if (from === to) return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
@@ -178,6 +179,18 @@ export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: 
     }
   }
   return { allowed: missing.length === 0, missing, backward: false };
+}
+
+/**
+ * E-83: the proposal Mark won starts from — the accepted one, else the latest sent (or viewed), else the latest
+ * still being written. Superseded, rejected and expired versions never count. Proposals come newest first.
+ */
+export function proposalForWon<P extends { status: string }>(newestFirst: P[]): P | null {
+  for (const statuses of [["accepted"], ["sent", "viewed"], ["draft", "internal_review"]]) {
+    const p = newestFirst.find((x) => statuses.includes(x.status));
+    if (p) return p;
+  }
+  return null;
 }
 
 /** Outcomes that do NOT count as a two-way conversation (→ CONTACTED). */

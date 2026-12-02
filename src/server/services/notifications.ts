@@ -14,6 +14,7 @@ import { NOTIFICATION_TYPES, isNotificationType, type NotificationType } from "@
 import { TIME_ZONE } from "@/config/brand";
 import { quietHoursEnd } from "@/lib/quiet-hours";
 import { localTime } from "@/lib/dates";
+import { badgesFrom } from "@/lib/nav-badges";
 import { isWorkingDay, toDateKey } from "@/lib/workdays";
 import { loadCalendar } from "@/server/services/calendar";
 import { getSetting } from "@/server/services/settings";
@@ -93,6 +94,16 @@ export async function unreadCount(actor: Actor): Promise<number> {
   ensureCacheSync();
   // The key is scoped to the signed-in user — one user's count can never answer another's request.
   return cached(KEY.unread(user.userId), POLICY.unread(user.userId), () => prisma.notification.count({ where: { userId: user.userId, readAt: null } }));
+}
+
+/**
+ * E-86: the signed-in person's unread notifications per sidebar module (the module each one's link opens). Not
+ * cached: it is read when the page loads and when the bell's live count changes, so it can never lag the bell.
+ */
+export async function unreadByModule(actor: Actor): Promise<Record<string, number>> {
+  const user = await requireHuman(actor, { ...OWN, action: "notification.count" });
+  const rows = await prisma.notification.groupBy({ by: ["link"], where: { userId: user.userId, readAt: null }, _count: { _all: true } });
+  return badgesFrom(rows.map((r) => ({ link: r.link, count: r._count._all })));
 }
 
 export async function markRead(actor: Actor, id: string, now: Date = new Date()) {

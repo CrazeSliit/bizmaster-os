@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type DragEvent } from "react";
 import type { MissingItem } from "@/lib/crm";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
+import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Callout, StatusBadge, type Tone } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
 import { moveStageAction, updateOpportunityAction } from "./actions";
@@ -32,7 +32,7 @@ interface Blocked {
 }
 
 const QUAL_KEYS = ["need", "budget", "decisionMaker", "timeline"];
-const REQ_KEYS = ["requirement", "potentialValue", "expectedCloseDate"];
+const REQ_KEYS = ["potentialValue", "expectedCloseDate"];
 
 export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; label: string }[]; cards: KanbanCard[]; canEdit: boolean }) {
   const router = useRouter();
@@ -214,28 +214,31 @@ function MissingDialog({ blocked, onClose, onRetry }: { blocked: Blocked; onClos
                   ["decisionMaker", "Decision-maker"],
                   ["timeline", "Timeline"],
                 ] as const
-              ).map(([k, label]) => (
-                <div key={k} className="flex flex-col gap-1">
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <Checkbox name={`${k}Known`} defaultChecked={!keys.includes(k)} /> {label} known
-                  </label>
-                  <Input name={`${k}Text`} aria-label={`${label} details`} placeholder={`${label} details`} required={keys.includes(k)} />
-                </div>
-              ))}
+              )
+                // Only the answers that are missing; the ones already saved are left as they are.
+                .filter(([k]) => keys.includes(k))
+                .map(([k, label]) => (
+                  <div key={k} className="flex flex-col gap-1">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Checkbox name={`${k}Known`} defaultChecked /> {label} known
+                    </label>
+                    <Input name={`${k}Text`} aria-label={`${label} details`} placeholder={`${label} details`} required />
+                  </div>
+                ))}
             {needsReq && (
-              <>
-                <Field label="Requirement (at least 30 characters)" htmlFor="m-req">
-                  <Textarea id="m-req" name="requirement" minLength={30} required={keys.includes("requirement")} />
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
+              // Only what is missing: an empty box for a field that is already filled would wipe it.
+              <div className="grid grid-cols-2 gap-3">
+                {keys.includes("potentialValue") && (
                   <Field label="Potential value (LKR)" htmlFor="m-val">
-                    <Input id="m-val" name="potentialValue" inputMode="decimal" required={keys.includes("potentialValue")} />
+                    <Input id="m-val" name="potentialValue" inputMode="decimal" required />
                   </Field>
+                )}
+                {keys.includes("expectedCloseDate") && (
                   <Field label="Expected close" htmlFor="m-close">
-                    <Input id="m-close" name="expectedCloseDate" type="date" required={keys.includes("expectedCloseDate")} />
+                    <Input id="m-close" name="expectedCloseDate" type="date" required />
                   </Field>
-                </div>
-              </>
+                )}
+              </div>
             )}
             {error && (
               <Callout tone="danger" role="alert">

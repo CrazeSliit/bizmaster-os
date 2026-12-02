@@ -223,7 +223,7 @@ export const TEN_STAGE_EVENTS: Record<TenStage, string> = {
   new_lead: "Lead added",
   contacted: "Two-way conversation logged",
   qualified: "Need, budget, decision-maker and timeline known",
-  visit_done: "Meeting or visit held and requirement captured",
+  visit_done: "Meeting or visit held, value and close date known",
   proposal_sent: "Proposal sent without prices",
   quotation_sent: "Proposal and quotation sent",
   accepted: "Deal won",

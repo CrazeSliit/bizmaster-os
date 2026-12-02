@@ -18,7 +18,8 @@ import {
   updateOpportunity,
 } from "@/server/services/crm/pipeline";
 import { createProposal, decideProposal, requestDiscountApproval, reviseProposal, sendProposal, updateDraft } from "@/server/services/crm/proposals";
-import { issueDealInvoice } from "@/server/services/finance/invoices";
+import { attachPaymentSlip, createDealInvoicesNow, issueDealInvoice } from "@/server/services/finance/invoices";
+import { dispatchFor } from "@/server/events/dispatcher";
 import type { ActionState } from "@/lib/action-state";
 
 /** Every ticked value of a checkbox group, in the order the options appear on screen. */
@@ -111,16 +112,14 @@ export async function updateOpportunityAction(_: ActionState | null, fd: FormDat
         // The unit boxes post nothing when all are unticked, so the form marks that it sent them.
         ...(has("businessUnits") ? { businessUnitId: ticked(fd, "businessUnitId")[0] ?? "", extraUnitIds: ticked(fd, "businessUnitId").slice(1) } : {}),
         primaryContactId: opt(fd, "primaryContactId"),
+        // Only the answers the form sent: the board's "what is missing" box sends just those (a checkbox that is
+        // off sends nothing, so the text box marks that its pair was on the form).
         ...(has("qualification")
           ? {
-              needKnown: checked(fd, "needKnown"),
-              needText: str(fd, "needText"),
-              budgetKnown: checked(fd, "budgetKnown"),
-              budgetText: str(fd, "budgetText"),
-              decisionMakerKnown: checked(fd, "decisionMakerKnown"),
-              decisionMakerText: str(fd, "decisionMakerText"),
-              timelineKnown: checked(fd, "timelineKnown"),
-              timelineText: str(fd, "timelineText"),
+              ...(has("needText") ? { needKnown: checked(fd, "needKnown"), needText: str(fd, "needText") } : {}),
+              ...(has("budgetText") ? { budgetKnown: checked(fd, "budgetKnown"), budgetText: str(fd, "budgetText") } : {}),
+              ...(has("decisionMakerText") ? { decisionMakerKnown: checked(fd, "decisionMakerKnown"), decisionMakerText: str(fd, "decisionMakerText") } : {}),
+              ...(has("timelineText") ? { timelineKnown: checked(fd, "timelineKnown"), timelineText: str(fd, "timelineText") } : {}),
             }
           : {}),
         version: int(fd, "version"),
@@ -176,8 +175,9 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
   const res = await runAction(
     fd,
     async (actor) => {
+      let deal;
       try {
-        await markWon(
+        deal = await markWon(
           actor,
           id,
           { finalValue: str(fd, "finalValue"), currency: str(fd, "currency") || "LKR", fxRate: opt(fd, "fxRate"), paymentTerms: str(fd, "paymentTerms"), contractUrl: str(fd, "contractUrl"), lines: wonLines(fd), version: int(fd, "version") },
@@ -187,11 +187,41 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
         if (e instanceof StageBlockedError) throw new ValidationError(e.message, e.fieldErrors);
         throw e;
       }
-      return "Won! The client, onboarding project and invoice drafts are being created.";
+      // E-85: make the client, project and invoices now rather than waiting for the worker.
+      const done = await dispatchFor("Deal", deal.id, ["deal.won"]);
+      return done ? "Won! The client, onboarding project and invoices are ready — see Invoices below." : "Won! The client, onboarding project and invoice drafts are being created.";
     },
     ROUTE,
   );
   if (res.ok) refresh(`/crm/opportunities/${id}`);
+  return res;
+}
+
+/** E-85: make a won deal's invoices now, when nothing has made them yet. */
+export async function createDealInvoicesAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const n = await createDealInvoicesNow(actor, str(fd, "dealId"));
+      return `${n} invoice${n === 1 ? "" : "s"} made from the payment terms. Issue each one when it is due.`;
+    },
+    ROUTE,
+  );
+  if (res.ok) refresh(`/crm/opportunities/${str(fd, "opportunityId")}`, "/finance/invoices");
+  return res;
+}
+
+/** E-85: file the client's payment slip (photo or PDF) against an issued invoice; Finance checks it and records the money. */
+export async function uploadPaymentSlipAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const r = await attachPaymentSlip(actor, str(fd, "invoiceId"), await fileFromForm(fd.get("slip")), opt(fd, "note"));
+      return `Payment slip filed for ${r.number}. Finance has been told and will record the payment.`;
+    },
+    ROUTE,
+  );
+  if (res.ok) refresh(`/crm/opportunities/${str(fd, "opportunityId")}`, "/finance/invoices");
   return res;
 }
 

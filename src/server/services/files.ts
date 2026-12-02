@@ -104,6 +104,8 @@ const AREA_BY_ENTITY: Record<string, Area> = {
   RenewalEvent: "renewals",
   Expense: "finance",
   Invoice: "finance",
+  /** E-85: a client's payment slip, filed against its invoice. */
+  InvoiceSlip: "finance",
   CreditNote: "finance",
   Payment: "finance",
   BankImport: "finance",
@@ -164,6 +166,13 @@ async function ownRecord(user: UserActor, type: string | null, id: string | null
   }
 }
 
+/** The invoice belongs to a deal this person works on (E-73 scope: their own, their team's, or all for the Owner). */
+async function invoiceOfOwnDeal(user: UserActor, invoiceId: string): Promise<boolean> {
+  const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { dealId: true } });
+  if (!inv?.dealId) return false;
+  return !!(await prisma.deal.findFirst({ where: { id: inv.dealId, opportunity: { AND: opportunityScope(user) } }, select: { id: true } }));
+}
+
 /** Read a file the actor may see (record-area check + audit for sensitive areas). */
 export async function readStoredFile(actor: Actor, id: string): Promise<{ name: string; type: string; bytes: Buffer }> {
   const user = await requireHuman(actor, { action: "file.download", entityType: "StoredFile", entityId: id });
@@ -178,7 +187,9 @@ export async function readStoredFile(actor: Actor, id: string): Promise<{ name: 
   const own = row.uploadedById === user.userId;
   // Employee files (contracts, IDs) need full HR — Finance's limited HR covers payroll amounts only.
   const min = area === "hr" ? "full" : "limited";
-  if (!own && (!area || !hasArea(user, area, min) || !(await ownRecord(user, row.relatedEntityType, row.relatedEntityId)))) {
+  // E-80/E-85: the salesperson of a deal opens its invoice PDFs and payment slips, like the rest of their deal.
+  const dealFile = !own && (row.relatedEntityType === "Invoice" || row.relatedEntityType === "InvoiceSlip") && !!row.relatedEntityId && hasArea(user, "crm", "limited") && (await invoiceOfOwnDeal(user, row.relatedEntityId));
+  if (!own && !dealFile && (!area || !hasArea(user, area, min) || !(await ownRecord(user, row.relatedEntityType, row.relatedEntityId)))) {
     await writeAudit(prisma, {
       actor,
       action: "file.download",

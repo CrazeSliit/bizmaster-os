@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { checked, int, opt, runAction, str } from "@/server/actions/run";
 import { ValidationError } from "@/server/errors";
+import { dispatchFor } from "@/server/events/dispatcher";
 import { fileFromForm } from "@/server/services/files";
 import {
   approveInvoice,
@@ -141,6 +142,8 @@ export async function recordPaymentAction(_: ActionState | null, fd: FormData): 
       notes: opt(fd, "notes"),
       allocations,
     });
+    // E-85: commission (AUT-17), partner earnings and goals follow the payment now rather than waiting for the worker.
+    await dispatchFor("Payment", r.payment.id, ["payment.recorded"]);
     const credit = Number(r.payment.unallocated);
     return `Recorded ${r.payment.number}.${r.allocations.length ? ` ${r.allocations.map((a) => `${a.number} → ${a.status.replace("_", " ")}`).join(", ")}.` : ""}${credit > 0 ? ` ${r.payment.currency} ${r.payment.unallocated.toFixed(2)} kept as the client's credit.` : ""}`;
   }, PAYMENTS);

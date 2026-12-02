@@ -6,12 +6,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { InvoiceKind } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ForbiddenError, NotFoundError, StepUpRequiredError, ValidationError } from "@/server/errors";
-import { dispatchPendingEvents } from "@/server/events/dispatcher";
+import { dispatchFor, dispatchPendingEvents } from "@/server/events/dispatcher";
+import { markWon } from "@/server/services/crm/pipeline";
+import { readStoredFile } from "@/server/services/files";
 import { commissionsForPayment } from "@/server/services/finance/auto-commission";
-import { approveInvoice, createInvoiceDraft, dealInvoices, issueDealInvoice } from "@/server/services/finance/invoices";
+import { approveInvoice, attachPaymentSlip, createDealInvoicesNow, createInvoiceDraft, dealInvoices, invoicePrintPdf, issueDealInvoice, paymentSlips, sendInvoice } from "@/server/services/finance/invoices";
 import { recordPayment } from "@/server/services/finance/payments";
 import { AUTO_REASON, amountOf, approveStaffPayment, createStaffPayment } from "@/server/services/finance/staff-payments";
+import { unreadByModule } from "@/server/services/notifications";
 import { updateSetting } from "@/server/services/settings";
+import { moduleOfLink } from "@/lib/nav-badges";
 import { actorFor, createUser, resetDb, userWithActor } from "./helpers";
 
 beforeEach(resetDb);
@@ -107,6 +111,83 @@ describe("E-80 the salesperson issues the deal's invoice", () => {
     await expect(issueDealInvoice(t.rep.actor, loose.id, loose.version, NOW)).rejects.toBeInstanceOf(NotFoundError);
     // Recording the money is still Finance's alone.
     await expect(recordPayment(t.rep.actor, { companyId: inv.companyId, amount: "1", method: "bank", receivedOn: "2026-11-27", allocations: [] }, NOW)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("E-85 invoices made at once, the PDF and the client's payment slip", () => {
+  const SLIP = { name: "transfer.png", bytes: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]) };
+
+  it("E-85 Mark won's invoices are made in the request when no worker ran, and only once", async () => {
+    const t = await team();
+    const name = `Client ${++seq}`;
+    const company = await prisma.company.create({ data: { name, normalizedName: name.toLowerCase() } });
+    const opp = await prisma.opportunity.create({ data: { number: `OPP-C-${++seq}`, companyId: company.id, title: "Website", ownerId: t.rep.user.id, stage: "NEGOTIATION", nextAction: "Close", nextActionDueAt: at("2026-11-30T10:00:00") } });
+    const deal = await markWon(t.rep.actor, opp.id, { finalValue: "200000", paymentTerms: "50_50", lines: [{ description: "Website", quantity: "1", unitPrice: "200000" }], version: opp.version }, null, NOW);
+    expect(await prisma.invoice.count({ where: { dealId: deal.id } })).toBe(0);
+    await expect(createDealInvoicesNow(t.other.actor, deal.id)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await createDealInvoicesNow(t.rep.actor, deal.id)).toBe(2);
+    expect(await createDealInvoicesNow(t.rep.actor, deal.id)).toBe(2);
+    expect((await prisma.domainEvent.findFirstOrThrow({ where: { type: "deal.won", entityId: deal.id } })).processedAt).not.toBeNull();
+    // The worker finds nothing left to do.
+    await dispatchPendingEvents();
+    expect(await prisma.invoice.count({ where: { dealId: deal.id } })).toBe(2);
+  });
+
+  it("E-85 prints a draft as a preview and an issued invoice as the client got it; nothing changes", async () => {
+    const t = await team();
+    const { invoices } = await wonDeal(t, [["advance", "100000"], ["final", "100000"]]);
+    const draft = await invoicePrintPdf(t.rep.actor, invoices[0].id, NOW);
+    expect([draft.bytes.subarray(0, 4).toString(), draft.fileName]).toEqual(["%PDF", expect.stringContaining("DraftInvoice")]);
+    expect((await prisma.invoice.findUniqueOrThrow({ where: { id: invoices[0].id } })).status).toBe("draft");
+    await expect(invoicePrintPdf(t.other.actor, invoices[0].id, NOW)).rejects.toBeInstanceOf(NotFoundError);
+    await issue(t, invoices[0].id);
+    const issued = await invoicePrintPdf(t.rep.actor, invoices[0].id, NOW);
+    const stored = await prisma.storedFile.findUniqueOrThrow({ where: { id: (await prisma.invoice.findUniqueOrThrow({ where: { id: invoices[0].id } })).fileId! } });
+    expect(issued.fileName).toBe(stored.fileName);
+    expect((await invoicePrintPdf(t.f2.actor, invoices[0].id, NOW)).fileName).toBe(stored.fileName);
+  });
+
+  it("E-85 a payment's commission is entered in the same request, without the worker", async () => {
+    const t = await team();
+    await setPay(t, { commissionPct: 5, managementOrPct: 0, operationPct: 0, approvalLimit: 0 });
+    const { invoices } = await wonDeal(t, [["advance", "100000"], ["final", "100000"]]);
+    await issue(t, invoices[0].id);
+    const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: invoices[0].id } });
+    const r = await recordPayment(t.f1.actor, { companyId: inv.companyId, amount: inv.total.toFixed(2), method: "bank", receivedOn: "2026-11-27", allocations: [{ invoiceId: inv.id, amount: inv.total.toFixed(2) }] }, NOW);
+    expect(await automatic()).toEqual([]);
+    expect(await dispatchFor("Payment", r.payment.id, ["payment.recorded"])).toBe(1);
+    expect((await automatic()).map((e) => e.amount)).toEqual(["5000.00"]);
+    expect(await dispatchFor("Payment", r.payment.id, ["payment.recorded"])).toBe(0);
+  });
+
+  it("E-85 the salesperson files the payment slip of an issued invoice; Finance is told; only they and Finance open it", async () => {
+    const t = await team();
+    const { deal, invoices } = await wonDeal(t, [["advance", "100000"], ["final", "100000"]]);
+    await expect(attachPaymentSlip(t.rep.actor, invoices[0].id, SLIP)).rejects.toThrow(/Issue the invoice first/);
+    await issue(t, invoices[0].id);
+    await expect(attachPaymentSlip(t.other.actor, invoices[0].id, SLIP)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(attachPaymentSlip(t.rep.actor, invoices[0].id, null)).rejects.toBeInstanceOf(ValidationError);
+    const r = await attachPaymentSlip(t.rep.actor, invoices[0].id, SLIP, "Paid by bank transfer", NOW);
+    expect(r.number).toBe("INV-2026-0001");
+    const told = await prisma.notification.findMany({ where: { title: "Payment slip for INV-2026-0001" }, select: { userId: true } });
+    expect(told.map((n) => n.userId).sort()).toEqual([t.f1.user.id, t.f2.user.id].sort());
+    expect(await prisma.task.count({ where: { relatedEntityId: invoices[0].id, title: { startsWith: "Check the payment slip" } } })).toBe(1);
+    // E-86: Finance sees it on the Finance module in the sidebar too.
+    const finance = moduleOfLink(`/finance/invoices/${invoices[0].id}`)!;
+    expect((await unreadByModule(t.f1.actor))[finance]).toBeGreaterThanOrEqual(1);
+    expect((await unreadByModule(t.other.actor))[finance]).toBeUndefined();
+    expect((await readStoredFile(t.rep.actor, r.fileId)).type).toBe("image/png");
+    expect((await readStoredFile(t.f2.actor, r.fileId)).type).toBe("image/png");
+    await expect(readStoredFile(t.other.actor, r.fileId)).rejects.toBeInstanceOf(NotFoundError);
+    expect((await dealInvoices(t.rep.actor, deal.id)).invoices[0].slips.map((s) => s.name)).toEqual(["transfer.png"]);
+    expect((await paymentSlips(t.f1.actor, invoices[0].id)).map((s) => s.fileName)).toEqual(["transfer.png"]);
+    await expect(paymentSlips(t.rep.actor, invoices[0].id)).rejects.toBeInstanceOf(ForbiddenError);
+    // An invoice Finance issued: its PDF still opens for the deal's salesperson.
+    const second = await approveInvoice(t.f1.actor, invoices[1].id, invoices[1].version, NOW);
+    await sendInvoice(t.f1.actor, second.id, second.version, NOW);
+    const pdf = (await prisma.invoice.findUniqueOrThrow({ where: { id: second.id } })).fileId!;
+    expect((await readStoredFile(t.rep.actor, pdf)).type).toBe("application/pdf");
+    await expect(readStoredFile(t.other.actor, pdf)).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 
