@@ -84,7 +84,9 @@ async function readBytes(row: {
     try {
       return await readFile(join(storageDir(), row.storageKey));
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      // Not on this disk: ENOENT, or ENOTDIR when part of the path is a file (Linux; Windows says ENOENT).
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw e;
       logger.error(
         { fileId: row.id },
         "file was saved to another computer's disk before E-58: run `pnpm files:restore` there",
