@@ -45,9 +45,11 @@ export function AppSidebar({
     <nav aria-label="Modules" className="flex flex-col gap-6 px-3 py-4">
       {GROUPS.map((group) => {
         // `open` keeps a module's sub-pages showing on a page that is not listed (E-90), such as a company.
-        const modules = MODULES.map((m) => ({ ...m, open: m.routes.filter((r) => allowed.has(r.href)), routes: m.routes.filter((r) => allowed.has(r.href) && !r.hideInNav) })).filter(
-          (m) => m.group === group.key && m.routes.length > 0,
-        );
+        const modules = MODULES.map((m) => ({
+          ...m,
+          open: m.routes.filter((r) => allowed.has(r.href)),
+          routes: m.routes.filter((r) => allowed.has(r.href) && !r.hideInNav),
+        })).filter((m) => m.group === group.key && m.routes.length > 0);
         if (!modules.length) return null;
         return (
           <div key={group.key} className="flex flex-col gap-1">
@@ -87,7 +89,12 @@ export function AppSidebar({
                         {!isSub && (
                           <span className="relative flex shrink-0">
                             <Icon name={m.icon} className={cn("size-[18px] shrink-0", ACCENT_CLASSES[m.accent].icon)} />
-                            {collapsed && count > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-sidebar" />}
+                            {collapsed && count > 0 && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-sidebar"
+                              />
+                            )}
                           </span>
                         )}
                         {collapsed ? (

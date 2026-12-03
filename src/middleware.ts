@@ -11,7 +11,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { PATH_HEADER } from "@/server/auth/path-header";
 
 // /api/webhooks authenticates each request itself (HMAC signature); so does /share (a signed, expiring link, E-93).
-const PUBLIC_PREFIXES = ["/login", "/share", "/api/auth", "/api/health", "/api/webhooks", "/_next", "/brand", "/favicon", "/icon", "/apple-icon"];
+const PUBLIC_PREFIXES = [
+  "/login",
+  "/share",
+  "/api/auth",
+  "/api/health",
+  "/api/webhooks",
+  "/_next",
+  "/brand",
+  "/favicon",
+  "/icon",
+  "/apple-icon",
+];
 const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
 
 function next(req: NextRequest) {

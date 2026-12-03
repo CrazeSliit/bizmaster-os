@@ -30,7 +30,14 @@ export default async function RoadmapPage() {
         {full && (
           <AdoptionStep step="rollout_start" label="Save the start date">
             <Field label="Week 1 started on" htmlFor="ro-start">
-              <Input id="ro-start" name="startDate" type="date" defaultValue={r.start ?? ""} required className="max-w-48" />
+              <Input
+                id="ro-start"
+                name="startDate"
+                type="date"
+                defaultValue={r.start ?? ""}
+                required
+                className="max-w-48"
+              />
             </Field>
           </AdoptionStep>
         )}
@@ -40,9 +47,15 @@ export default async function RoadmapPage() {
             <div className="min-w-[640px]">
               <div className="grid grid-cols-[12rem_1fr] gap-2 text-[10px] text-muted-foreground">
                 <span />
-                <div className="grid grid-cols-16 gap-px" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }}>
+                <div
+                  className="grid grid-cols-16 gap-px"
+                  style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }}
+                >
                   {Array.from({ length: WEEKS }, (_, i) => (
-                    <span key={i} className={cn("text-center tabular-nums", r.week === i + 1 && "font-semibold text-foreground")}>
+                    <span
+                      key={i}
+                      className={cn("text-center tabular-nums", r.week === i + 1 && "font-semibold text-foreground")}
+                    >
                       {i + 1}
                     </span>
                   ))}
@@ -53,8 +66,19 @@ export default async function RoadmapPage() {
                   <span className="truncate" title={p.focus}>
                     {p.name}
                   </span>
-                  <div className="relative grid h-6 gap-px rounded-md bg-muted" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }} aria-label={`${p.name}: weeks ${p.weekStart}–${p.weekEnd}, ${p.done} of ${p.deliverables.length} deliverables done`} role="img">
-                    <span className={cn("rounded-md", p.done === p.deliverables.length ? "bg-status-success" : "bg-chart-pipeline")} style={{ gridColumn: `${p.weekStart} / ${p.weekEnd + 1}` }} />
+                  <div
+                    className="relative grid h-6 gap-px rounded-md bg-muted"
+                    style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }}
+                    aria-label={`${p.name}: weeks ${p.weekStart}–${p.weekEnd}, ${p.done} of ${p.deliverables.length} deliverables done`}
+                    role="img"
+                  >
+                    <span
+                      className={cn(
+                        "rounded-md",
+                        p.done === p.deliverables.length ? "bg-status-success" : "bg-chart-pipeline",
+                      )}
+                      style={{ gridColumn: `${p.weekStart} / ${p.weekEnd + 1}` }}
+                    />
                   </div>
                 </div>
               ))}
@@ -64,7 +88,10 @@ export default async function RoadmapPage() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {r.phases.map((p) => (
             <Card key={p.id}>
-              <CardHeader title={p.name} description={`${p.focus} · weeks ${p.weekStart}–${p.weekEnd}${p.startsOn ? ` (${d(p.startsOn)} – ${d(p.endsOn)})` : ""}`} />
+              <CardHeader
+                title={p.name}
+                description={`${p.focus} · weeks ${p.weekStart}–${p.weekEnd}${p.startsOn ? ` (${d(p.startsOn)} – ${d(p.endsOn)})` : ""}`}
+              />
               <ul className="flex flex-col gap-2 text-sm">
                 {p.deliverables.map((x) => (
                   <li key={x.id} className="flex flex-wrap items-center justify-between gap-2">
@@ -72,7 +99,15 @@ export default async function RoadmapPage() {
                       <StatusBadge tone={x.done ? "success" : "neutral"}>{x.done ? "Done" : "To do"}</StatusBadge>
                       {x.label}
                     </span>
-                    {full && <AdoptionStep step="deliverable" label={x.done ? "Undo" : "Mark done"} variant="ghost" hidden={{ id: x.id, done: String(!x.done) }} showMessage={false} />}
+                    {full && (
+                      <AdoptionStep
+                        step="deliverable"
+                        label={x.done ? "Undo" : "Mark done"}
+                        variant="ghost"
+                        hidden={{ id: x.id, done: String(!x.done) }}
+                        showMessage={false}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

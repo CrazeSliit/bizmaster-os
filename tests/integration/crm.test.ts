@@ -18,7 +18,14 @@ import {
   runLeadSpeedChecks,
   updateOpportunity,
 } from "@/server/services/crm/pipeline";
-import { createProposal, generateProposalPdf, requestDiscountApproval, reviseProposal, runProposalJobs, sendProposal } from "@/server/services/crm/proposals";
+import {
+  createProposal,
+  generateProposalPdf,
+  requestDiscountApproval,
+  reviseProposal,
+  runProposalJobs,
+  sendProposal,
+} from "@/server/services/crm/proposals";
 import { resetDb, userWithActor } from "./helpers";
 
 beforeEach(resetDb);
@@ -32,10 +39,23 @@ async function team() {
   return { owner, sales };
 }
 
-async function newLead(actor: Parameters<typeof createLead>[0], over: Partial<Parameters<typeof createLead>[1]> = {}, now = at("2026-11-23T10:00:00")) {
+async function newLead(
+  actor: Parameters<typeof createLead>[0],
+  over: Partial<Parameters<typeof createLead>[1]> = {},
+  now = at("2026-11-23T10:00:00"),
+) {
   const res = await createLead(
     actor,
-    { companyName: "Lanka Tiles (Pvt) Ltd", contactName: "Nimal Perera", position: "Director", phone: "077 123 4567", email: "nimal@lankatiles.lk", industry: "Manufacturing", sourceKey: "website", ...over },
+    {
+      companyName: "Lanka Tiles (Pvt) Ltd",
+      contactName: "Nimal Perera",
+      position: "Director",
+      phone: "077 123 4567",
+      email: "nimal@lankatiles.lk",
+      industry: "Manufacturing",
+      sourceKey: "website",
+      ...over,
+    },
     { now },
   );
   if (res.status !== "created") throw new Error("expected created");
@@ -44,11 +64,31 @@ async function newLead(actor: Parameters<typeof createLead>[0], over: Partial<Pa
 
 async function qualify(oppId: string, actor: Parameters<typeof logActivity>[0]) {
   const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: oppId } });
-  await logActivity(actor, { type: "call", subject: "Intro call", occurredAt: at("2026-11-23T11:00:00"), twoWay: true, outcome: "Interested", companyId: o.companyId, opportunityId: oppId, nextAction: "Send requirements form", nextFollowUpAt: at("2026-11-24T10:00:00") });
+  await logActivity(actor, {
+    type: "call",
+    subject: "Intro call",
+    occurredAt: at("2026-11-23T11:00:00"),
+    twoWay: true,
+    outcome: "Interested",
+    companyId: o.companyId,
+    opportunityId: oppId,
+    nextAction: "Send requirements form",
+    nextFollowUpAt: at("2026-11-24T10:00:00"),
+  });
   const v = (await prisma.opportunity.findUniqueOrThrow({ where: { id: oppId } })).version;
   await updateOpportunity(actor, oppId, {
-    needKnown: true, needText: "New e-commerce site", budgetKnown: true, budgetText: "LKR 800k", decisionMakerKnown: true, decisionMakerText: "Nimal", timelineKnown: true, timelineText: "Q1",
-    requirement: "An e-commerce website with payment gateway, 200 products and a delivery tracker.", potentialValue: "800000", expectedCloseDate: "2027-01-31", version: v,
+    needKnown: true,
+    needText: "New e-commerce site",
+    budgetKnown: true,
+    budgetText: "LKR 800k",
+    decisionMakerKnown: true,
+    decisionMakerText: "Nimal",
+    timelineKnown: true,
+    timelineText: "Q1",
+    requirement: "An e-commerce website with payment gateway, 200 products and a delivery tracker.",
+    potentialValue: "800000",
+    expectedCloseDate: "2027-01-31",
+    version: v,
   });
 }
 
@@ -56,7 +96,11 @@ describe("CRM-S1 a website lead on Friday 16:00 → owner + first-contact task d
   it("auto-assigns and schedules the first contact", async () => {
     const { sales } = await team();
     const sys = { kind: "system", job: "webhook" } as const;
-    const res = await createLead(sys, { companyName: "Ceylon Teas", contactName: "Kamala", email: "kamala@ceylonteas.lk", sourceKey: "website" }, { channel: "webhook", now: at("2026-11-27T16:00:00") });
+    const res = await createLead(
+      sys,
+      { companyName: "Ceylon Teas", contactName: "Kamala", email: "kamala@ceylonteas.lk", sourceKey: "website" },
+      { channel: "webhook", now: at("2026-11-27T16:00:00") },
+    );
     if (res.status !== "created") throw new Error("not created");
     expect(res.ownerId).toBe(sales.user.id);
     const task = await prisma.task.findFirstOrThrow({ where: { sourceKey: `lead:${res.leadId}:first-contact` } });
@@ -74,7 +118,9 @@ describe("CRM-S2 no first activity by the deadline → reminder, +4 working hour
     expect(await runLeadSpeedChecks(at("2026-11-25T09:00:00"))).toEqual({ reminded: 0, escalated: 0 });
     expect(await runLeadSpeedChecks(at("2026-11-25T10:30:00"))).toEqual({ reminded: 1, escalated: 0 });
     expect(await runLeadSpeedChecks(at("2026-11-25T14:30:00"))).toEqual({ reminded: 0, escalated: 1 });
-    expect(await prisma.notification.count({ where: { userId: owner.user.id, title: "Lead not contacted in time" } })).toBe(1);
+    expect(
+      await prisma.notification.count({ where: { userId: owner.user.id, title: "Lead not contacted in time" } }),
+    ).toBe(1);
     expect(res.ownerId).toBe(sales.user.id);
   });
 
@@ -82,11 +128,33 @@ describe("CRM-S2 no first activity by the deadline → reminder, +4 working hour
     const { sales } = await team();
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    await logActivity(sales.actor, { type: "call", subject: "First call", occurredAt: at("2026-11-23T11:00:00"), twoWay: true, outcome: "no answer", companyId: o.companyId, opportunityId: o.id, nextAction: "Call again", nextFollowUpAt: at("2026-11-25T10:00:00") });
+    await logActivity(sales.actor, {
+      type: "call",
+      subject: "First call",
+      occurredAt: at("2026-11-23T11:00:00"),
+      twoWay: true,
+      outcome: "no answer",
+      companyId: o.companyId,
+      opportunityId: o.id,
+      nextAction: "Call again",
+      nextFollowUpAt: at("2026-11-25T10:00:00"),
+    });
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: res.leadId } })).firstContactedAt).toBeNull();
-    await logActivity(sales.actor, { type: "call", subject: "Second call", occurredAt: at("2026-11-23T15:00:00"), twoWay: true, outcome: "Spoke — wants a demo", companyId: o.companyId, opportunityId: o.id, nextAction: "Book the demo", nextFollowUpAt: at("2026-11-25T10:00:00") });
+    await logActivity(sales.actor, {
+      type: "call",
+      subject: "Second call",
+      occurredAt: at("2026-11-23T15:00:00"),
+      twoWay: true,
+      outcome: "Spoke — wants a demo",
+      companyId: o.companyId,
+      opportunityId: o.id,
+      nextAction: "Book the demo",
+      nextFollowUpAt: at("2026-11-25T10:00:00"),
+    });
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: res.leadId } })).firstContactedAt).not.toBeNull();
-    expect((await prisma.task.findFirstOrThrow({ where: { sourceKey: `lead:${res.leadId}:first-contact` } })).status).toBe("done");
+    expect(
+      (await prisma.task.findFirstOrThrow({ where: { sourceKey: `lead:${res.leadId}:first-contact` } })).status,
+    ).toBe("done");
     expect((await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).nextAction).toBe("Book the demo");
     expect(await runLeadSpeedChecks(at("2026-11-26T10:00:00"))).toEqual({ reminded: 0, escalated: 0 });
   });
@@ -95,7 +163,15 @@ describe("CRM-S2 no first activity by the deadline → reminder, +4 working hour
     const { sales } = await team();
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    await expect(logActivity(sales.actor, { type: "call", subject: "Call", occurredAt: at("2026-11-23T11:00:00"), companyId: o.companyId, opportunityId: o.id })).rejects.toThrow(/next action/);
+    await expect(
+      logActivity(sales.actor, {
+        type: "call",
+        subject: "Call",
+        occurredAt: at("2026-11-23T11:00:00"),
+        companyId: o.companyId,
+        opportunityId: o.id,
+      }),
+    ).rejects.toThrow(/next action/);
   });
 });
 
@@ -104,14 +180,36 @@ describe("CRM-S3 / CRM-EXIT stage moves are checked on the server", () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    await logActivity(sales.actor, { type: "call", subject: "Intro", occurredAt: at("2026-11-23T11:00:00"), twoWay: true, outcome: "Interested", companyId: o.companyId, opportunityId: o.id, nextAction: "Qualify", nextFollowUpAt: at("2026-11-24T10:00:00") });
+    await logActivity(sales.actor, {
+      type: "call",
+      subject: "Intro",
+      occurredAt: at("2026-11-23T11:00:00"),
+      twoWay: true,
+      outcome: "Interested",
+      companyId: o.companyId,
+      opportunityId: o.id,
+      nextAction: "Qualify",
+      nextFollowUpAt: at("2026-11-24T10:00:00"),
+    });
     const v = (await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).version;
-    await updateOpportunity(sales.actor, o.id, { needKnown: true, needText: "Website", decisionMakerKnown: true, decisionMakerText: "Nimal", timelineKnown: true, timelineText: "Q1", version: v });
+    await updateOpportunity(sales.actor, o.id, {
+      needKnown: true,
+      needText: "Website",
+      decisionMakerKnown: true,
+      decisionMakerText: "Nimal",
+      timelineKnown: true,
+      timelineText: "Q1",
+      version: v,
+    });
     const v2 = (await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).version;
     const err = await moveStage(sales.actor, o.id, "QUALIFIED", v2).catch((e) => e);
     expect(err).toBeInstanceOf(StageBlockedError);
     // Qualified takes in the value and the close date (the owner's pipeline).
-    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["budget", "potentialValue", "expectedCloseDate"]);
+    expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual([
+      "budget",
+      "potentialValue",
+      "expectedCloseDate",
+    ]);
   });
 
   it("E-79 moves to Qualified with no meeting, refuses the stages that left the board, and moves back freely (logged)", async () => {
@@ -119,15 +217,23 @@ describe("CRM-S3 / CRM-EXIT stage moves are checked on the server", () => {
     const res = await newLead(sales.actor);
     await qualify(res.opportunityId, sales.actor);
     let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    for (const gone of ["CONTACTED", "MEETING_VISIT", "REQUIREMENT"] as const) await expect(moveStage(sales.actor, o.id, gone, o.version)).rejects.toThrow(/no longer a stage/);
+    for (const gone of ["CONTACTED", "MEETING_VISIT", "REQUIREMENT"] as const)
+      await expect(moveStage(sales.actor, o.id, gone, o.version)).rejects.toThrow(/no longer a stage/);
     o = await moveStage(sales.actor, o.id, "QUALIFIED", o.version);
     expect(o.stage).toBe("QUALIFIED");
     // Proposal still needs a sent proposal.
     const err = await moveStage(sales.actor, o.id, "PROPOSAL_QUOTATION", o.version).catch((e) => e);
     expect((err as StageBlockedError).missing.map((m) => m.key)).toEqual(["proposal"]);
     o = await moveStage(sales.actor, o.id, "NEW_LEAD", o.version, "Scope changed");
-    const changes = await prisma.opportunityStageChange.findMany({ where: { opportunityId: o.id }, orderBy: { at: "asc" } });
-    expect(changes.at(-1)).toMatchObject({ fromStage: "QUALIFIED", toStage: "NEW_LEAD", note: "Moved back: Scope changed" });
+    const changes = await prisma.opportunityStageChange.findMany({
+      where: { opportunityId: o.id },
+      orderBy: { at: "asc" },
+    });
+    expect(changes.at(-1)).toMatchObject({
+      fromStage: "QUALIFIED",
+      toStage: "NEW_LEAD",
+      note: "Moved back: Scope changed",
+    });
   });
 
   it("E-79 a record saved in a stage that left the board keeps its stage and moves on from its column", async () => {
@@ -146,7 +252,12 @@ describe("CRM-S4 / CRM-09 proposals: versions, discount approval, sending", () =
   it("v2 supersedes v1; only the latest counts", async () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
-    const p1 = await createProposal(sales.actor, res.opportunityId, { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" }, at("2026-11-23T12:00:00"));
+    const p1 = await createProposal(
+      sales.actor,
+      res.opportunityId,
+      { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" },
+      at("2026-11-23T12:00:00"),
+    );
     expect(p1.number).toMatch(/^QUO-2026-\d{4}$/);
     const p2 = await reviseProposal(sales.actor, p1.id, "major");
     expect(p2.revision).toBe("2.0");
@@ -159,7 +270,16 @@ describe("CRM-S4 / CRM-09 proposals: versions, discount approval, sending", () =
   it("a 15% discount needs the Owner before it can be sent; the PDF is named per DOC-02 and filed per DOC-S1", async () => {
     const { owner, sales } = await team();
     const res = await newLead(sales.actor);
-    const p = await createProposal(sales.actor, res.opportunityId, { lines: [{ description: "AI WhatsApp Chatbot", quantity: "1", unitPrice: "200000" }], discountPct: "15", validUntil: "2026-12-31" }, at("2026-11-23T12:00:00"));
+    const p = await createProposal(
+      sales.actor,
+      res.opportunityId,
+      {
+        lines: [{ description: "AI WhatsApp Chatbot", quantity: "1", unitPrice: "200000" }],
+        discountPct: "15",
+        validUntil: "2026-12-31",
+      },
+      at("2026-11-23T12:00:00"),
+    );
     expect(p.amount.toString()).toBe("170000");
     await expect(sendProposal(sales.actor, p.id, p.version)).rejects.toThrow(/needs Owner approval/);
     const approval = await requestDiscountApproval(sales.actor, p.id);
@@ -174,20 +294,38 @@ describe("CRM-S4 / CRM-09 proposals: versions, discount approval, sending", () =
     const after = await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } });
     expect(after.status).toBe("sent");
     // DOC-S1: in 04 Sales/Proposals, with a shortcut in the client's folder (05), both queued for Drive.
-    const filed = await prisma.documentLink.findMany({ where: { fileId: after.fileId! }, orderBy: { category: "asc" } });
-    expect(filed.map((d) => ({ category: d.category, docType: d.docType, title: d.title, syncStatus: d.syncStatus }))).toEqual([
+    const filed = await prisma.documentLink.findMany({
+      where: { fileId: after.fileId! },
+      orderBy: { category: "asc" },
+    });
+    expect(
+      filed.map((d) => ({ category: d.category, docType: d.docType, title: d.title, syncStatus: d.syncStatus })),
+    ).toEqual([
       { category: 4, docType: "Proposal", title: "2026-12-04_LankaTiles_Proposal_v1.0.pdf", syncStatus: "queued" },
       { category: 5, docType: "Shortcut", title: "2026-12-04_LankaTiles_Proposal_v1.0.pdf", syncStatus: "queued" },
     ]);
     const opp = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    expect(filed[1]).toMatchObject({ linkedEntityType: "Company", linkedEntityId: opp.companyId, namingCompliant: true });
+    expect(filed[1]).toMatchObject({
+      linkedEntityType: "Company",
+      linkedEntityId: opp.companyId,
+      namingCompliant: true,
+    });
     expect(after.followUpDueAt!.toISOString()).toBe(at("2026-12-09T10:00:00").toISOString()); // 3 working days
   });
 
   it("CRM-09 Generate PDF only downloads (E-59): nothing is stored, emailed or changed; an unapproved discount blocks it", async () => {
     const { owner, sales } = await team();
     const res = await newLead(sales.actor);
-    const p = await createProposal(sales.actor, res.opportunityId, { lines: [{ description: "AI WhatsApp Chatbot", quantity: "1", unitPrice: "200000" }], discountPct: "15", validUntil: "2026-12-31" }, at("2026-11-23T12:00:00"));
+    const p = await createProposal(
+      sales.actor,
+      res.opportunityId,
+      {
+        lines: [{ description: "AI WhatsApp Chatbot", quantity: "1", unitPrice: "200000" }],
+        discountPct: "15",
+        validUntil: "2026-12-31",
+      },
+      at("2026-11-23T12:00:00"),
+    );
     const now = at("2026-12-04T10:00:00");
     await expect(generateProposalPdf(sales.actor, p.id, now)).rejects.toThrow(/needs Owner approval/);
     const approval = await requestDiscountApproval(sales.actor, p.id);
@@ -199,7 +337,11 @@ describe("CRM-S4 / CRM-09 proposals: versions, discount approval, sending", () =
     expect(pdf.fileName).toBe("2026-12-04_LankaTiles_Proposal_v1.0.pdf");
     expect(pdf.bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     const after = await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } });
-    expect({ status: after.status, version: after.version, fileId: after.fileId }).toEqual({ status: "draft", version: before.version, fileId: null });
+    expect({ status: after.status, version: after.version, fileId: after.fileId }).toEqual({
+      status: "draft",
+      version: before.version,
+      fileId: null,
+    });
     expect(await prisma.storedFile.count()).toBe(0);
     expect(await prisma.documentLink.count()).toBe(0);
     expect(await prisma.domainEvent.count({ where: { type: "proposal.sent" } })).toBe(0);
@@ -210,12 +352,19 @@ describe("CRM-S5 / CRM-S6 follow-up, escalation and expiry", () => {
   it("creates the follow-up task, escalates +2 working days, expires after validity", async () => {
     const { owner, sales } = await team();
     const res = await newLead(sales.actor);
-    const p = await createProposal(sales.actor, res.opportunityId, { lines: [{ description: "Website", quantity: "1", unitPrice: "300000" }], validUntil: "2026-12-31" }, at("2026-11-26T10:00:00"));
+    const p = await createProposal(
+      sales.actor,
+      res.opportunityId,
+      { lines: [{ description: "Website", quantity: "1", unitPrice: "300000" }], validUntil: "2026-12-31" },
+      at("2026-11-26T10:00:00"),
+    );
     await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00")); // follow-up due Tue 1 Dec 10:00
     expect((await runProposalJobs(at("2026-11-30T10:00:00"))).followUps).toBe(0);
     expect((await runProposalJobs(at("2026-12-01T11:00:00"))).followUps).toBe(1);
     expect((await runProposalJobs(at("2026-12-03T11:00:00"))).escalated).toBe(1);
-    expect(await prisma.notification.count({ where: { userId: owner.user.id, title: "Proposal not followed up" } })).toBe(1);
+    expect(
+      await prisma.notification.count({ where: { userId: owner.user.id, title: "Proposal not followed up" } }),
+    ).toBe(1);
     expect((await runProposalJobs(at("2027-01-01T08:00:00"))).expired).toBe(1);
     expect((await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("expired");
     expect(await prisma.task.count({ where: { sourceKey: `proposal:${p.id}:expired` } })).toBe(1);
@@ -229,13 +378,43 @@ describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
     await qualify(res.opportunityId, sales.actor);
     let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
     // Skipping to WON is allowed only once the skipped stages' criteria are met: a sent proposal (no meeting since E-79).
-    const early = await markWon(sales.actor, o.id, { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "Site", quantity: "1", unitPrice: "1" }], version: o.version }, PDF).catch((e) => e);
+    const early = await markWon(
+      sales.actor,
+      o.id,
+      {
+        finalValue: "800000",
+        paymentTerms: "50_50",
+        lines: [{ description: "Site", quantity: "1", unitPrice: "1" }],
+        version: o.version,
+      },
+      PDF,
+    ).catch((e) => e);
     expect((early as StageBlockedError).missing.map((m) => m.key)).toEqual(["proposal"]);
-    await logActivity(sales.actor, { type: "meeting", subject: "Demo", occurredAt: at("2026-11-25T10:00:00"), twoWay: true, outcome: "Good", companyId: o.companyId, opportunityId: o.id, nextAction: "Send the proposal", nextFollowUpAt: at("2026-11-26T10:00:00") });
-    const p = await createProposal(sales.actor, o.id, { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" }, at("2026-11-26T10:00:00"));
+    await logActivity(sales.actor, {
+      type: "meeting",
+      subject: "Demo",
+      occurredAt: at("2026-11-25T10:00:00"),
+      twoWay: true,
+      outcome: "Good",
+      companyId: o.companyId,
+      opportunityId: o.id,
+      nextAction: "Send the proposal",
+      nextFollowUpAt: at("2026-11-26T10:00:00"),
+    });
+    const p = await createProposal(
+      sales.actor,
+      o.id,
+      { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" },
+      at("2026-11-26T10:00:00"),
+    );
     await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00"));
     o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
-    const won = { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], version: o.version };
+    const won = {
+      finalValue: "800000",
+      paymentTerms: "50_50",
+      lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }],
+      version: o.version,
+    };
     // Nothing sold or no value: still blocked.
     const empty = await markWon(sales.actor, o.id, { ...won, finalValue: "0", lines: [] }, null).catch((e) => e);
     expect(empty).toBeInstanceOf(Error);
@@ -252,17 +431,52 @@ describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    await logActivity(sales.actor, { type: "call", subject: "Intro", occurredAt: at("2026-11-23T11:00:00"), twoWay: true, outcome: "Interested", companyId: o.companyId, opportunityId: o.id, nextAction: "Quote", nextFollowUpAt: at("2026-11-24T10:00:00") });
+    await logActivity(sales.actor, {
+      type: "call",
+      subject: "Intro",
+      occurredAt: at("2026-11-23T11:00:00"),
+      twoWay: true,
+      outcome: "Interested",
+      companyId: o.companyId,
+      opportunityId: o.id,
+      nextAction: "Quote",
+      nextFollowUpAt: at("2026-11-24T10:00:00"),
+    });
     o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
     // Qualified answers, but no requirement, value or close date saved.
-    await updateOpportunity(sales.actor, o.id, { needKnown: true, needText: "Website", budgetKnown: true, budgetText: "1M", decisionMakerKnown: true, decisionMakerText: "Nimal", timelineKnown: true, timelineText: "Q1", version: o.version });
-    const p = await createProposal(sales.actor, o.id, { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" }, at("2026-11-26T10:00:00"));
+    await updateOpportunity(sales.actor, o.id, {
+      needKnown: true,
+      needText: "Website",
+      budgetKnown: true,
+      budgetText: "1M",
+      decisionMakerKnown: true,
+      decisionMakerText: "Nimal",
+      timelineKnown: true,
+      timelineText: "Q1",
+      version: o.version,
+    });
+    const p = await createProposal(
+      sales.actor,
+      o.id,
+      { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" },
+      at("2026-11-26T10:00:00"),
+    );
     await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00"));
     o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
-    const won = { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], version: o.version };
+    const won = {
+      finalValue: "800000",
+      paymentTerms: "50_50",
+      lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }],
+      version: o.version,
+    };
     const deal = await markWon(sales.actor, o.id, won, null, at("2026-11-27T10:00:00"));
     const saved = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
-    expect([saved.stage, saved.requirement, saved.potentialValue?.toFixed(2), saved.expectedCloseDate?.toISOString().slice(0, 10)]).toEqual(["WON", null, "800000.00", "2026-11-27"]);
+    expect([
+      saved.stage,
+      saved.requirement,
+      saved.potentialValue?.toFixed(2),
+      saved.expectedCloseDate?.toISOString().slice(0, 10),
+    ]).toEqual(["WON", null, "800000.00", "2026-11-27"]);
     expect(deal.outcome).toBe("won");
   });
 
@@ -271,10 +485,25 @@ describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
     const res = await newLead(sales.actor);
     await qualify(res.opportunityId, sales.actor);
     let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    const p = await createProposal(sales.actor, o.id, { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" }, at("2026-11-26T10:00:00"));
+    const p = await createProposal(
+      sales.actor,
+      o.id,
+      { lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], validUntil: "2026-12-31" },
+      at("2026-11-26T10:00:00"),
+    );
     await sendProposal(sales.actor, p.id, p.version, at("2026-11-26T10:00:00"));
     o = await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } });
-    const deal = await markWon(sales.actor, o.id, { finalValue: "800000", paymentTerms: "50_50", lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }], version: o.version }, null);
+    const deal = await markWon(
+      sales.actor,
+      o.id,
+      {
+        finalValue: "800000",
+        paymentTerms: "50_50",
+        lines: [{ description: "E-commerce website", quantity: "1", unitPrice: "800000" }],
+        version: o.version,
+      },
+      null,
+    );
     const saved = await prisma.deal.findUniqueOrThrow({ where: { id: deal.id } });
     expect([saved.contractFileId, saved.contractUrl]).toEqual([null, null]);
     expect((await prisma.opportunity.findUniqueOrThrow({ where: { id: o.id } })).stage).toBe("WON");
@@ -284,9 +513,16 @@ describe("CRM-S7 / CRM-S8 / CRM-S9 won, lost, reopen", () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    await expect(markLost(sales.actor, o.id, { lostReasonId: "", lostNotes: "", version: o.version })).rejects.toThrow(StageBlockedError);
+    await expect(markLost(sales.actor, o.id, { lostReasonId: "", lostNotes: "", version: o.version })).rejects.toThrow(
+      StageBlockedError,
+    );
     const reason = await prisma.lostReason.findUniqueOrThrow({ where: { key: "price" } });
-    await markLost(sales.actor, o.id, { lostReasonId: reason.id, lostNotes: "Chose a cheaper agency", reengageOn: "2027-06-01", version: o.version });
+    await markLost(sales.actor, o.id, {
+      lostReasonId: reason.id,
+      lostNotes: "Chose a cheaper agency",
+      reengageOn: "2027-06-01",
+      version: o.version,
+    });
     const task = await prisma.task.findFirstOrThrow({ where: { sourceKey: `opportunity:${o.id}:reengage` } });
     expect(task.dueAt!.toISOString().slice(0, 10)).toBe("2027-06-01");
     const reopened = await reopenOpportunity(sales.actor, o.id);
@@ -299,11 +535,26 @@ describe("CRM-S10 / CRM-S11 / CRM-11 duplicates, existing clients, merge", () =>
   it("a manual lead matching an existing contact is flagged and offered as a link", async () => {
     const { sales } = await team();
     await newLead(sales.actor);
-    const res = await createLead(sales.actor, { companyName: "Lanka Tiles", contactName: "N. Perera", position: "Director", email: "NIMAL@lankatiles.lk", industry: "Manufacturing", sourceKey: "referral" });
+    const res = await createLead(sales.actor, {
+      companyName: "Lanka Tiles",
+      contactName: "N. Perera",
+      position: "Director",
+      email: "NIMAL@lankatiles.lk",
+      industry: "Manufacturing",
+      sourceKey: "referral",
+    });
     expect(res.status).toBe("duplicate");
     if (res.status !== "duplicate") return;
     expect(res.duplicates[0]).toMatchObject({ kind: "contact_email", contactName: "Nimal Perera" });
-    const linked = await createLead(sales.actor, { companyName: "Lanka Tiles", contactName: "N. Perera", position: "Director", email: "nimal@lankatiles.lk", industry: "Manufacturing", sourceKey: "referral", linkContactId: res.duplicates[0].contactId });
+    const linked = await createLead(sales.actor, {
+      companyName: "Lanka Tiles",
+      contactName: "N. Perera",
+      position: "Director",
+      email: "nimal@lankatiles.lk",
+      industry: "Manufacturing",
+      sourceKey: "referral",
+      linkContactId: res.duplicates[0].contactId,
+    });
     expect(linked.status).toBe("created");
     expect(await prisma.company.count()).toBe(1);
   });
@@ -314,7 +565,11 @@ describe("CRM-S10 / CRM-S11 / CRM-11 duplicates, existing clients, merge", () =>
     const opp = await prisma.opportunity.findUniqueOrThrow({ where: { id: first.opportunityId } });
     await prisma.company.update({ where: { id: opp.companyId }, data: { isClient: true } });
     const sys = { kind: "system", job: "webhook" } as const;
-    const res = await createLead(sys, { companyName: "Lanka Tiles", contactName: "Nimal", phone: "+94 77 123 4567" }, { channel: "whatsapp" });
+    const res = await createLead(
+      sys,
+      { companyName: "Lanka Tiles", contactName: "Nimal", phone: "+94 77 123 4567" },
+      { channel: "whatsapp" },
+    );
     if (res.status !== "created") throw new Error("expected created");
     expect(res.linked).toBe(true);
     expect((await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } })).type).toBe("upsell");
@@ -337,8 +592,15 @@ describe("CRM-S13 / CRM-S14 foreign currency and read-only Finance", () => {
     const { sales } = await team();
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    await expect(updateOpportunity(sales.actor, o.id, { potentialValue: "5000", currency: "USD", version: o.version })).rejects.toThrow(/exchange rate/);
-    await updateOpportunity(sales.actor, o.id, { potentialValue: "5000", currency: "USD", fxRate: "300", version: o.version });
+    await expect(
+      updateOpportunity(sales.actor, o.id, { potentialValue: "5000", currency: "USD", version: o.version }),
+    ).rejects.toThrow(/exchange rate/);
+    await updateOpportunity(sales.actor, o.id, {
+      potentialValue: "5000",
+      currency: "USD",
+      fxRate: "300",
+      version: o.version,
+    });
     const rows = await listOpportunities(sales.actor);
     expect(rows[0].baseValue?.toString()).toBe("1500000");
     expect(pipelineValue(rows)).toEqual({ unweighted: expect.anything(), weighted: expect.anything() });
@@ -352,8 +614,14 @@ describe("CRM-S13 / CRM-S14 foreign currency and read-only Finance", () => {
     const res = await newLead(sales.actor);
     const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
     expect(await listOpportunities(finance.actor)).toHaveLength(0); // open pipeline is hidden
-    await expect(updateOpportunity(finance.actor, o.id, { title: "Changed", version: o.version })).rejects.toThrow(ForbiddenError);
-    await expect(createLead(finance.actor, { companyName: "X Co", contactName: "Y Z", email: "y@x.lk" })).rejects.toThrow(ForbiddenError);
-    await expect(createLead(sales.actor, { companyName: "X Co", contactName: "Y Z", email: "y@x.lk" })).rejects.toThrow(ValidationError);
+    await expect(updateOpportunity(finance.actor, o.id, { title: "Changed", version: o.version })).rejects.toThrow(
+      ForbiddenError,
+    );
+    await expect(
+      createLead(finance.actor, { companyName: "X Co", contactName: "Y Z", email: "y@x.lk" }),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(createLead(sales.actor, { companyName: "X Co", contactName: "Y Z", email: "y@x.lk" })).rejects.toThrow(
+      ValidationError,
+    );
   });
 });

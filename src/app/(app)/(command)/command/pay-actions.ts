@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { int, runAction, str, type ActionState } from "@/server/actions/run";
 import type { UserActor } from "@/server/policies/actor";
-import { approveStaffPayment, createStaffPayment, markStaffPaymentPaid, rejectStaffPayment } from "@/server/services/finance/staff-payments";
+import {
+  approveStaffPayment,
+  createStaffPayment,
+  markStaffPaymentPaid,
+  rejectStaffPayment,
+} from "@/server/services/finance/staff-payments";
 
 /** 16H pay entries. Who may do what, the step-up and the audit are in the service. */
 async function act(fd: FormData, fn: (actor: UserActor) => Promise<string>): Promise<ActionState> {
@@ -29,7 +34,11 @@ export async function createPayAction(_: ActionState | null, fd: FormData): Prom
 }
 
 export async function approvePayAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
-  return act(fd, async (actor) => ((await approveStaffPayment(actor, str(fd, "id"), int(fd, "version"))) === "approved" ? "Approved. It can be paid now." : "Approved by Finance. It now needs the CEO."));
+  return act(fd, async (actor) =>
+    (await approveStaffPayment(actor, str(fd, "id"), int(fd, "version"))) === "approved"
+      ? "Approved. It can be paid now."
+      : "Approved by Finance. It now needs the CEO.",
+  );
 }
 
 export async function rejectPayAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
@@ -41,7 +50,11 @@ export async function rejectPayAction(_: ActionState | null, fd: FormData): Prom
 
 export async function markPaidAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   return act(fd, async (actor) => {
-    await markStaffPaymentPaid(actor, str(fd, "id"), { paidOn: str(fd, "paidOn"), via: str(fd, "via"), version: int(fd, "version") });
+    await markStaffPaymentPaid(actor, str(fd, "id"), {
+      paidOn: str(fd, "paidOn"),
+      via: str(fd, "via"),
+      version: int(fd, "version"),
+    });
     return "Recorded as paid.";
   });
 }

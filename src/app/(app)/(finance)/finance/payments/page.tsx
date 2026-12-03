@@ -17,7 +17,17 @@ import { TIME_ZONE } from "@/config/brand";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { toDateKey } from "@/lib/workdays";
-import { ApplyCreditForm, BankAccountForm, BankBalanceForm, BankMatchForm, DateStepForm, PaymentForm, RefundForm, StepForm, StatementImportForm } from "../forms";
+import {
+  ApplyCreditForm,
+  BankAccountForm,
+  BankBalanceForm,
+  BankMatchForm,
+  DateStepForm,
+  PaymentForm,
+  RefundForm,
+  StepForm,
+  StatementImportForm,
+} from "../forms";
 
 export const metadata: Metadata = { title: getRoute("finance.payments").route.label };
 
@@ -29,7 +39,11 @@ const VIEWS: { key: PaymentView; label: string }[] = [
   { key: "bounced", label: "Bounced" },
 ];
 
-export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; q?: string; company?: string; focus?: string }> }) {
+export default async function PaymentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; view?: string; q?: string; company?: string; focus?: string }>;
+}) {
   const actor = await requirePage("app", "finance.payments");
   const sp = await searchParams;
   const tab = sp.tab === "bank" ? "bank" : sp.tab === "refunds" ? "refunds" : "payments";
@@ -39,7 +53,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader eyebrow="Finance · Ch.05" title={route.label} description={route.purpose} icon="wallet" accent="finance" />
+      <PageHeader
+        eyebrow="Finance · Ch.05"
+        title={route.label}
+        description={route.purpose}
+        icon="wallet"
+        accent="finance"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <LinkTabs
           label="Payments sections"
@@ -50,7 +70,9 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             { key: "refunds", label: "Refunds", href: "/finance/payments?tab=refunds" },
           ]}
         />
-        {!canRecord && <Callout tone="info">Only Finance or an Owner records money (P-4). You can view payments.</Callout>}
+        {!canRecord && (
+          <Callout tone="info">Only Finance or an Owner records money (P-4). You can view payments.</Callout>
+        )}
         {tab === "payments" && <PaymentsTab actorCanRecord={canRecord} sp={sp} today={today} actor={actor} />}
         {tab === "bank" && <BankTab canRecord={canRecord} today={today} actor={actor} />}
         {tab === "refunds" && <RefundsTab canRecord={canRecord} today={today} actor={actor} />}
@@ -61,23 +83,45 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
 
 type Actor = Awaited<ReturnType<typeof requirePage>>;
 
-async function PaymentsTab({ actorCanRecord, sp, today, actor }: { actorCanRecord: boolean; sp: { view?: string; q?: string; company?: string; focus?: string }; today: string; actor: Actor }) {
+async function PaymentsTab({
+  actorCanRecord,
+  sp,
+  today,
+  actor,
+}: {
+  actorCanRecord: boolean;
+  sp: { view?: string; q?: string; company?: string; focus?: string };
+  today: string;
+  actor: Actor;
+}) {
   const view = VIEWS.find((v) => v.key === sp.view)?.key ?? "all";
   const [rows, open, companies] = await Promise.all([
     listPayments(actor, { view, q: sp.q }),
     openInvoicesByCompany(actor),
-    prisma.company.findMany({ where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1000 }),
+    prisma.company.findMany({
+      where: { deletedAt: null },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+      take: 1000,
+    }),
   ]);
   const { route } = getRoute("finance.payments");
   return (
     <>
       {actorCanRecord && (
         <Disclosure title="Record a payment" icon="plus" defaultOpen={!!sp.company}>
-          <p className="mb-4 text-sm text-muted-foreground">Recorded by hand with a 2FA confirmation — never automatically (FIN-05). One payment can settle several invoices; what&apos;s left becomes the client&apos;s credit.</p>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Recorded by hand with a 2FA confirmation — never automatically (FIN-05). One payment can settle several
+            invoices; what&apos;s left becomes the client&apos;s credit.
+          </p>
           <PaymentForm companies={open} allCompanies={companies} today={today} presetCompanyId={sp.company} />
         </Disclosure>
       )}
-      <LinkTabs label="Payment views" current={view} items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: `/finance/payments?view=${v.key}` }))} />
+      <LinkTabs
+        label="Payment views"
+        current={view}
+        items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: `/finance/payments?view=${v.key}` }))}
+      />
       <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search payments">
         <input type="hidden" name="view" value={view} />
         <Field label="Search" htmlFor="q" className="min-w-56 flex-1">
@@ -108,14 +152,27 @@ async function PaymentsTab({ actorCanRecord, sp, today, actor }: { actorCanRecor
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold tabular-nums">{formatMoney(p.amount, p.currency)}</span>
-                    <StatusBadge tone={p.status === "bounced" ? "danger" : p.status === "recorded" && p.method === "cheque" ? "warning" : "success"}>{p.status === "recorded" && p.method === "cheque" ? "Cheque not realised" : p.status}</StatusBadge>
+                    <StatusBadge
+                      tone={
+                        p.status === "bounced"
+                          ? "danger"
+                          : p.status === "recorded" && p.method === "cheque"
+                            ? "warning"
+                            : "success"
+                      }
+                    >
+                      {p.status === "recorded" && p.method === "cheque" ? "Cheque not realised" : p.status}
+                    </StatusBadge>
                   </div>
                 </div>
                 {p.allocations.length > 0 && (
                   <ul className="mt-2 flex flex-wrap gap-2 text-xs">
                     {p.allocations.map((a) => (
                       <li key={a.id}>
-                        <Link href={`/finance/invoices/${a.invoice.id}`} className="rounded-full border border-border px-2 py-0.5 hover:bg-muted">
+                        <Link
+                          href={`/finance/invoices/${a.invoice.id}`}
+                          className="rounded-full border border-border px-2 py-0.5 hover:bg-muted"
+                        >
                           {a.invoice.number}: {formatMoney(a.amount, a.invoice.currency)}
                           {!a.fxGainLoss.isZero() ? ` (FX ${formatMoney(a.fxGainLoss)})` : ""}
                         </Link>
@@ -123,7 +180,9 @@ async function PaymentsTab({ actorCanRecord, sp, today, actor }: { actorCanRecor
                     ))}
                   </ul>
                 )}
-                {p.unallocated.gt(0) && p.status !== "bounced" && <p className="mt-2 text-sm">Client credit: {formatMoney(p.unallocated, p.currency)}</p>}
+                {p.unallocated.gt(0) && p.status !== "bounced" && (
+                  <p className="mt-2 text-sm">Client credit: {formatMoney(p.unallocated, p.currency)}</p>
+                )}
                 {actorCanRecord && p.status !== "bounced" && (
                   <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {p.method === "cheque" && p.status === "recorded" && (
@@ -132,7 +191,14 @@ async function PaymentsTab({ actorCanRecord, sp, today, actor }: { actorCanRecor
                           <DateStepForm kind="payment" id={p.id} step="realised" label="Mark realised" today={today} />
                         </Disclosure>
                         <Disclosure title="Cheque bounced" icon="chevron">
-                          <StepForm kind="payment" id={p.id} step="bounced" label="Reverse the payment" variant="destructive" reason="Bank's reason" />
+                          <StepForm
+                            kind="payment"
+                            id={p.id}
+                            step="bounced"
+                            label="Reverse the payment"
+                            variant="destructive"
+                            reason="Bank's reason"
+                          />
                         </Disclosure>
                       </>
                     )}
@@ -162,8 +228,14 @@ async function BankTab({ canRecord, today, actor }: { canRecord: boolean; today:
   const b = await bankOverview(actor);
   const candidates = (amount: { gt(n: number): boolean; toFixed(n: number): string }) =>
     amount.gt(0)
-      ? b.candidatePayments.map((p) => ({ value: `payment:${p.id}`, label: `${p.number} · ${p.company.name} · ${formatMoney(p.amount, p.currency)} · ${formatDate(p.receivedOn, "UTC")}` }))
-      : b.candidateExpenses.map((e) => ({ value: `expense:${e.id}`, label: `${e.number} · ${e.payeeName} · ${formatMoney(e.amount, e.currency)}` }));
+      ? b.candidatePayments.map((p) => ({
+          value: `payment:${p.id}`,
+          label: `${p.number} · ${p.company.name} · ${formatMoney(p.amount, p.currency)} · ${formatDate(p.receivedOn, "UTC")}`,
+        }))
+      : b.candidateExpenses.map((e) => ({
+          value: `expense:${e.id}`,
+          label: `${e.number} · ${e.payeeName} · ${formatMoney(e.amount, e.currency)}`,
+        }));
   return (
     <>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -174,9 +246,16 @@ async function BankTab({ canRecord, today, actor }: { canRecord: boolean; today:
               {a.bankName} ···· {a.accountLast4}
             </p>
             <p className="mt-2 text-xl font-semibold tabular-nums">{formatMoney(a.current, a.currency)}</p>
-            <p className="text-xs text-muted-foreground">as of {formatDate(a.currentAsOf, "UTC")} (entered balance + imported lines)</p>
+            <p className="text-xs text-muted-foreground">
+              as of {formatDate(a.currentAsOf, "UTC")} (entered balance + imported lines)
+            </p>
             <Disclosure title="Balance and CSV columns" icon="chevron" className="mt-3">
-              <BankBalanceForm id={a.id} balance={a.balance.toFixed(2)} asOf={a.balanceAsOf.toISOString().slice(0, 10)} mapping={(a.csvMapping as Record<string, string | number | undefined>) ?? DEFAULT_MAPPING} />
+              <BankBalanceForm
+                id={a.id}
+                balance={a.balance.toFixed(2)}
+                asOf={a.balanceAsOf.toISOString().slice(0, 10)}
+                mapping={(a.csvMapping as Record<string, string | number | undefined>) ?? DEFAULT_MAPPING}
+              />
             </Disclosure>
           </Card>
         ))}
@@ -186,12 +265,18 @@ async function BankTab({ canRecord, today, actor }: { canRecord: boolean; today:
       </Disclosure>
       {b.accounts.length > 0 && (
         <Card>
-          <CardHeader title="Import a statement" description="Matched automatically by amount, date (± 5 days) and reference; anything ambiguous waits for you (FIN-12)" />
+          <CardHeader
+            title="Import a statement"
+            description="Matched automatically by amount, date (± 5 days) and reference; anything ambiguous waits for you (FIN-12)"
+          />
           <StatementImportForm accounts={b.accounts.map((a) => ({ id: a.id, name: `${a.name} (${a.bankName})` }))} />
         </Card>
       )}
       <Card>
-        <CardHeader title={`Unmatched lines (${b.unmatched.length})`} description="Every line must match a payment or expense, or be marked as a bank charge / own transfer, before the month can close" />
+        <CardHeader
+          title={`Unmatched lines (${b.unmatched.length})`}
+          description="Every line must match a payment or expense, or be marked as a bank charge / own transfer, before the month can close"
+        />
         {b.unmatched.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing to reconcile.</p>
         ) : (
@@ -208,7 +293,13 @@ async function BankTab({ canRecord, today, actor }: { canRecord: boolean; today:
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-3 lg:grid-cols-2">
                   <BankMatchForm id={t.id} candidates={candidates(t.amount)} />
-                  <StepForm kind="bank" id={t.id} step="ignore" label="Reconcile without a record" reason="What is it? (bank charge, own transfer …)" />
+                  <StepForm
+                    kind="bank"
+                    id={t.id}
+                    step="ignore"
+                    label="Reconcile without a record"
+                    reason="What is it? (bank charge, own transfer …)"
+                  />
                 </div>
               </li>
             ))}
@@ -234,7 +325,9 @@ async function BankTab({ canRecord, today, actor }: { canRecord: boolean; today:
                   <td className={`${td} whitespace-nowrap`}>{formatDate(t.date, "UTC")}</td>
                   <td className={td}>{t.description}</td>
                   <td className={`${td} tabular-nums`}>{formatMoney(t.amount)}</td>
-                  <td className={td}>{t.status === "matched" ? (t.matchedPaymentId ? "Payment" : "Expense") : "Bank charge / transfer"}</td>
+                  <td className={td}>
+                    {t.status === "matched" ? (t.matchedPaymentId ? "Payment" : "Expense") : "Bank charge / transfer"}
+                  </td>
                   <td className={td}>
                     <StepForm kind="bank" id={t.id} step="unmatch" label="Undo" variant="ghost" />
                   </td>

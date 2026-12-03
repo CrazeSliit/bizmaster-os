@@ -49,7 +49,13 @@ function InvoicePdf({ d }: { d: InvoicePdfData }) {
           { label: "Tax", flex: 1.8, align: "right" },
           { label: `Amount (${d.currency})`, flex: 2.6, align: "right" },
         ]}
-        rows={d.lines.map((l) => [l.description, qty(l.quantity), amount(l.unitPrice), Number(l.tax) > 0 ? amount(l.tax) : "—", amount(l.lineTotal)])}
+        rows={d.lines.map((l) => [
+          l.description,
+          qty(l.quantity),
+          amount(l.unitPrice),
+          Number(l.tax) > 0 ? amount(l.tax) : "—",
+          amount(l.lineTotal),
+        ])}
       />
 
       <Totals

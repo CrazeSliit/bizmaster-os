@@ -6,7 +6,13 @@ import type { ActivityType, OpportunityStage } from "@prisma/client";
 import { checked, int, localDateTime, opt, runAction, str } from "@/server/actions/run";
 import { ValidationError } from "@/server/errors";
 import { fileFromForm } from "@/server/services/files";
-import { createCompany, createContact, mergeCompanies, updateCompany, updateContact } from "@/server/services/crm/companies";
+import {
+  createCompany,
+  createContact,
+  mergeCompanies,
+  updateCompany,
+  updateContact,
+} from "@/server/services/crm/companies";
 import {
   StageBlockedError,
   createLead,
@@ -17,14 +23,31 @@ import {
   reopenOpportunity,
   updateOpportunity,
 } from "@/server/services/crm/pipeline";
-import { createProposal, decideProposal, requestDiscountApproval, reviseProposal, sendProposal, sendProposalToClient, updateDraft } from "@/server/services/crm/proposals";
-import { attachPaymentSlip, createDealInvoicesNow, issueDealInvoice, planDealInvoiceIssue, sendInvoiceToClient } from "@/server/services/finance/invoices";
+import {
+  createProposal,
+  decideProposal,
+  requestDiscountApproval,
+  reviseProposal,
+  sendProposal,
+  sendProposalToClient,
+  updateDraft,
+} from "@/server/services/crm/proposals";
+import {
+  attachPaymentSlip,
+  createDealInvoicesNow,
+  issueDealInvoice,
+  planDealInvoiceIssue,
+  sendInvoiceToClient,
+} from "@/server/services/finance/invoices";
 import { dispatchFor } from "@/server/events/dispatcher";
 import type { ActionState } from "@/lib/action-state";
 
 /** Every ticked value of a checkbox group, in the order the options appear on screen. */
 function ticked(fd: FormData, key: string): string[] {
-  return fd.getAll(key).filter((v): v is string => typeof v === "string" && v.trim() !== "").map((v) => v.trim());
+  return fd
+    .getAll(key)
+    .filter((v): v is string => typeof v === "string" && v.trim() !== "")
+    .map((v) => v.trim());
 }
 
 const ROUTE = { routeKey: "crm.pipeline" };
@@ -75,8 +98,17 @@ export async function moveStageAction(_: ActionState | null, fd: FormData): Prom
     fd,
     async (actor) => {
       try {
-        const opp = await moveStage(actor, id, str(fd, "stage") as OpportunityStage, int(fd, "version"), opt(fd, "note"));
-        return { message: `Moved to ${opp.stage.replace(/_/g, " ").toLowerCase()}.`, data: { stage: opp.stage, version: opp.version } };
+        const opp = await moveStage(
+          actor,
+          id,
+          str(fd, "stage") as OpportunityStage,
+          int(fd, "version"),
+          opt(fd, "note"),
+        );
+        return {
+          message: `Moved to ${opp.stage.replace(/_/g, " ").toLowerCase()}.`,
+          data: { stage: opp.stage, version: opp.version },
+        };
       } catch (e) {
         if (e instanceof StageBlockedError) {
           // CRM-S3: tell the modal exactly what is missing.
@@ -110,16 +142,30 @@ export async function updateOpportunityAction(_: ActionState | null, fd: FormDat
         nextActionDueAt: localDateTime(fd, "nextActionDueAt"),
         priority: opt(fd, "priority") as "normal" | undefined,
         // The unit boxes post nothing when all are unticked, so the form marks that it sent them.
-        ...(has("businessUnits") ? { businessUnitId: ticked(fd, "businessUnitId")[0] ?? "", extraUnitIds: ticked(fd, "businessUnitId").slice(1) } : {}),
+        ...(has("businessUnits")
+          ? {
+              businessUnitId: ticked(fd, "businessUnitId")[0] ?? "",
+              extraUnitIds: ticked(fd, "businessUnitId").slice(1),
+            }
+          : {}),
         primaryContactId: opt(fd, "primaryContactId"),
         // Only the answers the form sent: the board's "what is missing" box sends just those (a checkbox that is
         // off sends nothing, so the text box marks that its pair was on the form).
         ...(has("qualification")
           ? {
               ...(has("needText") ? { needKnown: checked(fd, "needKnown"), needText: str(fd, "needText") } : {}),
-              ...(has("budgetText") ? { budgetKnown: checked(fd, "budgetKnown"), budgetText: str(fd, "budgetText") } : {}),
-              ...(has("decisionMakerText") ? { decisionMakerKnown: checked(fd, "decisionMakerKnown"), decisionMakerText: str(fd, "decisionMakerText") } : {}),
-              ...(has("timelineText") ? { timelineKnown: checked(fd, "timelineKnown"), timelineText: str(fd, "timelineText") } : {}),
+              ...(has("budgetText")
+                ? { budgetKnown: checked(fd, "budgetKnown"), budgetText: str(fd, "budgetText") }
+                : {}),
+              ...(has("decisionMakerText")
+                ? {
+                    decisionMakerKnown: checked(fd, "decisionMakerKnown"),
+                    decisionMakerText: str(fd, "decisionMakerText"),
+                  }
+                : {}),
+              ...(has("timelineText")
+                ? { timelineKnown: checked(fd, "timelineKnown"), timelineText: str(fd, "timelineText") }
+                : {}),
             }
           : {}),
         version: int(fd, "version"),
@@ -156,7 +202,12 @@ export async function logActivityAction(_: ActionState | null, fd: FormData): Pr
     },
     { routeKey: "crm.activities" },
   );
-  if (res.ok) refresh("/crm/activities", ...(opportunityId ? [`/crm/opportunities/${opportunityId}`] : []), `/crm/companies/${str(fd, "companyId")}`);
+  if (res.ok)
+    refresh(
+      "/crm/activities",
+      ...(opportunityId ? [`/crm/opportunities/${opportunityId}`] : []),
+      `/crm/companies/${str(fd, "companyId")}`,
+    );
   return res;
 }
 
@@ -166,7 +217,12 @@ function wonLines(fd: FormData) {
   const price = fd.getAll("lineUnitPrice").map(String);
   const cat = fd.getAll("lineCatalogItemId").map(String);
   return descriptions
-    .map((description, i) => ({ description: description.trim(), quantity: qty[i] || "1", unitPrice: price[i] || "0", catalogItemId: cat[i] || undefined }))
+    .map((description, i) => ({
+      description: description.trim(),
+      quantity: qty[i] || "1",
+      unitPrice: price[i] || "0",
+      catalogItemId: cat[i] || undefined,
+    }))
     .filter((l) => l.description);
 }
 
@@ -180,7 +236,15 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
         deal = await markWon(
           actor,
           id,
-          { finalValue: str(fd, "finalValue"), currency: str(fd, "currency") || "LKR", fxRate: opt(fd, "fxRate"), paymentTerms: str(fd, "paymentTerms"), contractUrl: str(fd, "contractUrl"), lines: wonLines(fd), version: int(fd, "version") },
+          {
+            finalValue: str(fd, "finalValue"),
+            currency: str(fd, "currency") || "LKR",
+            fxRate: opt(fd, "fxRate"),
+            paymentTerms: str(fd, "paymentTerms"),
+            contractUrl: str(fd, "contractUrl"),
+            lines: wonLines(fd),
+            version: int(fd, "version"),
+          },
           await fileFromForm(fd.get("contract")),
         );
       } catch (e) {
@@ -189,7 +253,9 @@ export async function markWonAction(_: ActionState | null, fd: FormData): Promis
       }
       // E-85: make the client, project and invoices now rather than waiting for the worker.
       const { processed: done } = await dispatchFor("Deal", deal.id, ["deal.won"]);
-      return done ? "Won! The client, delivery project and invoices are ready — see Invoices below." : "Won! The client, delivery project and invoice drafts are being created.";
+      return done
+        ? "Won! The client, delivery project and invoices are ready — see Invoices below."
+        : "Won! The client, delivery project and invoice drafts are being created.";
     },
     ROUTE,
   );
@@ -203,10 +269,17 @@ export async function sendProposalToClientAction(_: ActionState | null, fd: Form
     fd,
     async (actor) => {
       const channel = str(fd, "channel") === "whatsapp" ? "whatsapp" : "email";
-      const r = await sendProposalToClient(actor, str(fd, "id"), { channel, to: channel === "email" ? str(fd, "email") : str(fd, "phone"), version: int(fd, "version") });
+      const r = await sendProposalToClient(actor, str(fd, "id"), {
+        channel,
+        to: channel === "email" ? str(fd, "email") : str(fd, "phone"),
+        version: int(fd, "version"),
+      });
       return channel === "email"
         ? { message: `Proposal emailed to ${r.to}.`, data: { waUrl: null } }
-        : { message: "Ready — press the button to open WhatsApp with the message and the link, then send it.", data: { waUrl: r.waUrl } };
+        : {
+            message: "Ready — press the button to open WhatsApp with the message and the link, then send it.",
+            data: { waUrl: r.waUrl },
+          };
     },
     ROUTE,
   );
@@ -220,10 +293,16 @@ export async function sendInvoiceToClientAction(_: ActionState | null, fd: FormD
     fd,
     async (actor) => {
       const channel = str(fd, "channel") === "whatsapp" ? "whatsapp" : "email";
-      const r = await sendInvoiceToClient(actor, str(fd, "id"), { channel, to: channel === "email" ? str(fd, "email") : str(fd, "phone") });
+      const r = await sendInvoiceToClient(actor, str(fd, "id"), {
+        channel,
+        to: channel === "email" ? str(fd, "email") : str(fd, "phone"),
+      });
       return channel === "email"
         ? { message: `Invoice emailed to ${r.to}.`, data: { waUrl: null } }
-        : { message: "Ready — press the button to open WhatsApp with the message and the link, then send it.", data: { waUrl: r.waUrl } };
+        : {
+            message: "Ready — press the button to open WhatsApp with the message and the link, then send it.",
+            data: { waUrl: r.waUrl },
+          };
     },
     ROUTE,
   );
@@ -235,7 +314,10 @@ export async function planInvoiceIssueAction(_: ActionState | null, fd: FormData
   const res = await runAction(
     fd,
     async (actor) => {
-      const inv = await planDealInvoiceIssue(actor, str(fd, "invoiceId"), { issueOn: str(fd, "issueOn"), version: int(fd, "version") });
+      const inv = await planDealInvoiceIssue(actor, str(fd, "invoiceId"), {
+        issueOn: str(fd, "issueOn"),
+        version: int(fd, "version"),
+      });
       return `It will be ready to issue on ${str(fd, "issueOn")}; payment is then due ${inv.dueDate.toISOString().slice(0, 10)}. You'll get a task that day.`;
     },
     ROUTE,
@@ -263,7 +345,12 @@ export async function uploadPaymentSlipAction(_: ActionState | null, fd: FormDat
   const res = await runAction(
     fd,
     async (actor) => {
-      const r = await attachPaymentSlip(actor, str(fd, "invoiceId"), await fileFromForm(fd.get("slip")), opt(fd, "note"));
+      const r = await attachPaymentSlip(
+        actor,
+        str(fd, "invoiceId"),
+        await fileFromForm(fd.get("slip")),
+        opt(fd, "note"),
+      );
       return `Payment slip filed for ${r.number}. Finance has been told and will record the payment.`;
     },
     ROUTE,
@@ -292,7 +379,12 @@ export async function markLostAction(_: ActionState | null, fd: FormData): Promi
     fd,
     async (actor) => {
       try {
-        await markLost(actor, id, { lostReasonId: str(fd, "lostReasonId"), lostNotes: str(fd, "lostNotes"), reengageOn: opt(fd, "reengageOn"), version: int(fd, "version") });
+        await markLost(actor, id, {
+          lostReasonId: str(fd, "lostReasonId"),
+          lostNotes: str(fd, "lostNotes"),
+          reengageOn: opt(fd, "reengageOn"),
+          version: int(fd, "version"),
+        });
       } catch (e) {
         if (e instanceof StageBlockedError) throw new ValidationError(e.message, e.fieldErrors);
         throw e;
@@ -350,20 +442,28 @@ export async function createCompanyAction(_: ActionState | null, fd: FormData): 
 
 export async function updateCompanyAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   const id = str(fd, "id");
-  const res = await runAction(fd, async (actor) => {
-    await updateCompany(actor, id, companyFields(fd), int(fd, "version"));
-    return "Saved.";
-  }, { routeKey: "crm.companies" });
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      await updateCompany(actor, id, companyFields(fd), int(fd, "version"));
+      return "Saved.";
+    },
+    { routeKey: "crm.companies" },
+  );
   if (res.ok) revalidatePath(`/crm/companies/${id}`);
   return res;
 }
 
 export async function mergeCompanyAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   const id = str(fd, "id");
-  const res = await runAction(fd, async (actor) => {
-    const moved = await mergeCompanies(actor, id, str(fd, "mergedId"));
-    return `Merged: ${moved.contacts} contacts, ${moved.opportunities} projects, ${moved.activities} activities moved.`;
-  }, { routeKey: "crm.companies" });
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      const moved = await mergeCompanies(actor, id, str(fd, "mergedId"));
+      return `Merged: ${moved.contacts} contacts, ${moved.opportunities} projects, ${moved.activities} activities moved.`;
+    },
+    { routeKey: "crm.companies" },
+  );
   if (res.ok) revalidatePath(`/crm/companies/${id}`);
   return res;
 }
@@ -382,10 +482,14 @@ function contactFields(fd: FormData) {
 }
 
 export async function createContactAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
-  const res = await runAction(fd, async (actor) => {
-    await createContact(actor, contactFields(fd));
-    return "Contact added.";
-  }, { routeKey: "crm.contacts" });
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      await createContact(actor, contactFields(fd));
+      return "Contact added.";
+    },
+    { routeKey: "crm.contacts" },
+  );
   if (res.ok) {
     revalidatePath("/crm/contacts");
     revalidatePath(`/crm/companies/${str(fd, "companyId")}`);
@@ -394,10 +498,14 @@ export async function createContactAction(_: ActionState | null, fd: FormData): 
 }
 
 export async function updateContactAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
-  const res = await runAction(fd, async (actor) => {
-    await updateContact(actor, str(fd, "id"), contactFields(fd), int(fd, "version"));
-    return "Saved.";
-  }, { routeKey: "crm.contacts" });
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      await updateContact(actor, str(fd, "id"), contactFields(fd), int(fd, "version"));
+      return "Saved.";
+    },
+    { routeKey: "crm.contacts" },
+  );
   if (res.ok) revalidatePath(`/crm/companies/${str(fd, "companyId")}`);
   return res;
 }
@@ -411,7 +519,15 @@ function proposalFields(fd: FormData) {
   const t = fd.getAll("lineTaxRateId").map(String);
   const c = fd.getAll("lineCatalogItemId").map(String);
   return {
-    lines: d.map((description, i) => ({ description: description.trim(), quantity: q[i] || "1", unitPrice: p[i] || "0", taxRateId: t[i] || undefined, catalogItemId: c[i] || undefined })).filter((l) => l.description),
+    lines: d
+      .map((description, i) => ({
+        description: description.trim(),
+        quantity: q[i] || "1",
+        unitPrice: p[i] || "0",
+        taxRateId: t[i] || undefined,
+        catalogItemId: c[i] || undefined,
+      }))
+      .filter((l) => l.description),
     discountPct: str(fd, "discountPct") || "0",
     validUntil: str(fd, "validUntil"),
     currency: str(fd, "currency") || "LKR",
@@ -424,9 +540,13 @@ function proposalFields(fd: FormData) {
 
 export async function createProposalAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   let target = "";
-  const res = await runAction(fd, async (actor) => {
-    target = `/crm/proposals/${(await createProposal(actor, str(fd, "opportunityId"), proposalFields(fd))).id}`;
-  }, { routeKey: "crm.proposals" });
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      target = `/crm/proposals/${(await createProposal(actor, str(fd, "opportunityId"), proposalFields(fd))).id}`;
+    },
+    { routeKey: "crm.proposals" },
+  );
   if (!res.ok) return res;
   revalidatePath("/crm/proposals");
   redirect(target);
@@ -434,10 +554,14 @@ export async function createProposalAction(_: ActionState | null, fd: FormData):
 
 export async function saveProposalAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   const id = str(fd, "id");
-  const res = await runAction(fd, async (actor) => {
-    await updateDraft(actor, id, proposalFields(fd), int(fd, "version"));
-    return "Draft saved.";
-  }, { routeKey: "crm.proposals" });
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      await updateDraft(actor, id, proposalFields(fd), int(fd, "version"));
+      return "Draft saved.";
+    },
+    { routeKey: "crm.proposals" },
+  );
   if (res.ok) revalidatePath(`/crm/proposals/${id}`);
   return res;
 }
@@ -446,27 +570,31 @@ export async function proposalStepAction(_: ActionState | null, fd: FormData): P
   const id = str(fd, "id");
   const step = str(fd, "step");
   let target = "";
-  const res = await runAction(fd, async (actor) => {
-    switch (step) {
-      case "approval":
-        await requestDiscountApproval(actor, id);
-        return "Sent to the Owner for discount approval.";
-      case "send": {
-        const r = await sendProposal(actor, id, int(fd, "version"));
-        return `Marked sent — ${r.fileName} is filed in Documents. Follow-up scheduled.`;
+  const res = await runAction(
+    fd,
+    async (actor) => {
+      switch (step) {
+        case "approval":
+          await requestDiscountApproval(actor, id);
+          return "Sent to the Owner for discount approval.";
+        case "send": {
+          const r = await sendProposal(actor, id, int(fd, "version"));
+          return `Marked sent — ${r.fileName} is filed in Documents. Follow-up scheduled.`;
+        }
+        case "accepted":
+        case "rejected":
+          await decideProposal(actor, id, step, int(fd, "version"));
+          return step === "accepted" ? "Accepted — move the project to Negotiation or mark it won." : "Rejected.";
+        case "minor":
+        case "major":
+          target = `/crm/proposals/${(await reviseProposal(actor, id, step)).id}`;
+          return;
+        default:
+          throw new ValidationError("Unknown step.");
       }
-      case "accepted":
-      case "rejected":
-        await decideProposal(actor, id, step, int(fd, "version"));
-        return step === "accepted" ? "Accepted — move the project to Negotiation or mark it won." : "Rejected.";
-      case "minor":
-      case "major":
-        target = `/crm/proposals/${(await reviseProposal(actor, id, step)).id}`;
-        return;
-      default:
-        throw new ValidationError("Unknown step.");
-    }
-  }, { routeKey: "crm.proposals" });
+    },
+    { routeKey: "crm.proposals" },
+  );
   if (!res.ok) return res;
   revalidatePath(`/crm/proposals/${id}`);
   revalidatePath("/crm/proposals");

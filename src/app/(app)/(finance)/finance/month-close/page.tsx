@@ -34,30 +34,50 @@ export default async function MonthClosePage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader eyebrow="Finance · Ch.05" title={route.label} description={route.purpose} icon="calendar-check" accent="finance" />
+      <PageHeader
+        eyebrow="Finance · Ch.05"
+        title={route.label}
+        description={route.purpose}
+        icon="calendar-check"
+        accent="finance"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <LinkTabs
           label="Month"
           current={period.key}
           items={[periodContaining("month", now), ...months].map((m) => {
             const h = history.find((x) => x.period === m.key);
-            return { key: m.key, label: `${m.label}${h?.status === "closed" ? " ✓" : ""}`, href: `/finance/month-close?period=${m.key}` };
+            return {
+              key: m.key,
+              label: `${m.label}${h?.status === "closed" ? " ✓" : ""}`,
+              href: `/finance/month-close?period=${m.key}`,
+            };
           })}
         />
         {closed && (
           <Callout tone="success" title={`${period.label} is closed and locked`}>
-            Closed {row?.closedAt ? formatDateTime(row.closedAt) : ""}. Records dated in this month can&apos;t change until an Owner reopens it (FIN-S11).
+            Closed {row?.closedAt ? formatDateTime(row.closedAt) : ""}. Records dated in this month can&apos;t change
+            until an Owner reopens it (FIN-S11).
           </Callout>
         )}
         {row?.status === "reopened" && (
           <Callout tone="warning" title="Reopened">
-            {row.reopenReason} — {row.reopenedAt ? formatDateTime(row.reopenedAt) : ""}. Confirm the review again, then close.
+            {row.reopenReason} — {row.reopenedAt ? formatDateTime(row.reopenedAt) : ""}. Confirm the review again, then
+            close.
           </Callout>
         )}
-        {!ended && <Callout tone="info">{period.label} hasn&apos;t ended yet — you can work through the checklist, and close it once the month is over.</Callout>}
+        {!ended && (
+          <Callout tone="info">
+            {period.label} hasn&apos;t ended yet — you can work through the checklist, and close it once the month is
+            over.
+          </Callout>
+        )}
 
         <Card>
-          <CardHeader title={`Checklist — ${period.label}`} description="The system checks the first three; the Owner confirms the fourth (FIN-11)" />
+          <CardHeader
+            title={`Checklist — ${period.label}`}
+            description="The system checks the first three; the Owner confirms the fourth (FIN-11)"
+          />
           <ol className="flex flex-col gap-4">
             {checks.map((c, i) => (
               <li key={c.key} className="flex flex-col gap-2 border-l-2 border-border pl-3">
@@ -77,7 +97,9 @@ export default async function MonthClosePage({ searchParams }: { searchParams: P
                         </Link>
                       </li>
                     ))}
-                    {c.blockers.length > 15 && <li className="text-muted-foreground">…and {c.blockers.length - 15} more</li>}
+                    {c.blockers.length > 15 && (
+                      <li className="text-muted-foreground">…and {c.blockers.length - 15} more</li>
+                    )}
                   </ul>
                 )}
                 {c.key === "reviewed" && !c.ok && actor.isOwner && (
@@ -96,7 +118,18 @@ export default async function MonthClosePage({ searchParams }: { searchParams: P
           </ol>
           {!closed && canClose && (
             <div className="mt-6">
-              {allOk && ended ? <MonthCloseStep period={period.key} step="close" label={`Close and lock ${period.label}`} variant="primary" /> : <p className="text-sm text-muted-foreground">Close becomes available once every item is done and the month has ended (FIN-S10).</p>}
+              {allOk && ended ? (
+                <MonthCloseStep
+                  period={period.key}
+                  step="close"
+                  label={`Close and lock ${period.label}`}
+                  variant="primary"
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Close becomes available once every item is done and the month has ended (FIN-S10).
+                </p>
+              )}
             </div>
           )}
           {closed && actor.isOwner && (
@@ -107,8 +140,13 @@ export default async function MonthClosePage({ searchParams }: { searchParams: P
         </Card>
 
         <Card>
-          <CardHeader title="Export for the accountant" description="Invoices, payments, expenses and payroll journals in the documented CSV format (FIN-14). Needs a 2FA confirmation; a month that isn't closed is marked provisional." />
-          <ExportForm months={[periodContaining("month", now), ...months].map((m) => ({ key: m.key, label: m.label }))} />
+          <CardHeader
+            title="Export for the accountant"
+            description="Invoices, payments, expenses and payroll journals in the documented CSV format (FIN-14). Needs a 2FA confirmation; a month that isn't closed is marked provisional."
+          />
+          <ExportForm
+            months={[periodContaining("month", now), ...months].map((m) => ({ key: m.key, label: m.label }))}
+          />
         </Card>
       </div>
     </>

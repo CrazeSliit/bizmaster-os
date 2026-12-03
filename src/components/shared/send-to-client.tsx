@@ -13,7 +13,19 @@ type ServerAction = (state: ActionState | null, fd: FormData) => Promise<ActionS
  * E-93: send a proposal or an invoice to the client — by email (the PDF attached) or on WhatsApp (a message with a
  * private link to the PDF, sent from WhatsApp itself). The client's email and number are filled in from the contact.
  */
-export function SendToClientForm({ action, hidden, email, phone, what }: { action: ServerAction; hidden: Record<string, string>; email: string | null; phone: string | null; what: "proposal" | "invoice" }) {
+export function SendToClientForm({
+  action,
+  hidden,
+  email,
+  phone,
+  what,
+}: {
+  action: ServerAction;
+  hidden: Record<string, string>;
+  email: string | null;
+  phone: string | null;
+  what: "proposal" | "invoice";
+}) {
   return (
     <ActionForm action={action} aria-label={`Send the ${what} to the client`} showMessage={false}>
       {(state) => {
@@ -25,10 +37,26 @@ export function SendToClientForm({ action, hidden, email, phone, what }: { actio
             ))}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Client email" htmlFor={`send-email-${hidden.id}`} error={fieldError(state, "email")}>
-                <Input id={`send-email-${hidden.id}`} name="email" type="email" defaultValue={email ?? ""} placeholder="name@client.lk" />
+                <Input
+                  id={`send-email-${hidden.id}`}
+                  name="email"
+                  type="email"
+                  defaultValue={email ?? ""}
+                  placeholder="name@client.lk"
+                />
               </Field>
-              <Field label="Client WhatsApp number" htmlFor={`send-phone-${hidden.id}`} error={fieldError(state, "phone")}>
-                <Input id={`send-phone-${hidden.id}`} name="phone" inputMode="tel" defaultValue={phone ?? ""} placeholder="077 123 4567" />
+              <Field
+                label="Client WhatsApp number"
+                htmlFor={`send-phone-${hidden.id}`}
+                error={fieldError(state, "phone")}
+              >
+                <Input
+                  id={`send-phone-${hidden.id}`}
+                  name="phone"
+                  inputMode="tel"
+                  defaultValue={phone ?? ""}
+                  placeholder="077 123 4567"
+                />
               </Field>
             </div>
             <div className="flex flex-wrap gap-2">

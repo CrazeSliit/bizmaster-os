@@ -45,7 +45,13 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <PageHeader eyebrow={`CRM · ${p.number} · ${proposalLabel(versions.findIndex((v) => v.id === p.id) + 1)}`} title={opp.company.name} description={opp.title} icon="file-text" accent="crm" />
+      <PageHeader
+        eyebrow={`CRM · ${p.number} · ${proposalLabel(versions.findIndex((v) => v.id === p.id) + 1)}`}
+        title={opp.company.name}
+        description={opp.title}
+        icon="file-text"
+        accent="crm"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div className="flex flex-wrap gap-4 text-sm">
           <Link href="/crm/proposals" className="text-muted-foreground hover:text-foreground">
@@ -68,21 +74,32 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         )}
         {p.status === "internal_review" && (
           <Callout tone="info" title="Waiting for the Owner">
-            The {p.discountPct.toString()}% discount is above the {rules.discountApprovalPct}% threshold and needs approval before it can be sent (CRM-09).
+            The {p.discountPct.toString()}% discount is above the {rules.discountApprovalPct}% threshold and needs
+            approval before it can be sent (CRM-09).
           </Callout>
         )}
-        {p.status === "draft" && needsApproval && approval?.status === "approved" && <Callout tone="success">Discount approved — this proposal can be sent.</Callout>}
+        {p.status === "draft" && needsApproval && approval?.status === "approved" && (
+          <Callout tone="success">Discount approved — this proposal can be sent.</Callout>
+        )}
         {p.status === "draft" && needsApproval && !discountCleared && (
           <Callout tone="warning">
-            The {p.discountPct.toString()}% discount is above {rules.discountApprovalPct}% — request the Owner&apos;s approval before sending.
+            The {p.discountPct.toString()}% discount is above {rules.discountApprovalPct}% — request the Owner&apos;s
+            approval before sending.
             {approval?.status === "rejected" ? " The last request was rejected." : ""}
           </Callout>
         )}
-        {p.status === "expired" && <Callout tone="warning">Expired on {formatDate(p.validUntil, "UTC")} — revise it with a new validity date to re-send.</Callout>}
+        {p.status === "expired" && (
+          <Callout tone="warning">
+            Expired on {formatDate(p.validUntil, "UTC")} — revise it with a new validity date to re-send.
+          </Callout>
+        )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader title="Lines" description={`${p.currency}${p.currency !== "LKR" ? ` · rate ${p.fxRate.toString()} to LKR` : ""}`} />
+            <CardHeader
+              title="Lines"
+              description={`${p.currency}${p.currency !== "LKR" ? ` · rate ${p.fxRate.toString()} to LKR` : ""}`}
+            />
             <TableWrap label="Proposal lines">
               <thead>
                 <tr>
@@ -98,11 +115,17 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                   <tr key={l.id}>
                     <td className={td}>
                       {l.description}
-                      {l.isRecurring && <span className="block text-xs text-muted-foreground">Recurring — becomes a renewal when won</span>}
+                      {l.isRecurring && (
+                        <span className="block text-xs text-muted-foreground">
+                          Recurring — becomes a renewal when won
+                        </span>
+                      )}
                     </td>
                     <td className={`${td} tabular-nums`}>{l.quantity.toString()}</td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>{formatMoney(l.unitPrice, p.currency)}</td>
-                    <td className={`${td} whitespace-nowrap`}>{l.taxRateId ? taxLabel.get(l.taxRateId) ?? "—" : "—"}</td>
+                    <td className={`${td} whitespace-nowrap`}>
+                      {l.taxRateId ? (taxLabel.get(l.taxRateId) ?? "—") : "—"}
+                    </td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>{formatMoney(l.lineTotal, p.currency)}</td>
                   </tr>
                 ))}
@@ -167,7 +190,15 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               )}
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              {p.status === "draft" && needsApproval && !discountCleared && <ProposalStep id={p.id} version={p.version} step="approval" label="Request discount approval" variant="primary" />}
+              {p.status === "draft" && needsApproval && !discountCleared && (
+                <ProposalStep
+                  id={p.id}
+                  version={p.version}
+                  step="approval"
+                  label="Request discount approval"
+                  variant="primary"
+                />
+              )}
               {/* E-59: print or save the PDF (E-70) and send it yourself, then mark it sent — nothing is emailed. */}
               {p.status === "draft" && discountCleared && (
                 <>
@@ -177,14 +208,30 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               )}
               {(p.status === "sent" || p.status === "viewed") && (
                 <>
-                  <ProposalStep id={p.id} version={p.version} step="accepted" label="Client accepted" variant="primary" />
+                  <ProposalStep
+                    id={p.id}
+                    version={p.version}
+                    step="accepted"
+                    label="Client accepted"
+                    variant="primary"
+                  />
                   <ProposalStep id={p.id} version={p.version} step="rejected" label="Client rejected" />
                 </>
               )}
               {latest && p.status !== "draft" && p.status !== "internal_review" && p.status !== "superseded" && (
                 <>
-                  <ProposalStep id={p.id} version={p.version} step="minor" label={`${proposalLabel(versions.length + 1)} — small change`} />
-                  <ProposalStep id={p.id} version={p.version} step="major" label={`${proposalLabel(versions.length + 1)} — big change`} />
+                  <ProposalStep
+                    id={p.id}
+                    version={p.version}
+                    step="minor"
+                    label={`${proposalLabel(versions.length + 1)} — small change`}
+                  />
+                  <ProposalStep
+                    id={p.id}
+                    version={p.version}
+                    step="major"
+                    label={`${proposalLabel(versions.length + 1)} — big change`}
+                  />
                 </>
               )}
             </div>
@@ -192,10 +239,24 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         </div>
 
         {/* E-93: send it to the client by email or WhatsApp. A draft is marked Sent when it goes. */}
-        {(["sent", "viewed", "accepted"].includes(p.status) || (p.status === "draft" && discountCleared && p.lines.length > 0)) && (
+        {(["sent", "viewed", "accepted"].includes(p.status) ||
+          (p.status === "draft" && discountCleared && p.lines.length > 0)) && (
           <Card>
-            <CardHeader title="Send to the client" description={p.status === "draft" ? "Email attaches the PDF; WhatsApp sends a private link to it. Sending marks the proposal Sent and starts the follow-up clock." : "Email attaches the PDF as it was sent; WhatsApp sends a private link to it."} />
-            <SendToClientForm action={sendProposalToClientAction} hidden={{ id: p.id, version: String(p.version) }} email={decisionMaker?.email ?? opp.company.email} phone={decisionMaker?.whatsapp ?? decisionMaker?.phone ?? opp.company.phone} what="proposal" />
+            <CardHeader
+              title="Send to the client"
+              description={
+                p.status === "draft"
+                  ? "Email attaches the PDF; WhatsApp sends a private link to it. Sending marks the proposal Sent and starts the follow-up clock."
+                  : "Email attaches the PDF as it was sent; WhatsApp sends a private link to it."
+              }
+            />
+            <SendToClientForm
+              action={sendProposalToClientAction}
+              hidden={{ id: p.id, version: String(p.version) }}
+              email={decisionMaker?.email ?? opp.company.email}
+              phone={decisionMaker?.whatsapp ?? decisionMaker?.phone ?? opp.company.phone}
+              what="proposal"
+            />
           </Card>
         )}
 
@@ -221,8 +282,16 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                   taxRateId: l.taxRateId ?? undefined,
                 })),
               }}
-              catalog={catalog.map((c) => ({ id: c.id, name: c.name, unitPrice: c.unitPrice?.toString() ?? null, isRecurring: c.isRecurring }))}
-              taxRates={taxRates.map((t) => ({ id: t.id, name: `${t.name} (${t.ratePct.toString()}%)${t.verified ? "" : " · verify"}` }))}
+              catalog={catalog.map((c) => ({
+                id: c.id,
+                name: c.name,
+                unitPrice: c.unitPrice?.toString() ?? null,
+                isRecurring: c.isRecurring,
+              }))}
+              taxRates={taxRates.map((t) => ({
+                id: t.id,
+                name: `${t.name} (${t.ratePct.toString()}%)${t.verified ? "" : " · verify"}`,
+              }))}
               contacts={opp.company.contacts.map((c) => ({ id: c.id, name: c.name }))}
               defaultValidUntil={p.validUntil.toISOString().slice(0, 10)}
             />
@@ -250,7 +319,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                   </Link>
                 )}
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                  {formatMoney(v.amount, v.currency)} <StatusBadge tone={PROPOSAL_STATUS[v.status].tone}>{PROPOSAL_STATUS[v.status].label}</StatusBadge>
+                  {formatMoney(v.amount, v.currency)}{" "}
+                  <StatusBadge tone={PROPOSAL_STATUS[v.status].tone}>{PROPOSAL_STATUS[v.status].label}</StatusBadge>
                 </span>
               </li>
             ))}

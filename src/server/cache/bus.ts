@@ -47,7 +47,12 @@ export function parseMessage(raw: string): BusMessage | null {
   const m = v as Record<string, unknown>;
   if (m.t === "outbox") return { t: "outbox" };
   if (m.t === "user" && typeof m.u === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(m.u)) return { t: "user", u: m.u };
-  if (m.t === "inv" && Array.isArray(m.tags) && m.tags.length <= MAX_TAGS && m.tags.every((x) => typeof x === "string" && x.length <= 200)) {
+  if (
+    m.t === "inv" &&
+    Array.isArray(m.tags) &&
+    m.tags.length <= MAX_TAGS &&
+    m.tags.every((x) => typeof x === "string" && x.length <= 200)
+  ) {
     return { t: "inv", tags: m.tags as string[] };
   }
   return null;
@@ -143,12 +148,18 @@ export class ChangeBus {
       this.state = "unsupported";
       if (!this.warned) {
         this.warned = true;
-        logger.warn("change bus off: no session-pinned database URL (set DATABASE_DIRECT_URL) — caches rely on TTLs, streams poll slowly");
+        logger.warn(
+          "change bus off: no session-pinned database URL (set DATABASE_DIRECT_URL) — caches rely on TTLs, streams poll slowly",
+        );
       }
       return;
     }
     this.state = "connecting";
-    const client = new Client({ connectionString: pgConnectionString(this.url), connectionTimeoutMillis: 5_000, keepAlive: true });
+    const client = new Client({
+      connectionString: pgConnectionString(this.url),
+      connectionTimeoutMillis: 5_000,
+      keepAlive: true,
+    });
     client.on("notification", (n) => {
       if (n.channel !== CHANNEL || !n.payload) return;
       const msg = parseMessage(n.payload);
@@ -211,7 +222,7 @@ const g = globalThis as unknown as { __bosBus?: ChangeBus };
 export function changeBus(): ChangeBus {
   if (!g.__bosBus) {
     const off = process.env.CHANGE_BUS === "off";
-    g.__bosBus = new ChangeBus(off ? null : (process.env.DATABASE_DIRECT_URL || process.env.DATABASE_URL || null));
+    g.__bosBus = new ChangeBus(off ? null : process.env.DATABASE_DIRECT_URL || process.env.DATABASE_URL || null);
     if (off) g.__bosBus.state = "unsupported";
   }
   return g.__bosBus;

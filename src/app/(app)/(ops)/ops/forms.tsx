@@ -4,7 +4,17 @@ import { useState } from "react";
 import { ActionForm, SubmitButton, fieldError } from "@/components/shared/action-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
-import { cancelDealAction, createProjectAction, emailDraftAction, handoverAction, healthCheckAction, milestoneAction, onboardingAction, projectStepAction, ticketAction } from "./actions";
+import {
+  cancelDealAction,
+  createProjectAction,
+  emailDraftAction,
+  handoverAction,
+  healthCheckAction,
+  milestoneAction,
+  onboardingAction,
+  projectStepAction,
+  ticketAction,
+} from "./actions";
 
 type Option = { id: string; name: string };
 type Variant = "primary" | "outline" | "ghost" | "destructive";
@@ -22,7 +32,19 @@ function Options({ items, empty }: { items: Option[]; empty?: string }) {
   );
 }
 
-export function NewProjectForm({ clients, templates, users, me, today }: { clients: Option[]; templates: Option[]; users: Option[]; me: string; today: string }) {
+export function NewProjectForm({
+  clients,
+  templates,
+  users,
+  me,
+  today,
+}: {
+  clients: Option[];
+  templates: Option[];
+  users: Option[];
+  me: string;
+  today: string;
+}) {
   return (
     <ActionForm action={createProjectAction} aria-label="New delivery project">
       {(state) => (
@@ -60,7 +82,19 @@ export function NewProjectForm({ clients, templates, users, me, today }: { clien
 }
 
 /** One project step form (hidden id + step) with optional fields. */
-function ProjectStep({ id, step, label, variant = "outline", children }: { id: string; step: string; label: string; variant?: Variant; children?: React.ReactNode }) {
+function ProjectStep({
+  id,
+  step,
+  label,
+  variant = "outline",
+  children,
+}: {
+  id: string;
+  step: string;
+  label: string;
+  variant?: Variant;
+  children?: React.ReactNode;
+}) {
   return (
     <ActionForm action={projectStepAction} aria-label={label}>
       <input type="hidden" name="id" value={id} />
@@ -75,7 +109,17 @@ function ProjectStep({ id, step, label, variant = "outline", children }: { id: s
   );
 }
 
-export function StageMoveForm({ id, version, next, previous }: { id: string; version: number; next?: { stage: string; label: string }; previous?: { stage: string; label: string } }) {
+export function StageMoveForm({
+  id,
+  version,
+  next,
+  previous,
+}: {
+  id: string;
+  version: number;
+  next?: { stage: string; label: string };
+  previous?: { stage: string; label: string };
+}) {
   const [back, setBack] = useState(false);
   return (
     <div className="flex flex-col gap-3">
@@ -85,21 +129,22 @@ export function StageMoveForm({ id, version, next, previous }: { id: string; ver
           <input type="hidden" name="to" value={next.stage} />
         </ProjectStep>
       )}
-      {previous && (back ? (
-        <ProjectStep id={id} step="move" label={`Back to ${previous.label}`}>
-          <input type="hidden" name="version" value={version} />
-          <input type="hidden" name="to" value={previous.stage} />
-          <Field label="Why does it go back?" htmlFor={`back-${id}`}>
-            <Input id={`back-${id}`} name="note" required maxLength={300} />
-          </Field>
-        </ProjectStep>
-      ) : (
-        <div>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setBack(true)}>
-            Move back a stage…
-          </Button>
-        </div>
-      ))}
+      {previous &&
+        (back ? (
+          <ProjectStep id={id} step="move" label={`Back to ${previous.label}`}>
+            <input type="hidden" name="version" value={version} />
+            <input type="hidden" name="to" value={previous.stage} />
+            <Field label="Why does it go back?" htmlFor={`back-${id}`}>
+              <Input id={`back-${id}`} name="note" required maxLength={300} />
+            </Field>
+          </ProjectStep>
+        ) : (
+          <div>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setBack(true)}>
+              Move back a stage…
+            </Button>
+          </div>
+        ))}
     </div>
   );
 }
@@ -115,7 +160,13 @@ export function ScopeForm({ id, today }: { id: string; today: string }) {
           <Input id={`sc-who-${id}`} name="signer" required maxLength={120} />
         </Field>
         <Field label="Signed scope (PDF / photo)" htmlFor={`sc-file-${id}`}>
-          <Input id={`sc-file-${id}`} name="file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required />
+          <Input
+            id={`sc-file-${id}`}
+            name="file"
+            type="file"
+            accept="application/pdf,image/png,image/jpeg,image/webp"
+            required
+          />
         </Field>
       </div>
     </ProjectStep>
@@ -129,7 +180,8 @@ export function ExecutionChecksForm({ id, qa, feedback }: { id: string; qa: bool
         <Checkbox name="qaPassed" defaultChecked={qa} disabled={qa} /> Internal QA passed
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <Checkbox name="feedbackLogged" defaultChecked={feedback} disabled={feedback} /> Client feedback logged and revisions agreed
+        <Checkbox name="feedbackLogged" defaultChecked={feedback} disabled={feedback} /> Client feedback logged and
+        revisions agreed
       </label>
     </ProjectStep>
   );
@@ -181,7 +233,11 @@ export function LessonForm({ id, sops }: { id: string; sops: Option[] }) {
       <Field label="Lesson" htmlFor={`ls-${id}`} hint="What would we do differently next time?">
         <Textarea id={`ls-${id}`} name="text" required className="min-h-16" />
       </Field>
-      <Field label="Update an SOP?" htmlFor={`ls-sop-${id}`} hint="Its owner gets a review task when the project closes">
+      <Field
+        label="Update an SOP?"
+        htmlFor={`ls-sop-${id}`}
+        hint="Its owner gets a review task when the project closes"
+      >
         <Select id={`ls-sop-${id}`} name="sopId" defaultValue="">
           <Options items={sops} empty="No SOP" />
         </Select>
@@ -212,8 +268,22 @@ export function MemberForm({ id, users }: { id: string; users: Option[] }) {
   );
 }
 
-export function HandoverForm({ id, values }: { id: string; values: { documentationUrl: string; trainingNotesUrl: string; supportContacts: string; renewalDate: string; credentials: { system: string; vaultReference: string }[] } }) {
-  const [rows, setRows] = useState(values.credentials.length ? values.credentials : [{ system: "", vaultReference: "" }]);
+export function HandoverForm({
+  id,
+  values,
+}: {
+  id: string;
+  values: {
+    documentationUrl: string;
+    trainingNotesUrl: string;
+    supportContacts: string;
+    renewalDate: string;
+    credentials: { system: string; vaultReference: string }[];
+  };
+}) {
+  const [rows, setRows] = useState(
+    values.credentials.length ? values.credentials : [{ system: "", vaultReference: "" }],
+  );
   return (
     <ActionForm action={handoverAction} aria-label="Handover pack">
       {(state) => (
@@ -223,29 +293,66 @@ export function HandoverForm({ id, values }: { id: string; values: { documentati
             <Field label="Documentation (link)" htmlFor={`ho-doc-${id}`} error={fieldError(state, "documentationUrl")}>
               <Input id={`ho-doc-${id}`} name="documentationUrl" type="url" defaultValue={values.documentationUrl} />
             </Field>
-            <Field label="Training notes (link)" htmlFor={`ho-train-${id}`} error={fieldError(state, "trainingNotesUrl")}>
+            <Field
+              label="Training notes (link)"
+              htmlFor={`ho-train-${id}`}
+              error={fieldError(state, "trainingNotesUrl")}
+            >
               <Input id={`ho-train-${id}`} name="trainingNotesUrl" type="url" defaultValue={values.trainingNotesUrl} />
             </Field>
             <Field label="Support contacts" htmlFor={`ho-sup-${id}`}>
-              <Input id={`ho-sup-${id}`} name="supportContacts" defaultValue={values.supportContacts} maxLength={1000} />
+              <Input
+                id={`ho-sup-${id}`}
+                name="supportContacts"
+                defaultValue={values.supportContacts}
+                maxLength={1000}
+              />
             </Field>
             <Field label="Renewal date" htmlFor={`ho-ren-${id}`}>
               <Input id={`ho-ren-${id}`} name="renewalDate" type="date" defaultValue={values.renewalDate} />
             </Field>
           </div>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium">Credential references — where each login lives in the vault, never the password (C-6)</legend>
+            <legend className="mb-1 text-sm font-medium">
+              Credential references — where each login lives in the vault, never the password (C-6)
+            </legend>
             {rows.map((r, i) => (
               <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_auto]">
-                <Input aria-label="System" name="credSystem" placeholder="cPanel, domain registrar …" value={r.system} onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, system: e.target.value } : x)))} />
-                <Input aria-label="Vault reference" name="credReference" placeholder="1Password › Clients › … › cPanel" value={r.vaultReference} onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, vaultReference: e.target.value } : x)))} />
-                <Button type="button" variant="ghost" size="sm" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} disabled={rows.length === 1} aria-label="Remove reference">
+                <Input
+                  aria-label="System"
+                  name="credSystem"
+                  placeholder="cPanel, domain registrar …"
+                  value={r.system}
+                  onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, system: e.target.value } : x)))}
+                />
+                <Input
+                  aria-label="Vault reference"
+                  name="credReference"
+                  placeholder="1Password › Clients › … › cPanel"
+                  value={r.vaultReference}
+                  onChange={(e) =>
+                    setRows((rs) => rs.map((x, j) => (j === i ? { ...x, vaultReference: e.target.value } : x)))
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                  disabled={rows.length === 1}
+                  aria-label="Remove reference"
+                >
                   ✕
                 </Button>
               </div>
             ))}
             <div>
-              <Button type="button" variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, { system: "", vaultReference: "" }])}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setRows((rs) => [...rs, { system: "", vaultReference: "" }])}
+              >
                 Add reference
               </Button>
             </div>
@@ -305,7 +412,19 @@ export function MilestoneForm({ projectId, users, me }: { projectId: string; use
   );
 }
 
-export function MilestoneStep({ projectId, id, step, label, withDate }: { projectId: string; id: string; step: "complete" | "reschedule"; label: string; withDate?: boolean }) {
+export function MilestoneStep({
+  projectId,
+  id,
+  step,
+  label,
+  withDate,
+}: {
+  projectId: string;
+  id: string;
+  step: "complete" | "reschedule";
+  label: string;
+  withDate?: boolean;
+}) {
   return (
     <ActionForm action={milestoneAction} aria-label={label}>
       <input type="hidden" name="projectId" value={projectId} />
@@ -330,14 +449,32 @@ export function MilestoneStep({ projectId, id, step, label, withDate }: { projec
   );
 }
 
-export function OnboardingToggle({ clientId, id, done, label, notes, isAccess }: { clientId: string; id: string; done: boolean; label: string; notes: string; isAccess: boolean }) {
+export function OnboardingToggle({
+  clientId,
+  id,
+  done,
+  label,
+  notes,
+  isAccess,
+}: {
+  clientId: string;
+  id: string;
+  done: boolean;
+  label: string;
+  notes: string;
+  isAccess: boolean;
+}) {
   return (
     <ActionForm action={onboardingAction} aria-label={label}>
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="done" value={String(!done)} />
       {isAccess && !done && (
-        <Field label="Where are the credentials kept?" htmlFor={`ob-${id}`} hint="A vault reference — never the password">
+        <Field
+          label="Where are the credentials kept?"
+          htmlFor={`ob-${id}`}
+          hint="A vault reference — never the password"
+        >
           <Input id={`ob-${id}`} name="notes" defaultValue={notes} maxLength={300} />
         </Field>
       )}
@@ -379,7 +516,11 @@ export function HealthCheckForm({ id }: { id: string }) {
         <Field label="Notes" htmlFor={`hc-notes-${id}`}>
           <Textarea id={`hc-notes-${id}`} name="notes" className="min-h-16" />
         </Field>
-        <Field label="Upsell idea" htmlFor={`hc-upsell-${id}`} hint="e.g. “wants a mobile app” — becomes a CRM project in one click">
+        <Field
+          label="Upsell idea"
+          htmlFor={`hc-upsell-${id}`}
+          hint="e.g. “wants a mobile app” — becomes a CRM project in one click"
+        >
           <Textarea id={`hc-upsell-${id}`} name="upsellNotes" className="min-h-16" />
         </Field>
       </div>
@@ -441,7 +582,15 @@ export function EmailDraftForm({ draft }: { draft: { id: string; toEmail: string
   );
 }
 
-export function TicketForm({ clients, projects, users }: { clients: Option[]; projects: { id: string; name: string; clientId: string }[]; users: Option[] }) {
+export function TicketForm({
+  clients,
+  projects,
+  users,
+}: {
+  clients: Option[];
+  projects: { id: string; name: string; clientId: string }[];
+  users: Option[];
+}) {
   const [clientId, setClientId] = useState("");
   return (
     <ActionForm action={ticketAction} resetOnSuccess aria-label="Log a ticket">
@@ -450,7 +599,13 @@ export function TicketForm({ clients, projects, users }: { clients: Option[]; pr
           <input type="hidden" name="step" value="create" />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Client" htmlFor="tk-client" error={fieldError(state, "clientId")}>
-              <Select id="tk-client" name="clientId" required value={clientId} onChange={(e) => setClientId(e.target.value)}>
+              <Select
+                id="tk-client"
+                name="clientId"
+                required
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+              >
                 <Options items={clients} empty="Choose" />
               </Select>
             </Field>
@@ -459,7 +614,11 @@ export function TicketForm({ clients, projects, users }: { clients: Option[]; pr
                 <Options items={projects.filter((p) => p.clientId === clientId)} empty="—" />
               </Select>
             </Field>
-            <Field label="Priority" htmlFor="tk-priority" hint="SLA: urgent 4 h · high 1 day · normal 3 · low 5 (working)">
+            <Field
+              label="Priority"
+              htmlFor="tk-priority"
+              hint="SLA: urgent 4 h · high 1 day · normal 3 · low 5 (working)"
+            >
               <Select id="tk-priority" name="priority" defaultValue="normal">
                 <option value="urgent">Urgent</option>
                 <option value="high">High</option>
@@ -488,7 +647,20 @@ export function TicketForm({ clients, projects, users }: { clients: Option[]; pr
   );
 }
 
-export function TicketUpdateForm({ ticket, users }: { ticket: { id: string; version: number; status: string; assigneeId: string; nextAction: string; nextActionDueAt: string }; users: Option[] }) {
+export function TicketUpdateForm({
+  ticket,
+  users,
+}: {
+  ticket: {
+    id: string;
+    version: number;
+    status: string;
+    assigneeId: string;
+    nextAction: string;
+    nextActionDueAt: string;
+  };
+  users: Option[];
+}) {
   const p = `tu-${ticket.id}`;
   return (
     <ActionForm action={ticketAction} aria-label="Update ticket">
@@ -516,7 +688,12 @@ export function TicketUpdateForm({ ticket, users }: { ticket: { id: string; vers
               <Input id={`${p}-next`} name="nextAction" defaultValue={ticket.nextAction} maxLength={200} />
             </Field>
             <Field label="By" htmlFor={`${p}-due`}>
-              <Input id={`${p}-due`} name="nextActionDueAt" type="datetime-local" defaultValue={ticket.nextActionDueAt} />
+              <Input
+                id={`${p}-due`}
+                name="nextActionDueAt"
+                type="datetime-local"
+                defaultValue={ticket.nextActionDueAt}
+              />
             </Field>
           </div>
           <Field label="Note" htmlFor={`${p}-note`}>
@@ -542,7 +719,10 @@ export function CancelDealForm({ dealId }: { dealId: string }) {
           <Field label="Why is the deal cancelled?" htmlFor={`cd-${dealId}`} error={fieldError(state, "reason")}>
             <Textarea id={`cd-${dealId}`} name="reason" required className="min-h-16" />
           </Field>
-          <p className="text-xs text-muted-foreground">The delivery project is cancelled, unsent invoice drafts are discarded, issued invoices go to the Owner to void, and renewal drafts are cancelled (OPS-S9).</p>
+          <p className="text-xs text-muted-foreground">
+            The delivery project is cancelled, unsent invoice drafts are discarded, issued invoices go to the Owner to
+            void, and renewal drafts are cancelled (OPS-S9).
+          </p>
           <div>
             <SubmitButton variant="destructive" size="sm">
               Cancel the deal

@@ -20,11 +20,25 @@ import type { Actor, UserActor } from "@/server/policies/actor";
 import { loadCalendar } from "@/server/services/calendar";
 import { notify } from "@/server/services/notifications";
 import { TIME_ZONE } from "@/config/brand";
-import { atLocalTime, isWorkingDay, nextWorkingDay, seekWorkingDay, toDateKey, type WorkCalendar } from "@/lib/workdays";
+import {
+  atLocalTime,
+  isWorkingDay,
+  nextWorkingDay,
+  seekWorkingDay,
+  toDateKey,
+  type WorkCalendar,
+} from "@/lib/workdays";
 
 export const P2_MESSAGE = "Every open item needs an owner, next action and due date.";
 
-export const TASK_TYPES = ["daily", "weekly", "monthly", "strategic", "delegated", "follow_up"] as const satisfies readonly TaskType[];
+export const TASK_TYPES = [
+  "daily",
+  "weekly",
+  "monthly",
+  "strategic",
+  "delegated",
+  "follow_up",
+] as const satisfies readonly TaskType[];
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const satisfies readonly Priority[];
 const OPEN: TaskStatus[] = ["open", "in_progress"];
 
@@ -41,7 +55,9 @@ export const TASK_TYPE_LABELS: Record<TaskType, string> = {
 
 const RRULE_RE = /^FREQ=(DAILY|WEEKLY|MONTHLY)(?:;INTERVAL=(\d{1,3}))?$/;
 
-export function parseRecurrence(rule: string | null | undefined): { freq: "DAILY" | "WEEKLY" | "MONTHLY"; interval: number } | null {
+export function parseRecurrence(
+  rule: string | null | undefined,
+): { freq: "DAILY" | "WEEKLY" | "MONTHLY"; interval: number } | null {
   if (!rule) return null;
   const m = RRULE_RE.exec(rule.trim().toUpperCase());
   if (!m) return null;
@@ -70,7 +86,12 @@ export function dueDateWarning(due: Date, cal: WorkCalendar): { message: string;
   if (isWorkingDay(key, cal)) return null;
   const holiday = cal.holidays.has(key);
   const nextKey = nextWorkingDay(key, cal);
-  const hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: cal.timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(due);
+  const hhmm = new Intl.DateTimeFormat("en-GB", {
+    timeZone: cal.timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(due);
   return {
     message: `${key} is ${holiday ? "a holiday" : "not a working day"}. Suggested: ${nextKey}.`,
     suggestion: atLocalTime(nextKey, hhmm === "24:00" ? "00:00" : hhmm, cal.timeZone),
@@ -87,13 +108,19 @@ export function endOfDay(key: string, cal: WorkCalendar): Date {
 /** Owner: all. Admin/Ops: all non-private ("team tasks"). Everyone: own, created and delegated by them. */
 export function taskVisibility(actor: UserActor): Prisma.TaskWhereInput {
   if (actor.isOwner) return { deletedAt: null };
-  const own: Prisma.TaskWhereInput[] = [{ ownerId: actor.userId }, { createdById: actor.userId }, { delegatedById: actor.userId }];
+  const own: Prisma.TaskWhereInput[] = [
+    { ownerId: actor.userId },
+    { createdById: actor.userId },
+    { delegatedById: actor.userId },
+  ];
   if (actor.roleKeys.includes("admin_ops")) return { deletedAt: null, OR: [{ isPrivate: false }, ...own] };
   return { deletedAt: null, OR: own };
 }
 
 function canEdit(actor: UserActor, t: Task): boolean {
-  return actor.isOwner || t.ownerId === actor.userId || t.createdById === actor.userId || t.delegatedById === actor.userId;
+  return (
+    actor.isOwner || t.ownerId === actor.userId || t.createdById === actor.userId || t.delegatedById === actor.userId
+  );
 }
 
 // ─── Input ───────────────────────────────────────────────────────────────────
@@ -119,7 +146,12 @@ export const taskInput = z.object({
 });
 export type TaskInput = z.input<typeof taskInput>;
 
-function assertP2(status: TaskStatus, ownerId: string | null | undefined, title: string, dueAt: Date | null | undefined) {
+function assertP2(
+  status: TaskStatus,
+  ownerId: string | null | undefined,
+  title: string,
+  dueAt: Date | null | undefined,
+) {
   if (OPEN.includes(status) && (!ownerId || !title.trim() || !dueAt)) {
     throw new ValidationError(P2_MESSAGE, {
       ...(ownerId ? {} : { ownerId: "Choose an owner" }),
@@ -130,7 +162,8 @@ function assertP2(status: TaskStatus, ownerId: string | null | undefined, title:
 
 async function assertActiveUser(db: Db, userId: string) {
   const u = await db.user.findUnique({ where: { id: userId }, select: { status: true } });
-  if (u?.status !== "active") throw new ValidationError("The owner must be an active user.", { ownerId: "Not an active user" });
+  if (u?.status !== "active")
+    throw new ValidationError("The owner must be an active user.", { ownerId: "Not an active user" });
 }
 
 // ─── Commands ────────────────────────────────────────────────────────────────
@@ -236,7 +269,13 @@ export async function createSystemTask(
 }
 
 /** Close open system tasks for a record (e.g. renewal paid → its stage tasks are done). */
-export async function closeTasksFor(tx: Tx, relatedEntityType: string, relatedEntityId: string, status: "done" | "cancelled", now: Date) {
+export async function closeTasksFor(
+  tx: Tx,
+  relatedEntityType: string,
+  relatedEntityId: string,
+  status: "done" | "cancelled",
+  now: Date,
+) {
   await tx.task.updateMany({
     where: { relatedEntityType, relatedEntityId, status: { in: OPEN }, source: { not: "manual" } },
     data: { status, completedAt: now, version: { increment: 1 } },
@@ -308,7 +347,13 @@ export async function activateDraft(actor: Actor, id: string, ownerId: string, d
       data: { status: "open", ownerId, dueAt, version: { increment: 1 } },
     });
     if (res.count === 0) throw new ConflictError();
-    await writeAudit(tx, { actor, action: "task.activate", entityType: "Task", entityId: id, after: { ownerId, dueAt } });
+    await writeAudit(tx, {
+      actor,
+      action: "task.activate",
+      entityType: "Task",
+      entityId: id,
+      after: { ownerId, dueAt },
+    });
     return tx.task.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -331,7 +376,8 @@ export async function setTaskStatus(
   }
   if (status === "done") {
     const openSubtasks = await prisma.task.count({ where: { parentId: id, status: { in: OPEN }, deletedAt: null } });
-    if (openSubtasks) throw new ValidationError(`Finish the ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first.`);
+    if (openSubtasks)
+      throw new ValidationError(`Finish the ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first.`);
   }
   const cal = status === "done" && task.recurrenceRule ? await loadCalendar() : null;
 
@@ -398,7 +444,10 @@ export async function toggleChecklistItem(actor: Actor, id: string, index: numbe
   const items = (task.checklist as { text: string; done: boolean }[]).map((i) => ({ ...i }));
   if (!items[index]) throw new ValidationError("No such checklist item.");
   items[index].done = !items[index].done;
-  const res = await prisma.task.updateMany({ where: { id, version }, data: { checklist: items, version: { increment: 1 } } });
+  const res = await prisma.task.updateMany({
+    where: { id, version },
+    data: { checklist: items, version: { increment: 1 } },
+  });
   if (res.count === 0) throw new ConflictError();
 }
 
@@ -415,7 +464,8 @@ export async function listTasks(actor: Actor, view: TaskView, opts: { q?: string
       where = { delegatedById: user.userId, status: { in: OPEN } };
       break;
     case "team":
-      if (!user.isOwner && !user.roleKeys.includes("admin_ops")) throw new ForbiddenError("Team tasks are for Owners and Admin/Ops.");
+      if (!user.isOwner && !user.roleKeys.includes("admin_ops"))
+        throw new ForbiddenError("Team tasks are for Owners and Admin/Ops.");
       where = { status: { in: OPEN } };
       break;
     case "drafts":
@@ -462,7 +512,10 @@ export async function taskCounts(user: UserActor, now: Date = new Date()) {
     prisma.task.count({
       where: {
         ...mine,
-        dueAt: { gte: now, lt: new Date(atLocalTime(toDateKey(now, TIME_ZONE), "23:59", TIME_ZONE).getTime() + 60_000) },
+        dueAt: {
+          gte: now,
+          lt: new Date(atLocalTime(toDateKey(now, TIME_ZONE), "23:59", TIME_ZONE).getTime() + 60_000),
+        },
       },
     }),
   ]);
@@ -488,7 +541,11 @@ export async function createReminder(actor: Actor, raw: z.input<typeof reminderI
 
 export async function listMyReminders(actor: Actor) {
   const user = await requireHuman(actor, { action: "reminder.list", entityType: "Reminder" });
-  return prisma.reminder.findMany({ where: { userId: user.userId, sentAt: null }, orderBy: { remindAt: "asc" }, take: 50 });
+  return prisma.reminder.findMany({
+    where: { userId: user.userId, sentAt: null },
+    orderBy: { remindAt: "asc" },
+    take: 50,
+  });
 }
 
 /** Job: deliver reminders that are due as notifications. */
@@ -498,7 +555,11 @@ export async function deliverDueReminders(now: Date = new Date()): Promise<numbe
     await prisma.$transaction(async (tx) => {
       const res = await tx.reminder.updateMany({ where: { id: r.id, sentAt: null }, data: { sentAt: now } });
       if (res.count === 0) return;
-      await notify(tx, { userId: r.userId, type: "reminder", title: r.title, body: r.body ?? "Reminder", link: r.link }, now);
+      await notify(
+        tx,
+        { userId: r.userId, type: "reminder", title: r.title, body: r.body ?? "Reminder", link: r.link },
+        now,
+      );
     });
   }
   return due.length;

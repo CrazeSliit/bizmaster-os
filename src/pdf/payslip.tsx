@@ -2,7 +2,8 @@ import { Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { BrandedDocument, s } from "@/pdf/brand";
 import type { PayslipData } from "@/server/services/hr/payroll";
 
-const money = (v: string) => `LKR ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (v: string) =>
+  `LKR ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
@@ -27,7 +28,12 @@ function PayslipPdf({ d }: { d: PayslipData }) {
       <Text style={s.h2}>Earnings</Text>
       <Row label="Basic salary" value={money(d.basic)} />
       <Row label="Allowances" value={money(d.allowance)} />
-      {Number(d.noPayDays) > 0 && <Row label={`No-pay leave (${d.noPayDays} of ${d.workingDays} working days)`} value={`− ${money(d.noPayDeduction)}`} />}
+      {Number(d.noPayDays) > 0 && (
+        <Row
+          label={`No-pay leave (${d.noPayDays} of ${d.workingDays} working days)`}
+          value={`− ${money(d.noPayDeduction)}`}
+        />
+      )}
       <Row label="Gross pay" value={money(d.gross)} bold />
       <Text style={s.h2}>Deductions</Text>
       <Row label="EPF — employee" value={`− ${money(d.epfEmployee)}`} />

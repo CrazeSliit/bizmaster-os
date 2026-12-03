@@ -27,7 +27,9 @@ describe("E-58 embedded PDF assets", () => {
         contactName: "Nimal Perera",
         title: "E-commerce website",
         currency: "LKR",
-        lines: [{ description: "Web & Mobile Apps", quantity: "1", unitPrice: "50000", lineTotal: "50000", recurring: false }],
+        lines: [
+          { description: "Web & Mobile Apps", quantity: "1", unitPrice: "50000", lineTotal: "50000", recurring: false },
+        ],
         subtotal: "50000",
         discountPct: "0",
         discountAmount: "0",
@@ -65,7 +67,11 @@ describe("E-58 embedded PDF assets", () => {
       const pdf = await renderToBuffer(h(Document, null, h(Page, null, h(Text, null, "Proposal QUO-2026-0001"))));
       process.stdout.write(pdf.subarray(0, 5).toString("latin1"));
     `;
-    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: process.cwd(), encoding: "latin1", timeout: 60_000 });
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: process.cwd(),
+      encoding: "latin1",
+      timeout: 60_000,
+    });
     expect(out).toBe("%PDF-");
   });
 });

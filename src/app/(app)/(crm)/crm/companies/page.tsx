@@ -17,12 +17,19 @@ import { CompanyForm } from "../forms";
 
 export const metadata: Metadata = { title: getRoute("crm.companies").route.label };
 
-export default async function CompaniesPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
+export default async function CompaniesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; view?: string }>;
+}) {
   const actor = await requirePage("app", "crm.companies");
   const sp = await searchParams;
   const clientsOnly = sp.view === "clients";
   const full = actor.access.crm === "full";
-  const [rows, users] = await Promise.all([listCompanies(actor, { q: sp.q, clientsOnly }), full ? activeUserOptions(actor) : Promise.resolve([])]);
+  const [rows, users] = await Promise.all([
+    listCompanies(actor, { q: sp.q, clientsOnly }),
+    full ? activeUserOptions(actor) : Promise.resolve([]),
+  ]);
   const { route } = getRoute("crm.companies");
 
   return (
@@ -32,7 +39,8 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
         {full && (
           <Disclosure title="Add a company" icon="plus">
             <p className="mb-4 text-sm text-muted-foreground">
-              Most companies arrive with a lead. Add one here when there is no project yet — the name, phone and email are checked for duplicates first (CRM-11).
+              Most companies arrive with a lead. Add one here when there is no project yet — the name, phone and email
+              are checked for duplicates first (CRM-11).
             </p>
             <CompanyForm users={users} submitLabel="Add company" />
           </Disclosure>
@@ -55,7 +63,11 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
           </Button>
         </form>
         {rows.length === 0 ? (
-          <EmptyState icon="building" title={sp.q ? "No company matches that search." : route.emptyState.title} nextAction={sp.q ? "Try part of the name, or add the company." : route.emptyState.nextAction} />
+          <EmptyState
+            icon="building"
+            title={sp.q ? "No company matches that search." : route.emptyState.title}
+            nextAction={sp.q ? "Try part of the name, or add the company." : route.emptyState.nextAction}
+          />
         ) : (
           <Card>
             <TableWrap label="Companies">

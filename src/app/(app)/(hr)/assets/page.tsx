@@ -31,18 +31,35 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
   const manage = actor.access.assets === "full";
   const reader = actor.access.assets !== "none";
   const view = VIEWS.find((v) => v.key === sp.view)?.key ?? "all";
-  const [rows, vendors] = await Promise.all([listAssets(actor, { view, q: sp.q }), manage ? vendorOptions(actor) : Promise.resolve([])]);
+  const [rows, vendors] = await Promise.all([
+    listAssets(actor, { view, q: sp.q }),
+    manage ? vendorOptions(actor) : Promise.resolve([]),
+  ]);
   const { route } = getRoute("assets.home");
   return (
     <>
-      <PageHeader eyebrow="Assets · Ch.07" title={reader ? route.label : "My equipment"} description={reader ? route.purpose : "The equipment assigned to you. Report a loss or damage straight away."} icon="laptop" accent="hr" />
+      <PageHeader
+        eyebrow="Assets · Ch.07"
+        title={reader ? route.label : "My equipment"}
+        description={reader ? route.purpose : "The equipment assigned to you. Report a loss or damage straight away."}
+        icon="laptop"
+        accent="hr"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {manage && (
           <Disclosure title="Register an asset" icon="plus">
-            <AssetForm vendors={vendors.filter((v) => v.status === "approved").map((v) => ({ id: v.id, name: v.name }))} />
+            <AssetForm
+              vendors={vendors.filter((v) => v.status === "approved").map((v) => ({ id: v.id, name: v.name }))}
+            />
           </Disclosure>
         )}
-        {reader && <LinkTabs label="Asset views" current={view} items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: `/assets?view=${v.key}` }))} />}
+        {reader && (
+          <LinkTabs
+            label="Asset views"
+            current={view}
+            items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: `/assets?view=${v.key}` }))}
+          />
+        )}
         {reader && (
           <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search assets">
             <input type="hidden" name="view" value={view} />
@@ -55,7 +72,11 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
           </form>
         )}
         {rows.length === 0 ? (
-          <EmptyState icon="laptop" title={reader ? route.emptyState.title : "No equipment is assigned to you."} nextAction={reader ? route.emptyState.nextAction : "Ask Admin if you are missing something."} />
+          <EmptyState
+            icon="laptop"
+            title={reader ? route.emptyState.title : "No equipment is assigned to you."}
+            nextAction={reader ? route.emptyState.nextAction : "Ask Admin if you are missing something."}
+          />
         ) : (
           <Card>
             <TableWrap label="Assets">
@@ -83,7 +104,15 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
                       </td>
                       <td className={td}>{holder?.fullName ?? "—"}</td>
                       <td className={td}>{a.condition}</td>
-                      <td className={td}>{a.warrantyExpiry ? <StatusBadge tone={dueTone(a.warrantyExpiry)}>{formatDate(a.warrantyExpiry, "UTC")}</StatusBadge> : "—"}</td>
+                      <td className={td}>
+                        {a.warrantyExpiry ? (
+                          <StatusBadge tone={dueTone(a.warrantyExpiry)}>
+                            {formatDate(a.warrantyExpiry, "UTC")}
+                          </StatusBadge>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td className={td}>{a.status.replace("_", " ")}</td>
                     </tr>
                   );

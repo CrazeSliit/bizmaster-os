@@ -47,10 +47,14 @@ async function main() {
     NEXT_DIST_DIR: ".next-e2e",
   };
 
-  execFileSync(process.execPath, [join("node_modules", "prisma", "build", "index.js"), "db", "push", "--skip-generate"], {
-    env,
-    stdio: "inherit",
-  });
+  execFileSync(
+    process.execPath,
+    [join("node_modules", "prisma", "build", "index.js"), "db", "push", "--skip-generate"],
+    {
+      env,
+      stdio: "inherit",
+    },
+  );
   // The check constraints and audit triggers the schema can't express (E-66).
   const rules = new Client({ connectionString: databaseUrl });
   await rules.connect();

@@ -1,6 +1,20 @@
 "use client";
 
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 /**
  * Command Centre charts (16C–16E). Numbers here are for drawing only: every chart has its table next to
@@ -56,8 +70,24 @@ export function MonthlyBars({ points }: { points: MonthPoint[] }) {
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis dataKey="label" {...AXIS} interval="preserveStartEnd" minTickGap={12} />
           <YAxis {...AXIS} width={44} tickFormatter={compact} />
-          <Tooltip cursor={{ fill: "var(--muted)" }} content={({ active, payload }) => (active && payload?.[0] ? <Tip title={(payload[0].payload as MonthPoint).label} rows={[{ name: "Sales", value: full((payload[0].payload as MonthPoint).value) }]} /> : null)} />
-          <Bar dataKey="value" fill="var(--chart-pipeline)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+          <Tooltip
+            cursor={{ fill: "var(--muted)" }}
+            content={({ active, payload }) =>
+              active && payload?.[0] ? (
+                <Tip
+                  title={(payload[0].payload as MonthPoint).label}
+                  rows={[{ name: "Sales", value: full((payload[0].payload as MonthPoint).value) }]}
+                />
+              ) : null
+            }
+          />
+          <Bar
+            dataKey="value"
+            fill="var(--chart-pipeline)"
+            radius={[4, 4, 0, 0]}
+            maxBarSize={28}
+            isAnimationActive={false}
+          />
         </BarChart>
       </ResponsiveContainer>
     </figure>
@@ -72,8 +102,27 @@ export function CumulativeArea({ points }: { points: MonthPoint[] }) {
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis dataKey="label" {...AXIS} interval="preserveStartEnd" minTickGap={12} />
           <YAxis {...AXIS} width={44} tickFormatter={compact} />
-          <Tooltip cursor={{ stroke: "var(--border)" }} content={({ active, payload }) => (active && payload?.[0] ? <Tip title={(payload[0].payload as MonthPoint).label} rows={[{ name: "Running total", value: full((payload[0].payload as MonthPoint).cumulative) }]} /> : null)} />
-          <Area dataKey="cumulative" type="linear" stroke="var(--chart-pipeline)" strokeWidth={2} fill="var(--chart-pipeline)" fillOpacity={0.12} isAnimationActive={false} activeDot={{ r: 4 }} />
+          <Tooltip
+            cursor={{ stroke: "var(--border)" }}
+            content={({ active, payload }) =>
+              active && payload?.[0] ? (
+                <Tip
+                  title={(payload[0].payload as MonthPoint).label}
+                  rows={[{ name: "Running total", value: full((payload[0].payload as MonthPoint).cumulative) }]}
+                />
+              ) : null
+            }
+          />
+          <Area
+            dataKey="cumulative"
+            type="linear"
+            stroke="var(--chart-pipeline)"
+            strokeWidth={2}
+            fill="var(--chart-pipeline)"
+            fillOpacity={0.12}
+            isAnimationActive={false}
+            activeDot={{ r: 4 }}
+          />
         </AreaChart>
       </ResponsiveContainer>
     </figure>
@@ -86,7 +135,13 @@ export interface StackSeries {
   slot: number;
 }
 
-export function ProductStack({ series, points }: { series: StackSeries[]; points: ({ label: string } & Record<string, number | string>)[] }) {
+export function ProductStack({
+  series,
+  points,
+}: {
+  series: StackSeries[];
+  points: ({ label: string } & Record<string, number | string>)[];
+}) {
   return (
     <figure aria-label="Monthly sales by product, LKR">
       <ResponsiveContainer width="100%" height={300}>
@@ -97,13 +152,34 @@ export function ProductStack({ series, points }: { series: StackSeries[]; points
           <Tooltip
             cursor={{ fill: "var(--muted)" }}
             content={({ active, payload, label }) =>
-              active && payload?.length ? <Tip title={String(label)} rows={payload.filter((p) => Number(p.value) !== 0).map((p) => ({ name: String(p.name), value: full(Number(p.value)), color: String(p.color) }))} /> : null
+              active && payload?.length ? (
+                <Tip
+                  title={String(label)}
+                  rows={payload
+                    .filter((p) => Number(p.value) !== 0)
+                    .map((p) => ({ name: String(p.name), value: full(Number(p.value)), color: String(p.color) }))}
+                />
+              ) : null
             }
           />
-          <Legend iconType="circle" iconSize={8} formatter={(v) => <span className="text-xs text-muted-foreground">{v}</span>} />
+          <Legend
+            iconType="circle"
+            iconSize={8}
+            formatter={(v) => <span className="text-xs text-muted-foreground">{v}</span>}
+          />
           {series.map((s) => (
             // The card-coloured edge is the 2 px gap between segments.
-            <Bar key={s.id} dataKey={s.id} name={s.name} stackId="products" fill={seriesColor(s.slot)} stroke="var(--card)" strokeWidth={1} maxBarSize={32} isAnimationActive={false} />
+            <Bar
+              key={s.id}
+              dataKey={s.id}
+              name={s.name}
+              stackId="products"
+              fill={seriesColor(s.slot)}
+              stroke="var(--card)"
+              strokeWidth={1}
+              maxBarSize={32}
+              isAnimationActive={false}
+            />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -121,16 +197,39 @@ export interface Slice {
 /** Prospect mix (16C): three sources, total in the centre, every slice also labelled in the list beside it. */
 export function ProspectDonut({ slices, total }: { slices: Slice[]; total: number }) {
   return (
-    <figure className="flex flex-wrap items-center gap-6" aria-label={`Prospect mix: ${slices.map((s) => `${s.label} ${s.count}`).join(", ")}`}>
+    <figure
+      className="flex flex-wrap items-center gap-6"
+      aria-label={`Prospect mix: ${slices.map((s) => `${s.label} ${s.count}`).join(", ")}`}
+    >
       <div className="relative size-44">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={slices} dataKey="count" nameKey="label" innerRadius="68%" outerRadius="100%" stroke="var(--card)" strokeWidth={2} startAngle={90} endAngle={-270} isAnimationActive={false}>
+            <Pie
+              data={slices}
+              dataKey="count"
+              nameKey="label"
+              innerRadius="68%"
+              outerRadius="100%"
+              stroke="var(--card)"
+              strokeWidth={2}
+              startAngle={90}
+              endAngle={-270}
+              isAnimationActive={false}
+            >
               {slices.map((s, i) => (
                 <Cell key={s.key} fill={seriesColor(i + 1)} />
               ))}
             </Pie>
-            <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={String(payload[0].name)} rows={[{ name: "Prospects", value: String(payload[0].value) }]} /> : null)} />
+            <Tooltip
+              content={({ active, payload }) =>
+                active && payload?.[0] ? (
+                  <Tip
+                    title={String(payload[0].name)}
+                    rows={[{ name: "Prospects", value: String(payload[0].value) }]}
+                  />
+                ) : null
+              }
+            />
           </PieChart>
         </ResponsiveContainer>
         <p className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">

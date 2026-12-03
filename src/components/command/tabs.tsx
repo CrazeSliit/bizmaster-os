@@ -29,7 +29,18 @@ interface TabProps {
   now: Date;
 }
 
-const exportParams = (p: CommandParams) => ({ tab: p.tab, view: p.view, period: p.period, from: p.from, to: p.to, team: p.team, member: p.member, product: p.product, partner: p.partner, state: p.state });
+const exportParams = (p: CommandParams) => ({
+  tab: p.tab,
+  view: p.view,
+  period: p.period,
+  from: p.from,
+  to: p.to,
+  team: p.team,
+  member: p.member,
+  product: p.product,
+  partner: p.partner,
+  state: p.state,
+});
 
 const compact = (v: Parameters<typeof formatMoneyCompact>[0]) => formatMoneyCompact(v);
 
@@ -49,7 +60,16 @@ function PipelineStructure({ p, params }: { p: Pipeline; params: CommandParams }
   const tile = (key: PipelineStep) => {
     const s = p.steps.find((x) => x.step === key)!;
     const on = p.selectedStep === key;
-    return <KpiTile label={on ? `${s.label} (filter on)` : s.label} value={s.count} hint={`${compact(s.value)} · ${s.hint}`} href={commandHref(params, { state: on ? undefined : key })} accent="crm" alert={key === "payment_follow_up" && s.count > 0} />;
+    return (
+      <KpiTile
+        label={on ? `${s.label} (filter on)` : s.label}
+        value={s.count}
+        hint={`${compact(s.value)} · ${s.hint}`}
+        href={commandHref(params, { state: on ? undefined : key })}
+        accent="crm"
+        alert={key === "payment_follow_up" && s.count > 0}
+      />
+    );
   };
   return (
     <ol aria-label="Pipeline steps" className="flex flex-col">
@@ -85,18 +105,38 @@ export async function PipelineTab({ actor, params, filters, startMonth, now }: T
   const open = p.rows.filter((o) => !o.won);
   return (
     <>
-      <FilterBar params={params} periods={rangeOptions(now, startMonth)} teams={p.options.teams} members={p.options.members} />
+      <FilterBar
+        params={params}
+        periods={rangeOptions(now, startMonth)}
+        teams={p.options.teams}
+        members={p.options.members}
+      />
       <PipelineStructure p={p} params={params} />
       <p className="text-sm text-muted-foreground">
-        Side exits in {p.range.label}: {p.exits.map((e) => `${e.label} ${e.count} (${compact(e.value)})`).join(", ")}. Nothing is dragged: a lead moves when its event is recorded.
+        Side exits in {p.range.label}: {p.exits.map((e) => `${e.label} ${e.count} (${compact(e.value)})`).join(", ")}.
+        Nothing is dragged: a lead moves when its event is recorded.
       </p>
       <Card>
-        <CardHeader title={list.title} description="Select a step above to filter the list." action={<ExportButtons params={exportParams(params)} />} />
-        <ReportTableView table={list} hrefs={p.rows.map((o) => (o.won || p.canOpenAll ? `/crm/opportunities/${o.id}` : undefined))} empty="Nothing in this step. Add a lead, or choose another step." />
+        <CardHeader
+          title={list.title}
+          description="Select a step above to filter the list."
+          action={<ExportButtons params={exportParams(params)} />}
+        />
+        <ReportTableView
+          table={list}
+          hrefs={p.rows.map((o) => (o.won || p.canOpenAll ? `/crm/opportunities/${o.id}` : undefined))}
+          empty="Nothing in this step. Add a lead, or choose another step."
+        />
       </Card>
       {p.canOpenAll && open.length > 0 && (
         <Disclosure title="Reassign a lead" icon="chevron">
-          <ReassignForm leads={open.map((o) => ({ value: `${o.id}:${o.version}`, label: `${o.number} · ${o.company} (${o.owner})` }))} people={p.options.members} />
+          <ReassignForm
+            leads={open.map((o) => ({
+              value: `${o.id}:${o.version}`,
+              label: `${o.number} · ${o.company} (${o.owner})`,
+            }))}
+            people={p.options.members}
+          />
         </Disclosure>
       )}
       <Card>
@@ -118,7 +158,16 @@ export async function BusinessTab(props: TabProps) {
         current={view}
         items={[
           // The period and the team / member filters are shared by both views.
-          { key: "performance", label: "Performance", href: commandHref(props.params, { view: undefined, product: undefined, partner: undefined, table: undefined }) },
+          {
+            key: "performance",
+            label: "Performance",
+            href: commandHref(props.params, {
+              view: undefined,
+              product: undefined,
+              partner: undefined,
+              table: undefined,
+            }),
+          },
           { key: "sales", label: "Sales", href: commandHref(props.params, { view: "sales", by: undefined }) },
         ]}
       />
@@ -135,7 +184,12 @@ async function PerformanceView({ actor, params, filters, startMonth, now }: TabP
   const empty = "No leads were created in this period. Add a lead, or choose another period.";
   return (
     <>
-      <FilterBar params={params} periods={rangeOptions(now, startMonth)} teams={p.options.teams} members={p.options.members} />
+      <FilterBar
+        params={params}
+        periods={rangeOptions(now, startMonth)}
+        teams={p.options.teams}
+        members={p.options.members}
+      />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Conversion funnel" description={p.range.label} />
@@ -144,9 +198,17 @@ async function PerformanceView({ actor, params, filters, startMonth, now }: TabP
               <li key={s.step} className="grid grid-cols-[8.5rem_1fr] items-center gap-3 py-1 text-sm">
                 <span className="text-muted-foreground">{s.label}</span>
                 <span className="relative mr-24 h-5">
-                  <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-r-[4px] bg-chart-pipeline" style={{ width: s.count ? `${Math.max(2, (s.count / top) * 100)}%` : 0 }} />
-                  <span className="absolute top-1/2 -translate-y-1/2 pl-2 whitespace-nowrap tabular-nums" style={{ left: s.count ? `${Math.max(2, (s.count / top) * 100)}%` : 0 }}>
-                    <span className="font-medium">{s.count}</span> <span className="text-xs text-muted-foreground">{percent(s.count, p.company.total)}</span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 rounded-r-[4px] bg-chart-pipeline"
+                    style={{ width: s.count ? `${Math.max(2, (s.count / top) * 100)}%` : 0 }}
+                  />
+                  <span
+                    className="absolute top-1/2 -translate-y-1/2 pl-2 whitespace-nowrap tabular-nums"
+                    style={{ left: s.count ? `${Math.max(2, (s.count / top) * 100)}%` : 0 }}
+                  >
+                    <span className="font-medium">{s.count}</span>{" "}
+                    <span className="text-xs text-muted-foreground">{percent(s.count, p.company.total)}</span>
                   </span>
                 </span>
               </li>
@@ -155,7 +217,14 @@ async function PerformanceView({ actor, params, filters, startMonth, now }: TabP
         </Card>
         <Card>
           <CardHeader title="Prospect mix" description="Where the prospects of this period came from" />
-          {p.company.total === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : <ProspectDonut slices={p.mix.map((m) => ({ ...m, share: percent(m.count, p.company.total, 0) }))} total={p.company.total} />}
+          {p.company.total === 0 ? (
+            <p className="text-sm text-muted-foreground">{empty}</p>
+          ) : (
+            <ProspectDonut
+              slices={p.mix.map((m) => ({ ...m, share: percent(m.count, p.company.total, 0) }))}
+              total={p.company.total}
+            />
+          )}
         </Card>
       </div>
       <LinkTabs
@@ -167,7 +236,11 @@ async function PerformanceView({ actor, params, filters, startMonth, now }: TabP
         ]}
       />
       <Card>
-        <CardHeader title={funnel.title} description={funnel.note} action={<ExportButtons params={exportParams(params)} />} />
+        <CardHeader
+          title={funnel.title}
+          description={funnel.note}
+          action={<ExportButtons params={exportParams(params)} />}
+        />
         <ReportTableView table={funnel} empty={empty} />
       </Card>
       <Card>
@@ -189,7 +262,10 @@ async function SalesView({ actor, params, filters, startMonth, now }: TabProps) 
   // Seven products keep a colour of their own, by their place in the catalogue; the rest share "Other products".
   const named = s.products.filter((p) => p.slot !== null);
   const rest = s.products.filter((p) => p.slot === null);
-  const series: StackSeries[] = [...named.map((p) => ({ id: p.id, name: p.name, slot: p.slot! })), ...(rest.length ? [OTHER_SERIES] : [])];
+  const series: StackSeries[] = [
+    ...named.map((p) => ({ id: p.id, name: p.name, slot: p.slot! })),
+    ...(rest.length ? [OTHER_SERIES] : []),
+  ];
   const stack = s.months.map((m) => ({
     label: m.label,
     ...Object.fromEntries(named.map((p) => [p.id, Number(m.products[p.id])])),
@@ -199,12 +275,39 @@ async function SalesView({ actor, params, filters, startMonth, now }: TabProps) 
   const empty = "No sale was fully paid in this period. Record the final payment of a deal, or choose another period.";
   return (
     <>
-      <FilterBar params={params} periods={rangeOptions(now, startMonth)} teams={s.options.teams} members={s.options.members} products={s.options.products} partners={s.options.partners} />
+      <FilterBar
+        params={params}
+        periods={rangeOptions(now, startMonth)}
+        teams={s.options.teams}
+        members={s.options.members}
+        products={s.options.products}
+        partners={s.options.partners}
+      />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile label={last ? `Sales in ${last.label}` : "Sales"} value={formatMoneyCompact(last?.value ?? 0)} hint={last ? `${change(last.value, s.months.at(-2)?.value)} against the month before` : undefined} accent="crm" />
-        <KpiTile label="Cumulative" value={formatMoneyCompact(last?.cumulative ?? 0)} hint={s.range.label} accent="crm" />
-        <KpiTile label="Monthly average" value={formatMoneyCompact(s.monthlyAverage)} hint={`${s.months.length} month${s.months.length === 1 ? "" : "s"}`} accent="crm" />
-        <KpiTile label="Deals closed" value={s.deals} hint={s.averageDeal ? `Average ${formatMoneyCompact(s.averageDeal)}` : "None fully paid yet"} accent="crm" />
+        <KpiTile
+          label={last ? `Sales in ${last.label}` : "Sales"}
+          value={formatMoneyCompact(last?.value ?? 0)}
+          hint={last ? `${change(last.value, s.months.at(-2)?.value)} against the month before` : undefined}
+          accent="crm"
+        />
+        <KpiTile
+          label="Cumulative"
+          value={formatMoneyCompact(last?.cumulative ?? 0)}
+          hint={s.range.label}
+          accent="crm"
+        />
+        <KpiTile
+          label="Monthly average"
+          value={formatMoneyCompact(s.monthlyAverage)}
+          hint={`${s.months.length} month${s.months.length === 1 ? "" : "s"}`}
+          accent="crm"
+        />
+        <KpiTile
+          label="Deals closed"
+          value={s.deals}
+          hint={s.averageDeal ? `Average ${formatMoneyCompact(s.averageDeal)}` : "None fully paid yet"}
+          accent="crm"
+        />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
@@ -217,7 +320,11 @@ async function SalesView({ actor, params, filters, startMonth, now }: TabProps) 
         </Card>
       </div>
       <Card>
-        <CardHeader title={monthly.title} description={monthly.note} action={<ExportButtons params={exportParams(params)} />} />
+        <CardHeader
+          title={monthly.title}
+          description={monthly.note}
+          action={<ExportButtons params={exportParams(params)} />}
+        />
         <ReportTableView table={monthly} empty={empty} />
       </Card>
       <Card>
@@ -228,8 +335,15 @@ async function SalesView({ actor, params, filters, startMonth, now }: TabProps) 
               <li key={p.id} className="grid grid-cols-[9rem_1fr] items-center gap-3 py-1 text-sm">
                 <span className="truncate text-muted-foreground">{p.name}</span>
                 <span className="relative mr-20 h-5">
-                  <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-r-[4px] bg-chart-pipeline" style={{ width: `${Math.max(0, (Number(p.value) / max) * 100)}%` }} />
-                  <span className="absolute top-1/2 -translate-y-1/2 pl-2 whitespace-nowrap tabular-nums" style={{ left: `${Math.max(0, (Number(p.value) / max) * 100)}%` }}>
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 rounded-r-[4px] bg-chart-pipeline"
+                    style={{ width: `${Math.max(0, (Number(p.value) / max) * 100)}%` }}
+                  />
+                  <span
+                    className="absolute top-1/2 -translate-y-1/2 pl-2 whitespace-nowrap tabular-nums"
+                    style={{ left: `${Math.max(0, (Number(p.value) / max) * 100)}%` }}
+                  >
                     {formatMoneyCompact(p.value).replace("LKR ", "")}
                   </span>
                 </span>
@@ -254,8 +368,15 @@ async function SalesView({ actor, params, filters, startMonth, now }: TabProps) 
         ]}
       />
       <Card>
-        <CardHeader title={(cumulative ? productCumulative : productMonthly).title} description="The export contains both tables." />
-        {s.products.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : <ReportTableView table={cumulative ? productCumulative : productMonthly} empty={empty} />}
+        <CardHeader
+          title={(cumulative ? productCumulative : productMonthly).title}
+          description="The export contains both tables."
+        />
+        {s.products.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{empty}</p>
+        ) : (
+          <ReportTableView table={cumulative ? productCumulative : productMonthly} empty={empty} />
+        )}
       </Card>
     </>
   );
@@ -286,8 +407,16 @@ export async function OperationTab({ actor, params, filters, startMonth, now }: 
         })}
       </div>
       <Card>
-        <CardHeader title={table.title} description={`Projects alive in ${o.range.label}. Select a card to filter the list.`} action={<ExportButtons params={exportParams(params)} />} />
-        <ReportTableView table={table} hrefs={o.projects.map((p) => `/ops/projects/${p.id}`)} empty="No projects here. A project opens by itself when a deal is won." />
+        <CardHeader
+          title={table.title}
+          description={`Projects alive in ${o.range.label}. Select a card to filter the list.`}
+          action={<ExportButtons params={exportParams(params)} />}
+        />
+        <ReportTableView
+          table={table}
+          hrefs={o.projects.map((p) => `/ops/projects/${p.id}`)}
+          empty="No projects here. A project opens by itself when a deal is won."
+        />
       </Card>
     </>
   );
@@ -304,11 +433,25 @@ export async function ClientsTab({ actor, params, now }: TabProps) {
         <KpiTile label="Clients" value={c.rows.length} accent="operations" />
         <KpiTile label="Balance owed" value={compact(c.total)} accent="finance" />
         <KpiTile label="With a late payment" value={c.late} accent="finance" alert={c.late > 0} />
-        <KpiTile label="At risk" value={c.atRisk} href="/ops/clients?status=at_risk" accent="operations" alert={c.atRisk > 0} />
+        <KpiTile
+          label="At risk"
+          value={c.atRisk}
+          href="/ops/clients?status=at_risk"
+          accent="operations"
+          alert={c.atRisk > 0}
+        />
       </div>
       <Card>
-        <CardHeader title={table.title} description={table.note} action={<ExportButtons params={exportParams(params)} />} />
-        <ReportTableView table={table} hrefs={c.rows.map((r) => `/ops/clients/${r.id}`)} empty="No clients yet. A client is added by itself when a deal is won." />
+        <CardHeader
+          title={table.title}
+          description={table.note}
+          action={<ExportButtons params={exportParams(params)} />}
+        />
+        <ReportTableView
+          table={table}
+          hrefs={c.rows.map((r) => `/ops/clients/${r.id}`)}
+          empty="No clients yet. A client is added by itself when a deal is won."
+        />
       </Card>
     </>
   );
@@ -322,13 +465,19 @@ export async function HrTab({ actor, params, now }: TabProps) {
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-sm text-muted-foreground">Figures are for today and this month. Opening this tab is recorded in the audit log.</p>
+        <p className="text-sm text-muted-foreground">
+          Figures are for today and this month. Opening this tab is recorded in the audit log.
+        </p>
         <ExportButtons params={exportParams(params)} />
       </div>
       {tables.map((t, i) => (
         <Card key={t.key}>
           <CardHeader title={t.title} />
-          <ReportTableView table={t} hrefs={p.teams[i].members.map((m) => `/hr/employees/${m.id}`)} empty={HR_TEAM_EMPTY[p.teams[i].key]} />
+          <ReportTableView
+            table={t}
+            hrefs={p.teams[i].members.map((m) => `/hr/employees/${m.id}`)}
+            empty={HR_TEAM_EMPTY[p.teams[i].key]}
+          />
         </Card>
       ))}
     </>
@@ -345,12 +494,30 @@ export async function RenewalsTab({ actor, params, filters, now }: TabProps) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {x.windows.map((w) => {
           const on = x.selected === w.window;
-          return <KpiTile key={w.window} label={on ? `${w.label} (filter on)` : w.label} value={w.count} hint={`${w.hint} · ${compact(w.value)}`} href={commandHref(params, { state: on ? undefined : w.window })} accent="renewals" alert={w.window === "overdue" && w.count > 0} />;
+          return (
+            <KpiTile
+              key={w.window}
+              label={on ? `${w.label} (filter on)` : w.label}
+              value={w.count}
+              hint={`${w.hint} · ${compact(w.value)}`}
+              href={commandHref(params, { state: on ? undefined : w.window })}
+              accent="renewals"
+              alert={w.window === "overdue" && w.count > 0}
+            />
+          );
         })}
       </div>
       <Card>
-        <CardHeader title={table.title} description="Open a renewal to renew it, bill the client or cancel it." action={<ExportButtons params={exportParams(params)} />} />
-        <ReportTableView table={table} hrefs={x.rows.map((i) => `/renewals/${i.id}`)} empty="No renewals here. Add a domain, hosting, licence or contract in Renewals." />
+        <CardHeader
+          title={table.title}
+          description="Open a renewal to renew it, bill the client or cancel it."
+          action={<ExportButtons params={exportParams(params)} />}
+        />
+        <ReportTableView
+          table={table}
+          hrefs={x.rows.map((i) => `/renewals/${i.id}`)}
+          empty="No renewals here. Add a domain, hosting, licence or contract in Renewals."
+        />
       </Card>
     </>
   );
@@ -367,17 +534,44 @@ export async function ExpensesTab({ actor, params, filters, startMonth, now }: T
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {x.states.map((s) => {
           const on = x.selected === s.state;
-          return <KpiTile key={s.state} label={on ? `${s.label} (filter on)` : s.label} value={s.count} hint={compact(s.value)} href={commandHref(params, { state: on ? undefined : s.state })} accent="finance" />;
+          return (
+            <KpiTile
+              key={s.state}
+              label={on ? `${s.label} (filter on)` : s.label}
+              value={s.count}
+              hint={compact(s.value)}
+              href={commandHref(params, { state: on ? undefined : s.state })}
+              accent="finance"
+            />
+          );
         })}
-        <KpiTile label="Recurring per month" value={compact(x.monthlyRecurring)} hint={`${x.recurring.length} active`} href="/finance/recurring" accent="finance" />
+        <KpiTile
+          label="Recurring per month"
+          value={compact(x.monthlyRecurring)}
+          hint={`${x.recurring.length} active`}
+          href="/finance/recurring"
+          accent="finance"
+        />
       </div>
       <Card>
-        <CardHeader title={list.title} description={list.note ?? "Open an entry to approve it or mark it paid."} action={<ExportButtons params={exportParams(params)} />} />
-        <ReportTableView table={list} hrefs={x.rows.map((e) => `/finance/expenses?view=all&focus=${e.id}`)} empty="No expenses in this period. Add one in Finance, or choose another period." />
+        <CardHeader
+          title={list.title}
+          description={list.note ?? "Open an entry to approve it or mark it paid."}
+          action={<ExportButtons params={exportParams(params)} />}
+        />
+        <ReportTableView
+          table={list}
+          hrefs={x.rows.map((e) => `/finance/expenses?view=all&focus=${e.id}`)}
+          empty="No expenses in this period. Add one in Finance, or choose another period."
+        />
       </Card>
       <Card>
         <CardHeader title={recurring.title} description={recurring.note} />
-        <ReportTableView table={recurring} hrefs={x.recurring.map(() => "/finance/recurring")} empty="No recurring expenses. Add one in Finance › Recurring." />
+        <ReportTableView
+          table={recurring}
+          hrefs={x.recurring.map(() => "/finance/recurring")}
+          empty="No recurring expenses. Add one in Finance › Recurring."
+        />
       </Card>
     </>
   );

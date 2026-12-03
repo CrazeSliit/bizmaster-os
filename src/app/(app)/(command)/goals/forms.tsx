@@ -10,7 +10,19 @@ type PeriodOption = { key: string; label: string };
 export type PeriodOptions = Record<"month" | "quarter" | "year", PeriodOption[]>;
 type Metric = { key: string; label: string; unit: string };
 
-export function GoalForm({ users, me, periods, metrics, parents }: { users: Option[]; me: string; periods: PeriodOptions; metrics: Metric[]; parents: Option[] }) {
+export function GoalForm({
+  users,
+  me,
+  periods,
+  metrics,
+  parents,
+}: {
+  users: Option[];
+  me: string;
+  periods: PeriodOptions;
+  metrics: Metric[];
+  parents: Option[];
+}) {
   const [kind, setKind] = useState<"month" | "quarter" | "year">("quarter");
   const [metric, setMetric] = useState("");
   return (
@@ -37,7 +49,12 @@ export function GoalForm({ users, me, periods, metrics, parents }: { users: Opti
                 ))}
               </Select>
             </Field>
-            <Field label="Measured by" htmlFor="g-metric" hint="A KPI keeps the actual up to date by itself" error={fieldError(state, "metricKey")}>
+            <Field
+              label="Measured by"
+              htmlFor="g-metric"
+              hint="A KPI keeps the actual up to date by itself"
+              error={fieldError(state, "metricKey")}
+            >
               <Select id="g-metric" name="metricKey" value={metric} onChange={(e) => setMetric(e.target.value)}>
                 <option value="">Manual — I update the actual</option>
                 {metrics.map((m) => (
@@ -70,7 +87,12 @@ export function GoalForm({ users, me, periods, metrics, parents }: { users: Opti
                 ))}
               </Select>
             </Field>
-            <Field label="Part of" htmlFor="g-parent" hint="Optional: a longer-period goal" error={fieldError(state, "parentGoalId")}>
+            <Field
+              label="Part of"
+              htmlFor="g-parent"
+              hint="Optional: a longer-period goal"
+              error={fieldError(state, "parentGoalId")}
+            >
               <Select id="g-parent" name="parentGoalId" defaultValue="">
                 <option value="">—</option>
                 {parents.map((p) => (
@@ -93,7 +115,22 @@ export function GoalForm({ users, me, periods, metrics, parents }: { users: Opti
   );
 }
 
-export function GoalEditForm({ goal, users }: { goal: { id: string; version: number; title: string; target: string; ownerId: string; notes: string; manual: boolean; actual: string }; users: Option[] }) {
+export function GoalEditForm({
+  goal,
+  users,
+}: {
+  goal: {
+    id: string;
+    version: number;
+    title: string;
+    target: string;
+    ownerId: string;
+    notes: string;
+    manual: boolean;
+    actual: string;
+  };
+  users: Option[];
+}) {
   const p = `ge-${goal.id}`;
   return (
     <ActionForm action={updateGoalAction} aria-label={`Edit ${goal.title}`}>

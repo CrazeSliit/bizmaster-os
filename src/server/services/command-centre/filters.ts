@@ -31,9 +31,19 @@ export async function rangeFor(f: RangeInput, now: Date): Promise<{ range: Dashb
  * The salespeople a sales tab covers. A team lead's own teams are the outer limit: asking for
  * another team or a person outside them is refused and audited, not silently emptied.
  */
-export async function salesPeople(scope: TabScope, f: Pick<CommandFilters, "teamId" | "memberId">): Promise<Prisma.UserWhereInput> {
+export async function salesPeople(
+  scope: TabScope,
+  f: Pick<CommandFilters, "teamId" | "memberId">,
+): Promise<Prisma.UserWhereInput> {
   const deny = async (what: string): Promise<never> => {
-    await writeAudit(prisma, { actor: scope.user, action: "command.tab", entityType: "Dashboard", entityId: "business", outcome: "denied", meta: { reason: `${what} outside own teams` } });
+    await writeAudit(prisma, {
+      actor: scope.user,
+      action: "command.tab",
+      entityType: "Dashboard",
+      entityId: "business",
+      outcome: "denied",
+      meta: { reason: `${what} outside own teams` },
+    });
     throw new ForbiddenError("You can only see your own teams.");
   };
   const where: Prisma.UserWhereInput = {};
@@ -43,7 +53,14 @@ export async function salesPeople(scope: TabScope, f: Pick<CommandFilters, "team
     where.salesTeamId = f.teamId;
   }
   if (f.memberId) {
-    if (scope.teamIds && !(await prisma.user.findFirst({ where: { id: f.memberId, salesTeamId: { in: scope.teamIds } }, select: { id: true } }))) return deny("member");
+    if (
+      scope.teamIds &&
+      !(await prisma.user.findFirst({
+        where: { id: f.memberId, salesTeamId: { in: scope.teamIds } },
+        select: { id: true },
+      }))
+    )
+      return deny("member");
     where.id = f.memberId;
   }
   return where;
@@ -53,13 +70,23 @@ export async function salesPeople(scope: TabScope, f: Pick<CommandFilters, "team
 export async function salesFilterOptions(scope: TabScope) {
   const teamWhere = scope.teamIds ? { id: { in: scope.teamIds } } : {};
   const [teams, members, products, partners] = await Promise.all([
-    prisma.salesTeam.findMany({ where: { active: true, ...teamWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    prisma.salesTeam.findMany({
+      where: { active: true, ...teamWhere },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true },
+    }),
     prisma.user.findMany({
-      where: scope.teamIds ? { salesTeamId: { in: scope.teamIds } } : { OR: [{ salesTeamId: { not: null } }, { roles: { some: { role: { key: "sales" } } } }] },
+      where: scope.teamIds
+        ? { salesTeamId: { in: scope.teamIds } }
+        : { OR: [{ salesTeamId: { not: null } }, { roles: { some: { role: { key: "sales" } } } }] },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),
-    prisma.serviceCatalogItem.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+    prisma.serviceCatalogItem.findMany({
+      where: { active: true },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, name: true },
+    }),
     prisma.partner.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   return { teams, members, products, partners };

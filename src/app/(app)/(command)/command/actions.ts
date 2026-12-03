@@ -14,7 +14,8 @@ export async function reassignLeadAction(_: ActionState | null, fd: FormData): P
     fd,
     async (actor) => {
       const [opportunityId, version] = str(fd, "lead").split(":");
-      if (!opportunityId || !/^\d+$/.test(version ?? "")) throw new ValidationError("Choose the lead.", { lead: "Required" });
+      if (!opportunityId || !/^\d+$/.test(version ?? ""))
+        throw new ValidationError("Choose the lead.", { lead: "Required" });
       return `Reassigned to ${await reassignLead(actor, { opportunityId, ownerId: str(fd, "ownerId"), version: Number(version) })}.`;
     },
     { routeKey: "command.home" },
@@ -33,8 +34,26 @@ export async function exportCommandAction(_: ActionState | null, fd: FormData): 
       if (!isCommandTab(tab)) throw new ValidationError("Unknown tab.");
       const opt = (k: string) => str(fd, k) || undefined;
       const format = str(fd, "format");
-      const file = await exportTab(actor, tab, isBusinessView(view) ? view : "performance", { period: opt("period"), from: opt("from"), to: opt("to"), teamId: opt("team"), memberId: opt("member"), productId: opt("product"), partnerId: opt("partner"), state: opt("state") }, format);
-      return { message: `${format === "pdf" ? "The PDF is ready." : "The download has started."} This export is recorded in the audit log.`, data: file };
+      const file = await exportTab(
+        actor,
+        tab,
+        isBusinessView(view) ? view : "performance",
+        {
+          period: opt("period"),
+          from: opt("from"),
+          to: opt("to"),
+          teamId: opt("team"),
+          memberId: opt("member"),
+          productId: opt("product"),
+          partnerId: opt("partner"),
+          state: opt("state"),
+        },
+        format,
+      );
+      return {
+        message: `${format === "pdf" ? "The PDF is ready." : "The download has started."} This export is recorded in the audit log.`,
+        data: file,
+      };
     },
     { routeKey: "command.home" },
   );

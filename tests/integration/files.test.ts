@@ -43,11 +43,24 @@ describe("E-58 files are stored in Postgres", () => {
     const { actor } = await userWithActor(["sales"]);
     const lead = await createLead(
       actor,
-      { companyName: "Lanka Tiles (Pvt) Ltd", contactName: "Nimal Perera", position: "Director", phone: "077 123 4567", email: "nimal@lankatiles.lk", industry: "Manufacturing", sourceKey: "website" },
+      {
+        companyName: "Lanka Tiles (Pvt) Ltd",
+        contactName: "Nimal Perera",
+        position: "Director",
+        phone: "077 123 4567",
+        email: "nimal@lankatiles.lk",
+        industry: "Manufacturing",
+        sourceKey: "website",
+      },
       { now: at("2026-11-23T10:00:00") },
     );
     if (lead.status !== "created") throw new Error("expected created");
-    const p = await createProposal(actor, lead.opportunityId, { lines: [{ description: "Web & Mobile Apps", quantity: "1", unitPrice: "50000" }], validUntil: "2026-12-31" }, at("2026-11-23T12:00:00"));
+    const p = await createProposal(
+      actor,
+      lead.opportunityId,
+      { lines: [{ description: "Web & Mobile Apps", quantity: "1", unitPrice: "50000" }], validUntil: "2026-12-31" },
+      at("2026-11-23T12:00:00"),
+    );
     const sent = await sendProposal(actor, p.id, p.version, at("2026-12-04T10:00:00"));
 
     const stored = await prisma.storedFileContent.findUniqueOrThrow({ where: { fileId: sent.fileId } });
@@ -63,7 +76,11 @@ describe("E-58 files are stored in Postgres", () => {
     noWritableDisk();
     const { actor } = await userWithActor(["owner"]);
     const bytes = Buffer.from("%PDF-1.4\n% signed\n");
-    const d = await addDocument(actor, { title: "2026-12-01_LankaTiles_Contract_Signed.pdf", category: 5, docType: "Contract" }, { name: "contract.pdf", bytes });
+    const d = await addDocument(
+      actor,
+      { title: "2026-12-01_LankaTiles_Contract_Signed.pdf", category: 5, docType: "Contract" },
+      { name: "contract.pdf", bytes },
+    );
     const file = await readStoredFile(actor, d.fileId!);
     expect(file.bytes.equals(bytes)).toBe(true);
   });
@@ -75,7 +92,14 @@ describe("E-58 files are stored in Postgres", () => {
     mkdirSync(dirname(join(storageDir(), storageKey)), { recursive: true });
     writeFileSync(join(storageDir(), storageKey), bytes);
     const row = await prisma.storedFile.create({
-      data: { fileName: "legacy.pdf", contentType: "application/pdf", sizeBytes: bytes.length, sha256: "x", storageKey, uploadedById: actor.userId },
+      data: {
+        fileName: "legacy.pdf",
+        contentType: "application/pdf",
+        sizeBytes: bytes.length,
+        sha256: "x",
+        storageKey,
+        uploadedById: actor.userId,
+      },
     });
     expect((await readStoredFile(actor, row.id)).bytes.equals(bytes)).toBe(true);
   });
@@ -86,7 +110,17 @@ describe("E-74 files saved on another computer's disk before E-58", () => {
   const sha256 = createHash("sha256").update(BYTES).digest("hex");
 
   async function diskFile(uploadedById: string, storageKey: string, over: { sha256?: string } = {}) {
-    return prisma.storedFile.create({ data: { fileName: "2026-11-29_LankaTiles_Proposal_v1.0.pdf", contentType: "application/pdf", sizeBytes: BYTES.length, sha256, storageKey, uploadedById, ...over } });
+    return prisma.storedFile.create({
+      data: {
+        fileName: "2026-11-29_LankaTiles_Proposal_v1.0.pdf",
+        contentType: "application/pdf",
+        sizeBytes: BYTES.length,
+        sha256,
+        storageKey,
+        uploadedById,
+        ...over,
+      },
+    });
   }
 
   it("on a host without the folder the file answers with a reason, not a server error", async () => {
@@ -114,7 +148,8 @@ describe("E-74 files saved on another computer's disk before E-58", () => {
     const changed = await diskFile(actor.userId, "2026-11/changed.pdf", { sha256: "0".repeat(64) });
     const missing = await diskFile(actor.userId, "2026-11/missing.pdf");
     await diskFile(actor.userId, "s3:2026-12/in-bucket.pdf");
-    const states = async (apply: boolean) => Object.fromEntries((await restoreDiskFiles({ apply, dir })).map((f) => [f.id, f.state]));
+    const states = async (apply: boolean) =>
+      Object.fromEntries((await restoreDiskFiles({ apply, dir })).map((f) => [f.id, f.state]));
 
     expect(await states(false)).toEqual({ [mine.id]: "ready", [changed.id]: "different", [missing.id]: "missing" });
     expect(await prisma.storedFileContent.count()).toBe(0);

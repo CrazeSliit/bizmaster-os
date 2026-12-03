@@ -16,26 +16,74 @@ const NEXT = { nextAction: "Collect", nextActionDueAt: new Date("2026-12-20T10:0
 let seq = 0;
 
 type Bill = { kind: InvoiceKind; amount: string; status: InvoiceStatus; paid?: string; on?: string; bounced?: boolean };
-const paid = (kind: InvoiceKind, amount: string, on: string): Bill => ({ kind, amount, status: "paid", paid: amount, on });
+const paid = (kind: InvoiceKind, amount: string, on: string): Bill => ({
+  kind,
+  amount,
+  status: "paid",
+  paid: amount,
+  on,
+});
 const unpaid = (kind: InvoiceKind, amount: string): Bill => ({ kind, amount, status: "sent" });
 
 async function deal(ownerId: string, bills: Bill[], over: { cancelled?: boolean; fxRate?: string } = {}) {
   const id = ++seq;
-  const company = await prisma.company.create({ data: { name: `SecretClient${id}`, normalizedName: `secretclient${id}` } });
-  const opp = await prisma.opportunity.create({ data: { number: `OPP-R-${id}`, companyId: company.id, title: "Work", ownerId, stage: "WON" } });
+  const company = await prisma.company.create({
+    data: { name: `SecretClient${id}`, normalizedName: `secretclient${id}` },
+  });
+  const opp = await prisma.opportunity.create({
+    data: { number: `OPP-R-${id}`, companyId: company.id, title: "Work", ownerId, stage: "WON" },
+  });
   const d = await prisma.deal.create({
-    data: { number: `DEAL-R-${id}`, opportunityId: opp.id, outcome: "won", finalValue: bills.filter((b) => b.kind !== "recurring").reduce((t, b) => t.plus(b.amount), dec(0)), paymentTerms: "50_50", wonAt: day("2026-11-01"), fxRate: over.fxRate ?? "1", currency: over.fxRate ? "USD" : "LKR", cancelledAt: over.cancelled ? NOW : null },
+    data: {
+      number: `DEAL-R-${id}`,
+      opportunityId: opp.id,
+      outcome: "won",
+      finalValue: bills.filter((b) => b.kind !== "recurring").reduce((t, b) => t.plus(b.amount), dec(0)),
+      paymentTerms: "50_50",
+      wonAt: day("2026-11-01"),
+      fxRate: over.fxRate ?? "1",
+      currency: over.fxRate ? "USD" : "LKR",
+      cancelledAt: over.cancelled ? NOW : null,
+    },
   });
   for (const b of bills) {
-    const inv = await prisma.invoice.create({ data: { companyId: company.id, dealId: d.id, kind: b.kind, dueDate: day("2026-12-31"), issueDate: day("2026-11-01"), subtotal: b.amount, total: b.amount, status: b.status, amountPaid: b.paid ?? "0", ownerId, ...(b.status === "paid" ? {} : NEXT) } });
-    if (b.on) await prisma.payment.create({ data: { number: `PAY-R-${id}-${inv.id}`, companyId: company.id, amount: b.paid ?? b.amount, method: "bank", receivedOn: day(b.on), status: b.bounced ? "bounced" : "recorded", recordedById: ownerId, allocations: { create: { invoiceId: inv.id, amount: b.paid ?? b.amount } } } });
+    const inv = await prisma.invoice.create({
+      data: {
+        companyId: company.id,
+        dealId: d.id,
+        kind: b.kind,
+        dueDate: day("2026-12-31"),
+        issueDate: day("2026-11-01"),
+        subtotal: b.amount,
+        total: b.amount,
+        status: b.status,
+        amountPaid: b.paid ?? "0",
+        ownerId,
+        ...(b.status === "paid" ? {} : NEXT),
+      },
+    });
+    if (b.on)
+      await prisma.payment.create({
+        data: {
+          number: `PAY-R-${id}-${inv.id}`,
+          companyId: company.id,
+          amount: b.paid ?? b.amount,
+          method: "bank",
+          receivedOn: day(b.on),
+          status: b.bounced ? "bounced" : "recorded",
+          recordedById: ownerId,
+          allocations: { create: { invoiceId: inv.id, amount: b.paid ?? b.amount } },
+        },
+      });
   }
   return { deal: d, opp };
 }
 
 async function board(view: RankingView = "all") {
   const { actor } = await userWithActor(["owner"]);
-  return Object.fromEntries((await salesRanking(actor, view, NOW)).rows.map((r) => [r.name, [r.rank, r.successes, r.value]]));
+  return Object.fromEntries(
+    (await salesRanking(actor, view, NOW)).rows.map((r) => [r.name, [r.rank, r.successes, r.value]]),
+  );
 }
 const seller = (name: string) => createUser(["sales"], { name });
 
@@ -45,7 +93,10 @@ describe("E-75 what counts as a success", () => {
     await deal(a.id, [paid("advance", "50000", "2026-12-02"), unpaid("final", "50000")]);
     await deal(a.id, [paid("advance", "20000", "2026-12-01"), paid("final", "20000", "2026-12-05")]);
     await deal(b.id, [unpaid("advance", "90000"), unpaid("final", "90000")]);
-    await deal(b.id, [{ kind: "advance", amount: "90000", status: "partly_paid", paid: "10000", on: "2026-12-03" }, unpaid("final", "1000")]);
+    await deal(b.id, [
+      { kind: "advance", amount: "90000", status: "partly_paid", paid: "10000", on: "2026-12-03" },
+      unpaid("final", "1000"),
+    ]);
     // The balance arrived but the advance did not.
     await deal(b.id, [unpaid("advance", "1000"), paid("final", "1000", "2026-12-03")]);
     // Paid in one go (100% up front, net 30): one instalment, so it is the first one too.
@@ -70,20 +121,39 @@ describe("E-75 what counts as a success", () => {
     await deal(a.id, [paid("advance", "1000", "2026-03-01")]);
     await deal(a.id, [paid("advance", "1000", "2025-12-31")]);
     const { actor } = await userWithActor(["hr"]);
-    const counts = async () => Object.fromEntries(await Promise.all((["month", "quarter", "year", "all"] as const).map(async (v) => [v, (await salesRanking(actor, v, NOW)).rows[0].successes])));
+    const counts = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          (["month", "quarter", "year", "all"] as const).map(async (v) => [
+            v,
+            (await salesRanking(actor, v, NOW)).rows[0].successes,
+          ]),
+        ),
+      );
     expect(await counts()).toEqual({ month: 1, quarter: 2, year: 3, all: 4 });
   });
 });
 
 describe("E-75 the order, and who sees it", () => {
   it("more successes first, then the higher value; equal on both share a place; a former salesperson is not listed", async () => {
-    const [a, b, c, d, gone] = [await seller("Amal"), await seller("Bimal"), await seller("Chamari"), await seller("Dilini"), await seller("Gone")];
+    const [a, b, c, d, gone] = [
+      await seller("Amal"),
+      await seller("Bimal"),
+      await seller("Chamari"),
+      await seller("Dilini"),
+      await seller("Gone"),
+    ];
     await deal(a.id, [paid("advance", "900000", "2026-12-02")]);
     for (const s of [b, c]) for (let i = 0; i < 2; i++) await deal(s.id, [paid("advance", "1000", "2026-12-02")]);
     await deal(d.id, [paid("advance", "5000", "2026-12-02")]);
     await deal(gone.id, [paid("advance", "5000", "2026-12-02")]);
     await prisma.user.update({ where: { id: gone.id }, data: { status: "deactivated" } });
-    expect(await board()).toEqual({ Bimal: [1, 2, "2000.00"], Chamari: [1, 2, "2000.00"], Amal: [3, 1, "900000.00"], Dilini: [4, 1, "5000.00"] });
+    expect(await board()).toEqual({
+      Bimal: [1, 2, "2000.00"],
+      Chamari: [1, 2, "2000.00"],
+      Amal: [3, 1, "900000.00"],
+      Dilini: [4, 1, "5000.00"],
+    });
   });
 
   it("P-5 every role sees the same list with their own row marked, and no client or deal in it (E-73)", async () => {
@@ -92,10 +162,16 @@ describe("E-75 the order, and who sees it", () => {
     await deal(me.user.id, [paid("advance", "1000", "2026-12-02")]);
     const theirs = await deal(other.id, [paid("advance", "2000", "2026-12-02")]);
     const mine = await salesRanking(me.actor, "all", NOW);
-    expect(mine.rows.map((r) => [r.rank, r.isYou])).toEqual([[1, false], [2, true]]);
+    expect(mine.rows.map((r) => [r.rank, r.isYou])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
     for (const role of ["owner", "admin_ops", "finance", "hr", "project_team"] as const) {
       const { rows } = await salesRanking((await userWithActor([role])).actor, "all", NOW);
-      expect(rows.map((r) => ({ ...r, isYou: false })), role).toEqual(mine.rows.map((r) => ({ ...r, isYou: false })));
+      expect(
+        rows.map((r) => ({ ...r, isYou: false })),
+        role,
+      ).toEqual(mine.rows.map((r) => ({ ...r, isYou: false })));
     }
     const text = JSON.stringify(mine);
     expect(text).not.toMatch(/SecretClient|DEAL-R|OPP-R/);

@@ -5,7 +5,15 @@ import { ForbiddenError } from "@/server/errors";
 import { emitEvent } from "@/server/events/outbox";
 import { dispatchPendingEvents } from "@/server/events/dispatcher";
 import { systemActor } from "@/server/policies/actor";
-import { listRules, listRuns, previewRule, runJob, setAutomationOn, setRuleEnabled, updateThreshold } from "@/server/automation/engine";
+import {
+  listRules,
+  listRuns,
+  previewRule,
+  runJob,
+  setAutomationOn,
+  setRuleEnabled,
+  updateThreshold,
+} from "@/server/automation/engine";
 import { runMeetingPrompts, runMonthEnd, runQuarterStart, runRestoreTestReminder } from "@/server/automation/cadence";
 import { JOBS } from "@/jobs/schedule";
 import { createTask } from "@/server/services/tasks";
@@ -57,7 +65,9 @@ describe("AUT-E5 kill switches (Owner only)", () => {
     // A setting-backed threshold writes through to the setting.
     await updateThreshold(owner, "AUT-3", "proposalFollowUpWorkingDays", "4");
     const { rules } = await listRules(owner);
-    expect(rules.find((r) => r.key === "AUT-3")!.thresholds.find((t) => t.key === "proposalFollowUpWorkingDays")!.value).toBe(4);
+    expect(
+      rules.find((r) => r.key === "AUT-3")!.thresholds.find((t) => t.key === "proposalFollowUpWorkingDays")!.value,
+    ).toBe(4);
   });
 });
 
@@ -65,15 +75,31 @@ describe("AUT-E1 / AUT-E3 event rules run once per event and log per record", ()
   it("deal.won onboarding (AUT-4) is skipped while off and handled once when on", async () => {
     const { actor: owner, user } = await userWithActor(["owner"]);
     const company = await prisma.company.create({ data: { name: "Matara Foods", normalizedName: "matara foods" } });
-    const opp = await prisma.opportunity.create({ data: { number: "OPP-2026-0001", companyId: company.id, title: "Website", ownerId: user.id, stage: "WON" } });
-    const deal = await prisma.deal.create({ data: { number: "DEAL-2026-0001", opportunityId: opp.id, outcome: "won", finalValue: "100000", paymentTerms: "100_advance", paymentSchedule: [{ label: "100% advance", pct: 100, trigger: "on_signing" }], wonAt: new Date() } });
+    const opp = await prisma.opportunity.create({
+      data: { number: "OPP-2026-0001", companyId: company.id, title: "Website", ownerId: user.id, stage: "WON" },
+    });
+    const deal = await prisma.deal.create({
+      data: {
+        number: "DEAL-2026-0001",
+        opportunityId: opp.id,
+        outcome: "won",
+        finalValue: "100000",
+        paymentTerms: "100_advance",
+        paymentSchedule: [{ label: "100% advance", pct: 100, trigger: "on_signing" }],
+        wonAt: new Date(),
+      },
+    });
     await setRuleEnabled(owner, "AUT-4", false);
-    await prisma.$transaction((tx) => emitEvent(tx, { type: "deal.won", entityType: "Deal", entityId: deal.id, actor: null }));
+    await prisma.$transaction((tx) =>
+      emitEvent(tx, { type: "deal.won", entityType: "Deal", entityId: deal.id, actor: null }),
+    );
     await dispatchPendingEvents({ now: new Date(Date.now() + 1000) });
     expect(await prisma.project.count()).toBe(0);
     expect((await prisma.automationRun.findFirstOrThrow({ where: { entityId: deal.id } })).status).toBe("skipped");
     await setRuleEnabled(owner, "AUT-4", true);
-    const e = await prisma.$transaction((tx) => emitEvent(tx, { type: "deal.won", entityType: "Deal", entityId: deal.id, actor: null }));
+    const e = await prisma.$transaction((tx) =>
+      emitEvent(tx, { type: "deal.won", entityType: "Deal", entityId: deal.id, actor: null }),
+    );
     await dispatchPendingEvents({ now: new Date(Date.now() + 1000) });
     expect(await prisma.project.count()).toBe(1);
     const run = await prisma.automationRun.findFirstOrThrow({ where: { dedupeKey: e, status: "success" } });
@@ -94,7 +120,8 @@ describe("AUT-E2 dry run", () => {
     expect(p.summary).toMatch(/Would escalate 1 task/);
     expect(p.items[0].label).toContain("Very late");
     expect(await prisma.task.findMany()).toEqual(before);
-    for (const r of (await listRules(owner)).rules) await expect(previewRule(owner, r.key)).resolves.toHaveProperty("summary");
+    for (const r of (await listRules(owner)).rules)
+      await expect(previewRule(owner, r.key)).resolves.toHaveProperty("summary");
   });
 });
 
@@ -102,7 +129,15 @@ describe("calendar rules", () => {
   it("AUT-2 prompts the organiser an hour after a meeting, then reminds after a working day", async () => {
     const { user } = await userWithActor(["sales"]);
     const company = await prisma.company.create({ data: { name: "Jaffna Tech", normalizedName: "jaffna tech" } });
-    await prisma.activity.create({ data: { type: "meeting", subject: "Discovery meeting", occurredAt: at("2026-11-26T10:00:00"), companyId: company.id, ownerId: user.id } });
+    await prisma.activity.create({
+      data: {
+        type: "meeting",
+        subject: "Discovery meeting",
+        occurredAt: at("2026-11-26T10:00:00"),
+        companyId: company.id,
+        ownerId: user.id,
+      },
+    });
     expect(await runMeetingPrompts(at("2026-11-26T11:30:00"))).toEqual({ prompts: 0, reminders: 0 });
     expect(await runMeetingPrompts(at("2026-11-26T12:05:00"))).toEqual({ prompts: 1, reminders: 0 });
     expect(await runMeetingPrompts(at("2026-11-27T12:30:00"))).toEqual({ prompts: 0, reminders: 1 });
@@ -119,7 +154,15 @@ describe("calendar rules", () => {
     expect((await runMonthEnd(at("2026-12-01T08:00:00"))).tasks).toBe(2);
     expect((await runMonthEnd(at("2026-12-02T08:00:00"))).tasks).toBe(0);
     expect((await runRestoreTestReminder(at("2026-12-01T08:00:00"))).tasks).toBe(2);
-    await prisma.restoreTest.create({ data: { testedAt: at("2026-12-02T10:00:00"), testedById: owner.id, result: "pass", notes: "Restored to scratch DB", nextDueAt: new Date("2027-06-02T00:00:00Z") } });
+    await prisma.restoreTest.create({
+      data: {
+        testedAt: at("2026-12-02T10:00:00"),
+        testedById: owner.id,
+        result: "pass",
+        notes: "Restored to scratch DB",
+        nextDueAt: new Date("2027-06-02T00:00:00Z"),
+      },
+    });
     expect((await runRestoreTestReminder(at("2026-12-09T08:00:00"))).tasks).toBe(0);
   });
 });
@@ -127,10 +170,16 @@ describe("calendar rules", () => {
 describe("P-4: the system actor can never pay, approve, change salary or refund", () => {
   it("every human-only operation refuses the automation actor", async () => {
     const sys = systemActor("automation");
-    await expect(recordPayment(sys, { companyId: "x", amount: "1", method: "cash", receivedOn: "2026-11-27" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      recordPayment(sys, { companyId: "x", amount: "1", method: "cash", receivedOn: "2026-11-27" }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(approveInvoice(sys, "x", 1)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(markExpensePaid(sys, "x", { paidOn: "2026-11-27", version: 1 })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(markExpensePaid(sys, "x", { paidOn: "2026-11-27", version: 1 })).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
     await expect(decideApproval(sys, "x", { decision: "approve", version: 1 })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(proposeSalary(sys, "x", { basic: "1", allowance: "0", effectiveFrom: "2026-12-01", reason: "automated" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      proposeSalary(sys, "x", { basic: "1", allowance: "0", effectiveFrom: "2026-12-01", reason: "automated" }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

@@ -21,7 +21,11 @@ export default async function LeadsPage() {
   const [users, sources, units, leads] = await Promise.all([
     crmOwnerOptions(actor),
     prisma.leadSource.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
+    prisma.businessUnit.findMany({
+      where: { active: true },
+      select: { id: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
     listLeads(actor),
   ]);
   const { route } = getRoute("crm.leads");
@@ -33,12 +37,17 @@ export default async function LeadsPage() {
       <PageHeader eyebrow="CRM · Ch.03" title={route.label} description={route.purpose} icon="user-plus" accent="crm" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Card>
-            <CardHeader
-              title="Add a lead"
-              description="Creates (or links) the company, the contact and a project in New lead, assigns an owner, and starts the 1-working-day first-contact clock. Website and WhatsApp leads arrive by themselves through the signed webhook."
-            />
-            <LeadForm users={users} sources={sources.map((s) => ({ key: s.key, label: s.label }))} units={units} selfId={ownWorkOnly(actor) ? actor.userId : undefined} />
-          </Card>
+          <CardHeader
+            title="Add a lead"
+            description="Creates (or links) the company, the contact and a project in New lead, assigns an owner, and starts the 1-working-day first-contact clock. Website and WhatsApp leads arrive by themselves through the signed webhook."
+          />
+          <LeadForm
+            users={users}
+            sources={sources.map((s) => ({ key: s.key, label: s.label }))}
+            units={units}
+            selfId={ownWorkOnly(actor) ? actor.userId : undefined}
+          />
+        </Card>
         {leads.length === 0 ? (
           <EmptyState icon="user-plus" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : (
@@ -74,9 +83,16 @@ export default async function LeadsPage() {
                       </td>
                       <td className={td}>
                         {l.contactName}
-                        <span className="block text-xs text-muted-foreground">{[formatPhone(l.phone), l.email].filter(Boolean).join(" · ")}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[formatPhone(l.phone), l.email].filter(Boolean).join(" · ")}
+                        </span>
                       </td>
-                      <td className={td}>{[l.sourceId, ...l.extraSourceIds].map((id) => (id ? sourceLabel.get(id) : null)).filter(Boolean).join(", ") || "—"}</td>
+                      <td className={td}>
+                        {[l.sourceId, ...l.extraSourceIds]
+                          .map((id) => (id ? sourceLabel.get(id) : null))
+                          .filter(Boolean)
+                          .join(", ") || "—"}
+                      </td>
                       <td className={td}>{l.owner.name}</td>
                       <td className={td}>
                         {l.firstContactedAt ? (

@@ -5,7 +5,9 @@
  */
 import { MODULES } from "@/config/modules";
 
-const ROUTES = MODULES.flatMap((m) => m.routes.map((r) => ({ href: r.href, module: m.key }))).sort((a, b) => b.href.length - a.href.length);
+const ROUTES = MODULES.flatMap((m) => m.routes.map((r) => ({ href: r.href, module: m.key }))).sort(
+  (a, b) => b.href.length - a.href.length,
+);
 
 /** The module a notification's link opens, or null. */
 export function moduleOfLink(link: string | null | undefined): string | null {

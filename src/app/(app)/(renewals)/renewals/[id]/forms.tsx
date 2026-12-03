@@ -28,7 +28,9 @@ export function ActivateForm({
 }) {
   return (
     <ActionForm action={activateAction} aria-label="Activate draft">
-      <p className="text-sm text-muted-foreground">This is a draft. Confirm the owner and the renewal date to start reminders.</p>
+      <p className="text-sm text-muted-foreground">
+        This is a draft. Confirm the owner and the renewal date to start reminders.
+      </p>
       <Hidden id={id} version={version} />
       <Field label="Owner" htmlFor="act-owner">
         <Select id="act-owner" name="ownerId" defaultValue={ownerId ?? ""} required>
@@ -75,11 +77,25 @@ export function ReviewForm({ id, version }: { id: string; version: number }) {
   );
 }
 
-export function BudgetForm({ id, version, currency, cost }: { id: string; version: number; currency: string; cost: string }) {
+export function BudgetForm({
+  id,
+  version,
+  currency,
+  cost,
+}: {
+  id: string;
+  version: number;
+  currency: string;
+  cost: string;
+}) {
   return (
     <ActionForm action={budgetAction} aria-label="Confirm budget">
       <Hidden id={id} version={version} />
-      <Field label={`60-day budget: new price (${currency})`} htmlFor="budget-cost" hint={`Leave empty to confirm ${currency} ${cost}. A higher price goes for approval.`}>
+      <Field
+        label={`60-day budget: new price (${currency})`}
+        htmlFor="budget-cost"
+        hint={`Leave empty to confirm ${currency} ${cost}. A higher price goes for approval.`}
+      >
         <Input id="budget-cost" name="newCost" inputMode="decimal" />
       </Field>
       <div>
@@ -104,7 +120,19 @@ export function PrepareForm({ id, version }: { id: string; version: number }) {
   );
 }
 
-export function MarkPaidForm({ id, version, amount, today, currency }: { id: string; version: number; amount: string; today: string; currency: string }) {
+export function MarkPaidForm({
+  id,
+  version,
+  amount,
+  today,
+  currency,
+}: {
+  id: string;
+  version: number;
+  amount: string;
+  today: string;
+  currency: string;
+}) {
   return (
     <ActionForm action={markPaidAction} aria-label="Record payment">
       {(state) => (
@@ -120,7 +148,15 @@ export function MarkPaidForm({ id, version, amount, today, currency }: { id: str
             </Field>
           </div>
           <Field label="Receipt (PDF or photo)" htmlFor="paid-receipt" error={fieldError(state, "receipt")}>
-            <Input id="paid-receipt" name="receipt" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" capture="environment" required className="py-2" />
+            <Input
+              id="paid-receipt"
+              name="receipt"
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              capture="environment"
+              required
+              className="py-2"
+            />
           </Field>
           <Field label="Note" htmlFor="paid-note">
             <Input id="paid-note" name="note" maxLength={300} />

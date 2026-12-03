@@ -35,7 +35,9 @@ describe("MGT-S1 an open task needs owner, next action and due date", () => {
   it("the database refuses it too (check constraint)", async () => {
     const { actor } = await userWithActor(["sales"]);
     const t = await createTask(actor, { title: "Send the quote", dueAt: at("2026-12-01T10:00:00") });
-    await expect(prisma.task.update({ where: { id: t.id }, data: { dueAt: null } })).rejects.toThrow(/open_requires_owner/);
+    await expect(prisma.task.update({ where: { id: t.id }, data: { dueAt: null } })).rejects.toThrow(
+      /open_requires_owner/,
+    );
   });
 
   it("drafts (imports) may wait without owner/due, then need both to activate (MGT-09)", async () => {
@@ -72,7 +74,9 @@ describe("MGT-S4 completing a recurring task creates the next one for the same o
   it("moves an occurrence that lands on a holiday to the next working day", async () => {
     const cal = await loadCalendar();
     // 2026-12-25 is Christmas (seeded): weekly from 2026-12-18 → 2026-12-28 (Mon).
-    expect(nextOccurrence(at("2026-12-18T09:00:00"), "FREQ=WEEKLY", cal).toISOString()).toBe(at("2026-12-28T09:00:00").toISOString());
+    expect(nextOccurrence(at("2026-12-18T09:00:00"), "FREQ=WEEKLY", cal).toISOString()).toBe(
+      at("2026-12-28T09:00:00").toISOString(),
+    );
     expect(parseRecurrence("FREQ=MONTHLY;INTERVAL=2")).toEqual({ freq: "MONTHLY", interval: 2 });
     expect(parseRecurrence("every tuesday")).toBeNull();
   });
@@ -106,7 +110,11 @@ describe("MGT-08 / MGT-10 delegation, views and privacy", () => {
   it("notifies the assignee and shows the task under Delegated by me", async () => {
     const owner = await userWithActor(["owner"]);
     const pm = await userWithActor(["project_team"]);
-    const t = await createTask(owner.actor, { title: "Prepare the demo", ownerId: pm.user.id, dueAt: at("2026-12-03T10:00:00") });
+    const t = await createTask(owner.actor, {
+      title: "Prepare the demo",
+      ownerId: pm.user.id,
+      dueAt: at("2026-12-03T10:00:00"),
+    });
     expect(t.type).toBe("delegated");
     expect(await prisma.notification.count({ where: { userId: pm.user.id, type: "task.assigned" } })).toBe(1);
     expect((await listTasks(owner.actor, "delegated")).map((x) => x.id)).toEqual([t.id]);
@@ -119,10 +127,15 @@ describe("MGT-08 / MGT-10 delegation, views and privacy", () => {
     const sales = await userWithActor(["sales"]);
     await createTask(owner.actor, { title: "Acquisition talks", isPrivate: true, dueAt: at("2026-12-10T10:00:00") });
     await createTask(sales.actor, { title: "Visit the client", dueAt: at("2026-12-10T10:00:00") });
-    await expect(createTask(sales.actor, { title: "Secret", isPrivate: true, dueAt: at("2026-12-10T10:00:00") })).rejects.toThrow(ForbiddenError);
+    await expect(
+      createTask(sales.actor, { title: "Secret", isPrivate: true, dueAt: at("2026-12-10T10:00:00") }),
+    ).rejects.toThrow(ForbiddenError);
     expect((await listTasks(admin.actor, "team")).map((t) => t.title)).toEqual(["Visit the client"]);
     await expect(listTasks(sales.actor, "team")).rejects.toThrow(ForbiddenError);
-    expect((await listTasks(owner.actor, "team")).map((t) => t.title).sort()).toEqual(["Acquisition talks", "Visit the client"]);
+    expect((await listTasks(owner.actor, "team")).map((t) => t.title).sort()).toEqual([
+      "Acquisition talks",
+      "Visit the client",
+    ]);
   });
 
   it("only the people involved (or an Owner) can edit; owners must be active", async () => {
@@ -139,7 +152,9 @@ describe("MGT-02 reminders", () => {
   it("delivers due reminders once as notifications", async () => {
     const { actor, user } = await userWithActor(["sales"]);
     const now = at("2026-11-27T09:00:00");
-    await expect(createReminder(actor, { title: "Past", remindAt: at("2026-11-27T08:00:00") }, now)).rejects.toThrow(/future/);
+    await expect(createReminder(actor, { title: "Past", remindAt: at("2026-11-27T08:00:00") }, now)).rejects.toThrow(
+      /future/,
+    );
     await createReminder(actor, { title: "Call Nimal at 10", remindAt: at("2026-11-27T10:00:00") }, now);
     expect(await deliverDueReminders(at("2026-11-27T09:30:00"))).toBe(0);
     expect(await deliverDueReminders(at("2026-11-27T10:00:00"))).toBe(1);

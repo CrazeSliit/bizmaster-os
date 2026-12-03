@@ -52,13 +52,22 @@ describe("E-51 settings and calendar: cache-first, invalidated on change", () =>
     const { actor: owner } = await userWithActor(["owner"]);
     expect((await getSetting(prisma, "finance.invoicing")).defaultDueDays).toBe(14);
     // A write that bypasses the service is not seen — proof the read came from the cache …
-    await prisma.setting.create({ data: { key: "finance.invoicing", value: { defaultDueDays: 30, paymentInstructions: "" } } });
+    await prisma.setting.create({
+      data: { key: "finance.invoicing", value: { defaultDueDays: 30, paymentInstructions: "" } },
+    });
     expect((await getSetting(prisma, "finance.invoicing")).defaultDueDays).toBe(14);
     // … while a transaction and the editing view always read the database.
-    expect(await prisma.$transaction((tx) => getSetting(tx, "finance.invoicing"))).toMatchObject({ defaultDueDays: 30 });
+    expect(await prisma.$transaction((tx) => getSetting(tx, "finance.invoicing"))).toMatchObject({
+      defaultDueDays: 30,
+    });
     const row = await readSetting(prisma, "finance.invoicing");
     expect(row.value.defaultDueDays).toBe(30);
-    await updateSetting(owner, "finance.invoicing", { defaultDueDays: 21, paymentInstructions: "BOC 123" }, row.version);
+    await updateSetting(
+      owner,
+      "finance.invoicing",
+      { defaultDueDays: 21, paymentInstructions: "BOC 123" },
+      row.version,
+    );
     expect((await getSetting(prisma, "finance.invoicing")).defaultDueDays).toBe(21);
   });
 
@@ -85,7 +94,9 @@ describe("E-51 KPI values: cache-first for 'now', invalidated by every audited c
     const { actor: owner, user } = await userWithActor(["owner"]);
     const month = periodContaining("month", new Date());
     expect((await kpiValue("ops.overdue_tasks", month))?.toString()).toBe("0");
-    await prisma.task.create({ data: { title: "Written behind the services' back", ownerId: user.id, dueAt: yesterday() } });
+    await prisma.task.create({
+      data: { title: "Written behind the services' back", ownerId: user.id, dueAt: yesterday() },
+    });
     expect((await kpiValue("ops.overdue_tasks", month))?.toString()).toBe("0");
     expect((await kpiValue("ops.overdue_tasks", month, new Date(Date.now() - 60_000)))?.toString()).toBe("1");
     const hitsBefore = cacheStats().hits;
@@ -110,7 +121,9 @@ describe("E-51 unread notification count: per user, invalidated on new and read 
     expect(await unreadCount(a.actor)).toBe(0);
     expect(await unreadCount(b.actor)).toBe(0);
     await notify(prisma, { userId: a.user.id, type: "task.assigned", title: "New task", body: "Call Nimal" });
-    await prisma.$transaction((tx) => notify(tx, { userId: a.user.id, type: "task.assigned", title: "Another", body: "Call Sita" }));
+    await prisma.$transaction((tx) =>
+      notify(tx, { userId: a.user.id, type: "task.assigned", title: "Another", body: "Call Sita" }),
+    );
     expect(await unreadCount(a.actor)).toBe(2);
     expect(await unreadCount(b.actor)).toBe(0);
     await markAllRead(a.actor);
@@ -151,7 +164,9 @@ describe("E-51 change bus: Postgres LISTEN/NOTIFY", () => {
     expect((await getSetting(prisma, "finance.reminders")).autoSendFirstReminder).toBe(false);
     // Another process changed it and published on commit:
     await prisma.setting.create({ data: { key: "finance.reminders", value: { autoSendFirstReminder: true } } });
-    await prisma.$executeRawUnsafe(`SELECT pg_notify('${CHANNEL}', '${JSON.stringify({ t: "inv", tags: [TAG.settings] })}')`);
+    await prisma.$executeRawUnsafe(
+      `SELECT pg_notify('${CHANNEL}', '${JSON.stringify({ t: "inv", tags: [TAG.settings] })}')`,
+    );
     await waitFor(() => here.got.some((e) => e.t === "inv"), "invalidation");
     expect((await getSetting(prisma, "finance.reminders")).autoSendFirstReminder).toBe(true);
   });
@@ -159,9 +174,16 @@ describe("E-51 change bus: Postgres LISTEN/NOTIFY", () => {
   it("new domain events wake the dispatcher and new notifications wake that user's streams", async () => {
     const { user } = await userWithActor(["sales"]);
     const l = await listener();
-    await prisma.$transaction((tx) => emitEvent(tx, { type: "settings.changed", entityType: "Setting", entityId: "x", actor: null, payload: {} }));
-    await prisma.$transaction((tx) => notify(tx, { userId: user.id, type: "task.assigned", title: "New task", body: "Follow up" }));
-    await waitFor(() => l.got.some((e) => e.t === "outbox") && l.got.some((e) => e.t === "user"), "outbox + user messages");
+    await prisma.$transaction((tx) =>
+      emitEvent(tx, { type: "settings.changed", entityType: "Setting", entityId: "x", actor: null, payload: {} }),
+    );
+    await prisma.$transaction((tx) =>
+      notify(tx, { userId: user.id, type: "task.assigned", title: "New task", body: "Follow up" }),
+    );
+    await waitFor(
+      () => l.got.some((e) => e.t === "outbox") && l.got.some((e) => e.t === "user"),
+      "outbox + user messages",
+    );
     expect(l.got).toContainEqual({ t: "user", u: user.id });
   });
 
@@ -170,7 +192,8 @@ describe("E-51 change bus: Postgres LISTEN/NOTIFY", () => {
     const { actor } = await userWithActor(["owner"]);
     const { writeAudit } = await import("@/server/audit/logger");
     await prisma.$transaction(async (tx) => {
-      for (let i = 0; i < 5; i++) await writeAudit(tx, { actor, action: "test.bulk", entityType: "Test", entityId: String(i) });
+      for (let i = 0; i < 5; i++)
+        await writeAudit(tx, { actor, action: "test.bulk", entityType: "Test", entityId: String(i) });
     });
     await waitFor(() => l.got.some((e) => e.t === "inv" && e.tags.includes(TAG.data)), "data invalidation");
     await pause(200);

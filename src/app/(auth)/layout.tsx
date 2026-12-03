@@ -3,10 +3,18 @@ import { CalendarClock, LayoutDashboard, ShieldCheck, Wallet } from "lucide-reac
 import { COMPANY, CORE_PRINCIPLE, PILLARS, TAGLINE } from "@/config/brand";
 
 const HIGHLIGHTS = [
-  { icon: LayoutDashboard, title: "Today's priorities at a glance", text: "Tasks, approvals, deals and renewals that need you — on one screen." },
+  {
+    icon: LayoutDashboard,
+    title: "Today's priorities at a glance",
+    text: "Tasks, approvals, deals and renewals that need you — on one screen.",
+  },
   { icon: CalendarClock, title: "Nothing slips", text: "Every open item has an owner, a next action and a due date." },
   { icon: Wallet, title: "Money in view", text: "Invoices, payments and cash flow, from proposal to paid." },
-  { icon: ShieldCheck, title: "Secure by default", text: "Two-factor sign-in, role-based access and a full audit trail." },
+  {
+    icon: ShieldCheck,
+    title: "Secure by default",
+    text: "Two-factor sign-in, role-based access and a full audit trail.",
+  },
 ];
 
 /** Sign-in screens (login, two-factor, password change): brand panel with the core principle (1.1, 4.2) + the form. */

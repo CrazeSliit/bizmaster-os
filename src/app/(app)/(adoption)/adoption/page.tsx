@@ -34,10 +34,24 @@ export default async function AdoptionPage() {
       <PageHeader eyebrow="Adoption · Ch.12–14" title={route.label} description={route.purpose} icon="rocket" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Card>
-          <CardHeader title={`Maturity: level ${m.level} — ${m.name}`} description="Worked out from the data, not ticked by hand. Target: level 4 within about six months (ADP-01)." />
+          <CardHeader
+            title={`Maturity: level ${m.level} — ${m.name}`}
+            description="Worked out from the data, not ticked by hand. Target: level 4 within about six months (ADP-01)."
+          />
           <ol className="grid grid-cols-1 gap-2 sm:grid-cols-5" aria-label="Maturity path">
             {MATURITY.map((name, i) => (
-              <li key={name} aria-current={i + 1 === m.level ? "step" : undefined} className={cn("rounded-xl border p-3 text-sm", i + 1 === m.level ? "border-primary bg-accent-soft font-medium" : i + 1 < m.level ? "border-border" : "border-border text-muted-foreground")}>
+              <li
+                key={name}
+                aria-current={i + 1 === m.level ? "step" : undefined}
+                className={cn(
+                  "rounded-xl border p-3 text-sm",
+                  i + 1 === m.level
+                    ? "border-primary bg-accent-soft font-medium"
+                    : i + 1 < m.level
+                      ? "border-border"
+                      : "border-border text-muted-foreground",
+                )}
+              >
                 <span className="block text-xs text-muted-foreground">Level {i + 1}</span>
                 {name}
               </li>
@@ -45,11 +59,21 @@ export default async function AdoptionPage() {
           </ol>
           <ul className="mt-4 grid grid-cols-1 gap-1 text-xs text-muted-foreground sm:grid-cols-2">
             <li>{m.facts.tools ? "✓" : "○"} Tool-based: the team works in the system</li>
-            <li>{m.facts.process ? "✓" : "○"} Process-based: renewals register, a published SOP, ≥ 90% of deals with a next action</li>
+            <li>
+              {m.facts.process ? "✓" : "○"} Process-based: renewals register, a published SOP, ≥ 90% of deals with a
+              next action
+            </li>
             <li>{m.facts.automated ? "✓" : "○"} Automated: ≥ 6 system rules on and running for 30 days</li>
-            <li>{m.facts.insight ? "✓" : "○"} Insight-driven: a clean quarter of system health and its monthly packs</li>
+            <li>
+              {m.facts.insight ? "✓" : "○"} Insight-driven: a clean quarter of system health and its monthly packs
+            </li>
           </ul>
-          {m.skipping && <Callout tone="warning" className="mt-4" title="Skipping levels">Review packs are running before the processes are in place — numbers built on missing data mislead. Finish level 3 first.</Callout>}
+          {m.skipping && (
+            <Callout tone="warning" className="mt-4" title="Skipping levels">
+              Review packs are running before the processes are in place — numbers built on missing data mislead. Finish
+              level 3 first.
+            </Callout>
+          )}
         </Card>
 
         <Card>
@@ -71,17 +95,30 @@ export default async function AdoptionPage() {
             if (!items.length) return null;
             return (
               <Card key={g.key}>
-                <CardHeader title={g.label} description={`${items.filter((i) => i.done).length} of ${items.length} done`} />
+                <CardHeader
+                  title={g.label}
+                  description={`${items.filter((i) => i.done).length} of ${items.length} done`}
+                />
                 <ul className="flex flex-col gap-3 text-sm">
                   {items.map((i) => (
                     <li key={i.id} className="flex flex-wrap items-center justify-between gap-2">
                       <span className="flex items-center gap-2">
-                        <StatusBadge tone={i.done ? "success" : i.detected ? "info" : "neutral"}>{i.done ? "Done" : i.detected ? "Looks done" : "To do"}</StatusBadge>
+                        <StatusBadge tone={i.done ? "success" : i.detected ? "info" : "neutral"}>
+                          {i.done ? "Done" : i.detected ? "Looks done" : "To do"}
+                        </StatusBadge>
                         {i.label}
                         {i.owner && <span className="text-xs text-muted-foreground">· {i.owner}</span>}
                         {i.doneAt && <span className="text-xs text-muted-foreground">· {formatDate(i.doneAt)}</span>}
                       </span>
-                      {full && <AdoptionStep step="checklist" label={i.done ? "Undo" : "Mark done"} variant="ghost" hidden={{ id: i.id, done: String(!i.done) }} showMessage={false} />}
+                      {full && (
+                        <AdoptionStep
+                          step="checklist"
+                          label={i.done ? "Undo" : "Mark done"}
+                          variant="ghost"
+                          hidden={{ id: i.id, done: String(!i.done) }}
+                          showMessage={false}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -91,9 +128,14 @@ export default async function AdoptionPage() {
         </div>
 
         <Card>
-          <CardHeader title="Tool inventory" description="Every external tool has an owner, a reason, the data it holds and its system-of-record category; new tools need the Owner's approval (ADP-06)" />
+          <CardHeader
+            title="Tool inventory"
+            description="Every external tool has an owner, a reason, the data it holds and its system-of-record category; new tools need the Owner's approval (ADP-06)"
+          />
           {o.tools.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No tools listed yet — start with WhatsApp, Gmail, Drive and the accounting software.</p>
+            <p className="text-sm text-muted-foreground">
+              No tools listed yet — start with WhatsApp, Gmail, Drive and the accounting software.
+            </p>
           ) : (
             <TableWrap label="Tools">
               <thead>
@@ -118,9 +160,17 @@ export default async function AdoptionPage() {
                     </td>
                     <td className={td}>{t.owner.name}</td>
                     <td className={td}>
-                      <StatusBadge tone={t.status === "in_use" ? "success" : t.status === "requested" ? "info" : "neutral"}>{t.status.replace("_", " ")}</StatusBadge>
+                      <StatusBadge
+                        tone={t.status === "in_use" ? "success" : t.status === "requested" ? "info" : "neutral"}
+                      >
+                        {t.status.replace("_", " ")}
+                      </StatusBadge>
                     </td>
-                    <td className={td}>{full && t.status === "in_use" && <AdoptionStep step="retire_tool" label="Retire" variant="ghost" hidden={{ id: t.id }} />}</td>
+                    <td className={td}>
+                      {full && t.status === "in_use" && (
+                        <AdoptionStep step="retire_tool" label="Retire" variant="ghost" hidden={{ id: t.id }} />
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -152,7 +202,10 @@ export default async function AdoptionPage() {
           </Card>
           {full && (
             <Card>
-              <CardHeader title="Usage, last 30 days" description="Spot who still works in chats and spreadsheets (low adoption risk)" />
+              <CardHeader
+                title="Usage, last 30 days"
+                description="Spot who still works in chats and spreadsheets (low adoption risk)"
+              />
               <TableWrap label="Usage per person">
                 <thead>
                   <tr>
@@ -167,7 +220,9 @@ export default async function AdoptionPage() {
                     <tr key={u.id}>
                       <td className={td}>
                         {u.name}
-                        <span className="block text-xs text-muted-foreground">{u.lastLoginAt ? `last ${formatDate(u.lastLoginAt)}` : "never signed in"}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {u.lastLoginAt ? `last ${formatDate(u.lastLoginAt)}` : "never signed in"}
+                        </span>
                       </td>
                       <td className={`${td} tabular-nums`}>{u.logins}</td>
                       <td className={`${td} tabular-nums`}>{u.created}</td>

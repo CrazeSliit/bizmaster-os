@@ -5,7 +5,14 @@ import { checked, int, localDateTime, opt, runAction, str } from "@/server/actio
 import { ValidationError } from "@/server/errors";
 import { loadCalendar } from "@/server/services/calendar";
 import { MAX_IMPORT_BYTES, importTakeout } from "@/server/services/task-import";
-import { activateDraft, createReminder, createTask, dueDateWarning, setTaskStatus, toggleChecklistItem } from "@/server/services/tasks";
+import {
+  activateDraft,
+  createReminder,
+  createTask,
+  dueDateWarning,
+  setTaskStatus,
+  toggleChecklistItem,
+} from "@/server/services/tasks";
 import type { TaskType } from "@prisma/client";
 import type { ActionState } from "@/lib/action-state";
 
@@ -52,7 +59,8 @@ export async function createTaskAction(_: ActionState | null, fd: FormData): Pro
 
 export async function setStatusAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   const status = str(fd, "status");
-  if (!["open", "in_progress", "done", "cancelled"].includes(status)) return { ok: false, error: "Unknown status.", at: Date.now() };
+  if (!["open", "in_progress", "done", "cancelled"].includes(status))
+    return { ok: false, error: "Unknown status.", at: Date.now() };
   return done(
     await runAction(
       fd,

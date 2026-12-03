@@ -17,9 +17,16 @@ export interface KindBackfill {
 }
 
 export async function planInvoiceKinds(): Promise<KindBackfill> {
-  const invoices = await prisma.invoice.findMany({ where: { OR: [{ dealId: { not: null } }, { renewalId: { not: null } }] }, orderBy: { createdAt: "asc" }, select: { id: true, number: true, kind: true, dealId: true, renewalId: true, scheduleLabel: true, status: true } });
+  const invoices = await prisma.invoice.findMany({
+    where: { OR: [{ dealId: { not: null } }, { renewalId: { not: null } }] },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, number: true, kind: true, dealId: true, renewalId: true, scheduleLabel: true, status: true },
+  });
   const dealIds = [...new Set(invoices.map((i) => i.dealId).filter((x): x is string => !!x))];
-  const deals = await prisma.deal.findMany({ where: { id: { in: dealIds } }, select: { id: true, paymentSchedule: true } });
+  const deals = await prisma.deal.findMany({
+    where: { id: { in: dealIds } },
+    select: { id: true, paymentSchedule: true },
+  });
   const scheduleOf = new Map(deals.map((d) => [d.id, (d.paymentSchedule as PaymentScheduleItem[] | null) ?? []]));
   const plan: KindBackfill = { changes: [], unmatched: [] };
   for (const i of invoices) {
@@ -49,7 +56,13 @@ export async function applyInvoiceKinds(): Promise<KindBackfill> {
       const ids = plan.changes.filter((c) => c.to === to).map((c) => c.id);
       if (ids.length) await tx.invoice.updateMany({ where: { id: { in: ids } }, data: { kind: to } });
     }
-    await writeAudit(tx, { actor, action: "invoice.kind_backfill", entityType: "Invoice", entityId: "all", meta: { changes: plan.changes, unmatched: plan.unmatched.length } });
+    await writeAudit(tx, {
+      actor,
+      action: "invoice.kind_backfill",
+      entityType: "Invoice",
+      entityId: "all",
+      meta: { changes: plan.changes, unmatched: plan.unmatched.length },
+    });
   });
   return plan;
 }

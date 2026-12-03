@@ -27,7 +27,8 @@ import { renderCommandReportPdf } from "@/pdf/command-report";
 
 export const BUSINESS_VIEWS = ["performance", "sales"] as const;
 export type BusinessView = (typeof BUSINESS_VIEWS)[number];
-export const isBusinessView = (v: string | undefined): v is BusinessView => (BUSINESS_VIEWS as readonly string[]).includes(v ?? "");
+export const isBusinessView = (v: string | undefined): v is BusinessView =>
+  (BUSINESS_VIEWS as readonly string[]).includes(v ?? "");
 
 export interface TabReport {
   tab: CommandTab;
@@ -37,7 +38,13 @@ export interface TabReport {
 }
 
 /** Every table of a tab. Performance carries the team and the member version, Sales the monthly and the cumulative one. */
-export async function tabReport(actor: Actor, tab: CommandTab, view: BusinessView, f: CommandFilters, now: Date = new Date()): Promise<TabReport> {
+export async function tabReport(
+  actor: Actor,
+  tab: CommandTab,
+  view: BusinessView,
+  f: CommandFilters,
+  now: Date = new Date(),
+): Promise<TabReport> {
   const asAt = `As at ${toDateKey(now, TIME_ZONE)}`;
   switch (tab) {
     case "today":
@@ -76,7 +83,12 @@ export async function tabReport(actor: Actor, tab: CommandTab, view: BusinessVie
         return { tab, title: "Sales", period: s.range.label, tables: salesTables(s) };
       }
       const p = await performance(actor, f, now);
-      return { tab, title: "Performance", period: p.range.label, tables: [...performanceTables(p, "team"), ...performanceTables(p, "member")] };
+      return {
+        tab,
+        title: "Performance",
+        period: p.range.label,
+        tables: [...performanceTables(p, "team"), ...performanceTables(p, "member")],
+      };
     }
   }
 }
@@ -89,7 +101,14 @@ function csvValue(cell: string): string {
 
 export function reportCsv(r: TabReport): string {
   const line = (cells: string[]) => cells.map(csvValue).join(",");
-  const blocks = r.tables.map((t) => [csvCell(`${t.title} — ${r.period}`), line(t.columns.map((c) => c.label)), ...t.rows.map(line), ...(t.total ? [line(t.total)] : [])].join("\r\n"));
+  const blocks = r.tables.map((t) =>
+    [
+      csvCell(`${t.title} — ${r.period}`),
+      line(t.columns.map((c) => c.label)),
+      ...t.rows.map(line),
+      ...(t.total ? [line(t.total)] : []),
+    ].join("\r\n"),
+  );
   return blocks.join("\r\n\r\n") + "\r\n";
 }
 
@@ -99,16 +118,37 @@ export interface ExportedFile {
   base64: string;
 }
 
-export async function exportTab(actor: Actor, tab: CommandTab, view: BusinessView, f: CommandFilters, format: string, now: Date = new Date()): Promise<ExportedFile> {
+export async function exportTab(
+  actor: Actor,
+  tab: CommandTab,
+  view: BusinessView,
+  f: CommandFilters,
+  format: string,
+  now: Date = new Date(),
+): Promise<ExportedFile> {
   if (format !== "csv" && format !== "pdf") throw new ValidationError("Choose CSV or PDF.");
   const r = await tabReport(actor, tab, view, f, now);
   await requireSensitiveExport(
     actor,
-    { entityType: "CommandCentre", description: `${r.title} ${r.period} (${format})`, rowCount: r.tables.reduce((n, t) => n + t.rows.length, 0), sensitivity: PAY_AND_HR.includes(tab) ? "hr" : "normal" },
+    {
+      entityType: "CommandCentre",
+      description: `${r.title} ${r.period} (${format})`,
+      rowCount: r.tables.reduce((n, t) => n + t.rows.length, 0),
+      sensitivity: PAY_AND_HR.includes(tab) ? "hr" : "normal",
+    },
     now,
   );
   const name = `${toDateKey(now, TIME_ZONE)}_BIZmaster_${r.title.replace(/[^A-Za-z]+/g, "-")}.${format}`;
   // The BOM lets Excel read the dashes and names as UTF-8.
-  if (format === "csv") return { fileName: name, contentType: "text/csv;charset=utf-8", base64: Buffer.from(`﻿${reportCsv(r)}`, "utf8").toString("base64") };
-  return { fileName: name, contentType: "application/pdf", base64: (await renderCommandReportPdf(r)).toString("base64") };
+  if (format === "csv")
+    return {
+      fileName: name,
+      contentType: "text/csv;charset=utf-8",
+      base64: Buffer.from(`﻿${reportCsv(r)}`, "utf8").toString("base64"),
+    };
+  return {
+    fileName: name,
+    contentType: "application/pdf",
+    base64: (await renderCommandReportPdf(r)).toString("base64"),
+  };
 }

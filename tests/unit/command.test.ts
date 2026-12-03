@@ -1,15 +1,59 @@
 /** Command Centre v2 pure rules (v1.1 guide, pages 16A–16G). */
 import { describe, expect, it } from "vitest";
-import { PIPELINE_STEPS, PIPELINE_STEP_STAGES, RENEWAL_WINDOWS, TEN_STAGES, allocate, payTeam, pipelineStep, splitEvenly, daysBetween, expenseState, funnelStep, hrTeam, instalmentKind, isSaleDone, monthsIn, percent, projectState, reached, renewalWindow, resolveRange, rupees, splitAddsUp, splitStatus, tenStage, yearToDate, type FunnelFacts, type FunnelInvoice, type StageEvents } from "@/lib/command";
+import {
+  PIPELINE_STEPS,
+  PIPELINE_STEP_STAGES,
+  RENEWAL_WINDOWS,
+  TEN_STAGES,
+  allocate,
+  payTeam,
+  pipelineStep,
+  splitEvenly,
+  daysBetween,
+  expenseState,
+  funnelStep,
+  hrTeam,
+  instalmentKind,
+  isSaleDone,
+  monthsIn,
+  percent,
+  projectState,
+  reached,
+  renewalWindow,
+  resolveRange,
+  rupees,
+  splitAddsUp,
+  splitStatus,
+  tenStage,
+  yearToDate,
+  type FunnelFacts,
+  type FunnelInvoice,
+  type StageEvents,
+} from "@/lib/command";
 import { dec } from "@/lib/money";
 import { commissionShares } from "@/server/services/finance/auto-commission";
 
 const NOW = new Date("2026-11-27T10:00:00+05:30");
 const inv = (kind: FunnelInvoice["kind"], status: string, issued = true): FunnelInvoice => ({ kind, status, issued });
-const facts = (f: Partial<FunnelFacts> = {}): FunnelFacts => ({ firstSentAt: null, activityAt: [], dealCancelled: false, invoices: [], ...f });
+const facts = (f: Partial<FunnelFacts> = {}): FunnelFacts => ({
+  firstSentAt: null,
+  activityAt: [],
+  dealCancelled: false,
+  invoices: [],
+  ...f,
+});
 
 describe("p.14 the ten stages move on events", () => {
-  const events = (e: Partial<StageEvents> = {}): StageEvents => ({ twoWay: false, qualified: false, visitDone: false, sentAmounts: [], won: false, invoices: [], delivered: false, ...e });
+  const events = (e: Partial<StageEvents> = {}): StageEvents => ({
+    twoWay: false,
+    qualified: false,
+    visitDone: false,
+    sentAmounts: [],
+    won: false,
+    invoices: [],
+    delivered: false,
+    ...e,
+  });
 
   it("each event moves it one stage on, and the last one closes the sale", () => {
     const steps: Partial<StageEvents>[] = [
@@ -34,8 +78,12 @@ describe("p.14 the ten stages move on events", () => {
   });
 
   it("goes back when an event is undone, and a recurring invoice is never a payment for the deal", () => {
-    expect(tenStage(events({ won: true, invoices: [inv("advance", "sent"), inv("final", "draft", false)] }))).toBe("accepted");
-    expect(tenStage(events({ won: true, invoices: [inv("recurring", "paid"), inv("final", "sent")] }))).toBe("accepted");
+    expect(tenStage(events({ won: true, invoices: [inv("advance", "sent"), inv("final", "draft", false)] }))).toBe(
+      "accepted",
+    );
+    expect(tenStage(events({ won: true, invoices: [inv("recurring", "paid"), inv("final", "sent")] }))).toBe(
+      "accepted",
+    );
   });
 
   it("payment and delivery count only for a won deal", () => {
@@ -45,7 +93,18 @@ describe("p.14 the ten stages move on events", () => {
 
 describe("16I renewals and expenses", () => {
   it("every number of days is in exactly one window", () => {
-    expect([-1, 0, 7, 8, 30, 31, 60, 61, 90, 91].map(renewalWindow)).toEqual(["overdue", "d7", "d7", "d30", "d30", "d60", "d60", "d90", "d90", "later"]);
+    expect([-1, 0, 7, 8, 30, 31, 60, 61, 90, 91].map(renewalWindow)).toEqual([
+      "overdue",
+      "d7",
+      "d7",
+      "d30",
+      "d30",
+      "d60",
+      "d60",
+      "d90",
+      "d90",
+      "later",
+    ]);
     expect(new Set([-1, 7, 30, 60, 90, 91].map(renewalWindow))).toEqual(new Set(RENEWAL_WINDOWS));
   });
 
@@ -55,7 +114,14 @@ describe("16I renewals and expenses", () => {
   });
 
   it("puts every expense status in one group", () => {
-    expect(["draft", "pending_approval", "approved", "paid", "rejected", "void"].map(expenseState)).toEqual(["pending", "pending", "approved", "paid", "rejected", "rejected"]);
+    expect(["draft", "pending_approval", "approved", "paid", "rejected", "void"].map(expenseState)).toEqual([
+      "pending",
+      "pending",
+      "approved",
+      "paid",
+      "rejected",
+      "rejected",
+    ]);
   });
 });
 
@@ -125,8 +191,12 @@ describe("16B funnel", () => {
   });
 
   it("needs the advance to be paid, not just issued", () => {
-    expect(funnelStep(facts({ firstSentAt: sent, invoices: [inv("advance", "sent"), inv("final", "draft", false)] }))).toBe("quoted");
-    expect(funnelStep(facts({ firstSentAt: sent, invoices: [inv("advance", "partly_paid"), inv("final", "draft", false)] }))).toBe("quoted");
+    expect(
+      funnelStep(facts({ firstSentAt: sent, invoices: [inv("advance", "sent"), inv("final", "draft", false)] })),
+    ).toBe("quoted");
+    expect(
+      funnelStep(facts({ firstSentAt: sent, invoices: [inv("advance", "partly_paid"), inv("final", "draft", false)] })),
+    ).toBe("quoted");
   });
 
   it("is not done while an instalment is unpaid or written off; void and recurring invoices don't count", () => {
@@ -138,7 +208,9 @@ describe("16B funnel", () => {
   });
 
   it("a cancelled deal goes back to its quotation step", () => {
-    expect(funnelStep(facts({ firstSentAt: sent, dealCancelled: true, invoices: [inv("final", "paid")] }))).toBe("quoted");
+    expect(funnelStep(facts({ firstSentAt: sent, dealCancelled: true, invoices: [inv("final", "paid")] }))).toBe(
+      "quoted",
+    );
   });
 
   it("is cumulative: a net-30 sale counts in the advance column too", () => {
@@ -170,8 +242,22 @@ describe("16F project states", () => {
 
 describe("p.14 E-78 the owner's pipeline steps", () => {
   it("puts each of the ten stages in exactly one step, in order", () => {
-    expect(TEN_STAGES.map((s) => pipelineStep(s, false))).toEqual(["lead", "lead", "qualified_lead", "qualified_lead", "follow_up", "follow_up", "sale_confirmed", "advance_paid", "advance_paid", "full_payment"]);
-    for (const s of TEN_STAGES) expect(PIPELINE_STEPS.filter((k) => k !== "payment_follow_up" && PIPELINE_STEP_STAGES[k].includes(s))).toHaveLength(1);
+    expect(TEN_STAGES.map((s) => pipelineStep(s, false))).toEqual([
+      "lead",
+      "lead",
+      "qualified_lead",
+      "qualified_lead",
+      "follow_up",
+      "follow_up",
+      "sale_confirmed",
+      "advance_paid",
+      "advance_paid",
+      "full_payment",
+    ]);
+    for (const s of TEN_STAGES)
+      expect(
+        PIPELINE_STEPS.filter((k) => k !== "payment_follow_up" && PIPELINE_STEP_STAGES[k].includes(s)),
+      ).toHaveLength(1);
   });
 
   it("a won deal with nothing paid and an invoice past due needs a payment follow-up; nothing else does", () => {
@@ -197,10 +283,27 @@ describe("16H E-81 automatic commission rules", () => {
   });
 
   it("gives the salesperson their %, shares the management and operation % equally, and skips 0 %", () => {
-    const people = { salesperson: { id: "s", userId: "u" }, management: [{ id: "m1", userId: null }, { id: "m2", userId: null }], operation: [{ id: "o1", userId: null }] };
+    const people = {
+      salesperson: { id: "s", userId: "u" },
+      management: [
+        { id: "m1", userId: null },
+        { id: "m2", userId: null },
+      ],
+      operation: [{ id: "o1", userId: null }],
+    };
     const shares = commissionShares(dec("100000"), { commissionPct: 5, managementOrPct: 2, operationPct: 0 }, people);
-    expect(shares.map((s) => [s.employeeId, s.amount.toFixed(2)])).toEqual([["s", "5000.00"], ["m1", "1000.00"], ["m2", "1000.00"]]);
-    expect(commissionShares(dec("100000"), { commissionPct: 5, managementOrPct: 0, operationPct: 0 }, { ...people, salesperson: null })).toEqual([]);
+    expect(shares.map((s) => [s.employeeId, s.amount.toFixed(2)])).toEqual([
+      ["s", "5000.00"],
+      ["m1", "1000.00"],
+      ["m2", "1000.00"],
+    ]);
+    expect(
+      commissionShares(
+        dec("100000"),
+        { commissionPct: 5, managementOrPct: 0, operationPct: 0 },
+        { ...people, salesperson: null },
+      ),
+    ).toEqual([]);
   });
 });
 

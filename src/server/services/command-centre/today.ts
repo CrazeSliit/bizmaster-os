@@ -22,14 +22,24 @@ export async function today(actor: Actor, now: Date = new Date()) {
   const month = periodContaining("month", now);
   const seesPartners = await canOpenTab(user, "partners");
   const [overdueTasks, meetings, renewals30, pipeline, payable, mine] = await Promise.all([
-    prisma.task.count({ where: { deletedAt: null, isPrivate: false, status: { in: ["open", "in_progress"] }, dueAt: { lt: now } } }),
+    prisma.task.count({
+      where: { deletedAt: null, isPrivate: false, status: { in: ["open", "in_progress"] }, dueAt: { lt: now } },
+    }),
     prisma.activity.count({ where: { type: { in: ["meeting", "visit"] }, occurredAt: { gte: day.from, lt: day.to } } }),
     hasArea(user, "renewals", "limited") ? kpiValue("renewals.due_30", day, now) : null,
     kpiValue("sales.pipeline_value", month, now),
     seesPartners ? partnerPayable() : null,
     myDay(actor, now),
   ]);
-  return { overdueTasks, meetings, renewals30: renewals30 === null ? null : Number(renewals30 ?? 0), pipeline: pipeline ?? dec(0), partnerPayable: payable, approvals: mine.counts.approvals, attention: mine.attention.slice(0, 12) };
+  return {
+    overdueTasks,
+    meetings,
+    renewals30: renewals30 === null ? null : Number(renewals30 ?? 0),
+    pipeline: pipeline ?? dec(0),
+    partnerPayable: payable,
+    approvals: mine.counts.approvals,
+    attention: mine.attention.slice(0, 12),
+  };
 }
 
 export type Today = Awaited<ReturnType<typeof today>>;
@@ -49,6 +59,11 @@ export function todayTables(t: Today): ReportTable[] {
         ...(t.partnerPayable === null ? [] : [["Partner payable (LKR)", rupees(t.partnerPayable)]]),
       ],
     },
-    { key: "attention", title: "Needs your attention", columns: [{ label: "What" }, { label: "Due" }], rows: t.attention.map((a) => [a.title, formatDate(a.dueAt)]) },
+    {
+      key: "attention",
+      title: "Needs your attention",
+      columns: [{ label: "What" }, { label: "Due" }],
+      rows: t.attention.map((a) => [a.title, formatDate(a.dueAt)]),
+    },
   ];
 }

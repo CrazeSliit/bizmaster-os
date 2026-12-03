@@ -63,7 +63,15 @@ export function GeneratePdfButton({ href, label }: { href: string; label: string
 }
 
 /** A PDF link that opens the print dialog; Ctrl/Shift-click (or no JavaScript) still opens the PDF itself. */
-export function PrintPdfLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
+export function PrintPdfLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   const { busy, error, generate } = useGeneratedPdf(href);
   const onClick = (e: MouseEvent) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;

@@ -4,7 +4,13 @@ import type { BusEvent } from "@/server/cache/bus";
 import { ChangeBus, isPooledUrl, parseMessage, pgConnectionString } from "@/server/cache/bus";
 import { unreadStream, type StreamOptions } from "@/server/services/notification-stream";
 
-const OPTS: StreamOptions = { lifetimeMs: 300_000, heartbeatMs: 25_000, fallbackPollMs: 60_000, debounceMs: 250, retryMs: 15_000 };
+const OPTS: StreamOptions = {
+  lifetimeMs: 300_000,
+  heartbeatMs: 25_000,
+  fallbackPollMs: 60_000,
+  debounceMs: 250,
+  retryMs: 15_000,
+};
 
 function fakeBus(up = true) {
   const handlers = new Set<(e: BusEvent) => void>();
@@ -42,7 +48,11 @@ function collect(stream: ReadableStream<Uint8Array>) {
       out.push(decoder.decode(value));
     }
   })();
-  return { out, state, counts: () => out.filter((x) => x.startsWith("event: unread")).map((x) => Number(/data: (\d+)/.exec(x)![1])) };
+  return {
+    out,
+    state,
+    counts: () => out.filter((x) => x.startsWith("event: unread")).map((x) => Number(/data: (\d+)/.exec(x)![1])),
+  };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -165,7 +175,9 @@ describe("change bus helpers", () => {
   });
 
   it("strips Prisma-only parameters for pg", () => {
-    expect(pgConnectionString("postgresql://u:p@h:5432/db?schema=public&sslmode=require&connection_limit=5")).toBe("postgresql://u:p@h:5432/db?sslmode=require");
+    expect(pgConnectionString("postgresql://u:p@h:5432/db?schema=public&sslmode=require&connection_limit=5")).toBe(
+      "postgresql://u:p@h:5432/db?sslmode=require",
+    );
   });
 
   it("without a usable URL the bus reports unsupported and never delivers", () => {

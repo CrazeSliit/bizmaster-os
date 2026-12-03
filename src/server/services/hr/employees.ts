@@ -55,7 +55,9 @@ async function hrUser(actor: Actor, action: string, entityId?: string) {
 
 export function mask(value: string | null, keep = 2): string | null {
   if (!value) return null;
-  return value.length <= keep ? "•".repeat(value.length) : `${"•".repeat(Math.max(4, value.length - keep))}${value.slice(-keep)}`;
+  return value.length <= keep
+    ? "•".repeat(value.length)
+    : `${"•".repeat(Math.max(4, value.length - keep))}${value.slice(-keep)}`;
 }
 
 const enc = (v: string | undefined | null) => (v && v.trim() ? encryptField(v.trim()) : null);
@@ -72,7 +74,12 @@ export const employeeInput = z.object({
   phone: z.string().trim().max(40).optional(),
   address: z.string().trim().max(300).optional(),
   emergencyContact: z.string().trim().max(200).optional(),
-  nic: z.string().trim().regex(/^(\d{9}[VvXx]|\d{12})$/, "NIC: 9 digits + V/X, or 12 digits").optional().or(z.literal("")),
+  nic: z
+    .string()
+    .trim()
+    .regex(/^(\d{9}[VvXx]|\d{12})$/, "NIC: 9 digits + V/X, or 12 digits")
+    .optional()
+    .or(z.literal("")),
   dob: z.string().regex(DATE).optional().or(z.literal("")),
   bank: z.string().trim().max(200).optional(),
 });
@@ -84,7 +91,12 @@ function fail(e: z.ZodError): never {
 }
 
 /** HR-04 + ADDED items, with who does them and when (relative to day 1). */
-export const ONBOARDING_STEPS: { key: string; title: string; who: "hr" | "admin" | "manager" | "employee"; when: "before" | "day1" | "week1" }[] = [
+export const ONBOARDING_STEPS: {
+  key: string;
+  title: string;
+  who: "hr" | "admin" | "manager" | "employee";
+  when: "before" | "day1" | "week1";
+}[] = [
   { key: "documents", title: "File the signed contract and ID documents", who: "hr", when: "before" },
   { key: "account", title: "Create the company email and role-based access", who: "admin", when: "before" },
   { key: "plan", title: "Prepare the first-week plan", who: "manager", when: "before" },
@@ -99,16 +111,31 @@ async function onboardingTasks(tx: Tx, e: Employee, hrUserId: string, now: Date)
   const cal = await loadCalendar(tx);
   const join = keyOf(e.joinDate);
   const due = (when: "before" | "day1" | "week1") => {
-    const key = when === "before" ? previousWorkingDay(join, cal) : when === "day1" ? seekWorkingDay(join, cal, 1) : seekWorkingDay(addDaysToKey(join, 6), cal, -1);
+    const key =
+      when === "before"
+        ? previousWorkingDay(join, cal)
+        : when === "day1"
+          ? seekWorkingDay(join, cal, 1)
+          : seekWorkingDay(addDaysToKey(join, 6), cal, -1);
     const latest = endOfDay(key, cal);
     return latest < now ? endOfDay(seekWorkingDay(toDateKey(now, TIME_ZONE), cal, 1), cal) : latest;
   };
   const [admin, manager] = await Promise.all([
-    tx.user.findFirst({ where: { status: "active", roles: { some: { role: { key: "admin_ops" } } } }, orderBy: { createdAt: "asc" } }),
+    tx.user.findFirst({
+      where: { status: "active", roles: { some: { role: { key: "admin_ops" } } } },
+      orderBy: { createdAt: "asc" },
+    }),
     e.managerId ? tx.employee.findUnique({ where: { id: e.managerId }, select: { userId: true } }) : null,
   ]);
   for (const s of ONBOARDING_STEPS) {
-    const ownerId = s.who === "admin" ? (admin?.id ?? hrUserId) : s.who === "manager" ? (manager?.userId ?? hrUserId) : s.who === "employee" ? (e.userId ?? hrUserId) : hrUserId;
+    const ownerId =
+      s.who === "admin"
+        ? (admin?.id ?? hrUserId)
+        : s.who === "manager"
+          ? (manager?.userId ?? hrUserId)
+          : s.who === "employee"
+            ? (e.userId ?? hrUserId)
+            : hrUserId;
     await createSystemTask(tx, {
       sourceKey: `employee:${e.id}:onboarding:${s.key}`,
       source: "hr",
@@ -122,7 +149,16 @@ async function onboardingTasks(tx: Tx, e: Employee, hrUserId: string, now: Date)
     });
   }
   if (e.probationEndDate) {
-    await createSystemTask(tx, { sourceKey: `employee:${e.id}:probation-review`, source: "hr", title: `Probation review: ${e.fullName}`, ownerId: manager?.userId ?? hrUserId, dueAt: endOfDay(seekWorkingDay(addDaysToKey(keyOf(e.probationEndDate), -7), cal, -1), cal), relatedEntityType: ENTITY, relatedEntityId: e.id, link: `/hr/employees/${e.id}` });
+    await createSystemTask(tx, {
+      sourceKey: `employee:${e.id}:probation-review`,
+      source: "hr",
+      title: `Probation review: ${e.fullName}`,
+      ownerId: manager?.userId ?? hrUserId,
+      dueAt: endOfDay(seekWorkingDay(addDaysToKey(keyOf(e.probationEndDate), -7), cal, -1), cal),
+      relatedEntityType: ENTITY,
+      relatedEntityId: e.id,
+      link: `/hr/employees/${e.id}`,
+    });
   }
 }
 
@@ -131,7 +167,8 @@ export async function createEmployee(actor: Actor, raw: z.input<typeof employeeI
   const p = employeeInput.safeParse(raw);
   if (!p.success) fail(p.error);
   const v = p.data;
-  if (v.userId && (await prisma.employee.findUnique({ where: { userId: v.userId } }))) throw new ValidationError("That user already has an employee record.", { userId: "Taken" });
+  if (v.userId && (await prisma.employee.findUnique({ where: { userId: v.userId } })))
+    throw new ValidationError("That user already has an employee record.", { userId: "Taken" });
   return prisma.$transaction(async (tx) => {
     const empNo = await allocateNumber(tx, "EMP", now);
     const e = await tx.employee.create({
@@ -155,16 +192,44 @@ export async function createEmployee(actor: Actor, raw: z.input<typeof employeeI
       },
     });
     for (const lt of await tx.leaveType.findMany({ where: { active: true } })) {
-      await tx.leaveBalance.create({ data: { employeeId: e.id, leaveTypeId: lt.id, year: Number(toDateKey(now, TIME_ZONE).slice(0, 4)), entitled: lt.yearlyEntitlement } });
+      await tx.leaveBalance.create({
+        data: {
+          employeeId: e.id,
+          leaveTypeId: lt.id,
+          year: Number(toDateKey(now, TIME_ZONE).slice(0, 4)),
+          entitled: lt.yearlyEntitlement,
+        },
+      });
     }
-    await tx.documentLink.create({ data: { title: `03 HR/Employee files/${empNo}_${v.fullName.replace(/\s+/g, "")}`, category: 3, docType: "folder", ownerId: user.userId, linkedEntityType: ENTITY, linkedEntityId: e.id, syncStatus: "queued" } });
+    await tx.documentLink.create({
+      data: {
+        title: `03 HR/Employee files/${empNo}_${v.fullName.replace(/\s+/g, "")}`,
+        category: 3,
+        docType: "folder",
+        ownerId: user.userId,
+        linkedEntityType: ENTITY,
+        linkedEntityId: e.id,
+        syncStatus: "queued",
+      },
+    });
     await onboardingTasks(tx, e, user.userId, now);
-    await writeAudit(tx, { actor, action: "employee.create", entityType: ENTITY, entityId: e.id, sensitivity: "hr", after: { empNo, fullName: e.fullName, jobTitle: e.jobTitle } });
+    await writeAudit(tx, {
+      actor,
+      action: "employee.create",
+      entityType: ENTITY,
+      entityId: e.id,
+      sensitivity: "hr",
+      after: { empNo, fullName: e.fullName, jobTitle: e.jobTitle },
+    });
     return e;
   });
 }
 
-export async function updateEmployee(actor: Actor, id: string, raw: Partial<z.input<typeof employeeInput>> & { version: number; status?: "onboarding" | "active" | "notice" }) {
+export async function updateEmployee(
+  actor: Actor,
+  id: string,
+  raw: Partial<z.input<typeof employeeInput>> & { version: number; status?: "onboarding" | "active" | "notice" },
+) {
   await hrUser(actor, "employee.update", id);
   const before = await prisma.employee.findUnique({ where: { id } });
   if (!before) throw new NotFoundError("Employee not found.");
@@ -181,7 +246,9 @@ export async function updateEmployee(actor: Actor, id: string, raw: Partial<z.in
         ...(v.department ? { department: v.department } : {}),
         ...(v.managerId !== undefined ? { managerId: v.managerId || null } : {}),
         ...(v.employmentType ? { employmentType: v.employmentType } : {}),
-        ...(v.probationEndDate !== undefined ? { probationEndDate: v.probationEndDate ? dateOnly(v.probationEndDate) : null } : {}),
+        ...(v.probationEndDate !== undefined
+          ? { probationEndDate: v.probationEndDate ? dateOnly(v.probationEndDate) : null }
+          : {}),
         ...(v.phone !== undefined ? { phone: v.phone || null } : {}),
         ...(v.address !== undefined ? { address: v.address || null } : {}),
         ...(v.emergencyContact !== undefined ? { emergencyContact: v.emergencyContact || null } : {}),
@@ -195,7 +262,14 @@ export async function updateEmployee(actor: Actor, id: string, raw: Partial<z.in
     });
     if (res.count === 0) throw new ConflictError();
     // Encrypted fields are recorded as "changed", never their values.
-    await writeAudit(tx, { actor, action: "employee.update", entityType: ENTITY, entityId: id, sensitivity: "hr", meta: { fields: Object.keys(v).map((k) => (["nic", "dob", "bank"].includes(k) ? `${k} (encrypted)` : k)) } });
+    await writeAudit(tx, {
+      actor,
+      action: "employee.update",
+      entityType: ENTITY,
+      entityId: id,
+      sensitivity: "hr",
+      meta: { fields: Object.keys(v).map((k) => (["nic", "dob", "bank"].includes(k) ? `${k} (encrypted)` : k)) },
+    });
     return tx.employee.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -207,7 +281,14 @@ export async function revealSensitive(actor: Actor, id: string, field: "nic" | "
   const e = await prisma.employee.findUnique({ where: { id } });
   if (!e) throw new NotFoundError("Employee not found.");
   const payload = field === "nic" ? e.nicEncrypted : field === "dob" ? e.dobEncrypted : e.bankEncrypted;
-  await writeAudit(prisma, { actor, action: "employee.reveal", entityType: ENTITY, entityId: id, sensitivity: "hr", meta: { field } });
+  await writeAudit(prisma, {
+    actor,
+    action: "employee.reveal",
+    entityType: ENTITY,
+    entityId: id,
+    sensitivity: "hr",
+    meta: { field },
+  });
   return payload ? decryptField(payload) : null;
 }
 
@@ -225,21 +306,54 @@ export async function listEmployees(actor: Actor, filter: { view?: "current" | "
     where: {
       ...employeeScope(user),
       ...(view === "current" ? { status: { not: "exited" } } : view === "exited" ? { status: "exited" } : {}),
-      ...(q ? { OR: [{ fullName: { contains: q, mode: "insensitive" } }, { empNo: { contains: q, mode: "insensitive" } }, { department: { contains: q, mode: "insensitive" } }] } : {}),
+      ...(q
+        ? {
+            OR: [
+              { fullName: { contains: q, mode: "insensitive" } },
+              { empNo: { contains: q, mode: "insensitive" } },
+              { department: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
     },
     orderBy: [{ status: "asc" }, { fullName: "asc" }],
     take: 500,
   });
-  const managers = new Map((await prisma.employee.findMany({ where: { id: { in: rows.map((r) => r.managerId).filter((x): x is string => !!x) } }, select: { id: true, fullName: true } })).map((m) => [m.id, m.fullName]));
+  const managers = new Map(
+    (
+      await prisma.employee.findMany({
+        where: { id: { in: rows.map((r) => r.managerId).filter((x): x is string => !!x) } },
+        select: { id: true, fullName: true },
+      })
+    ).map((m) => [m.id, m.fullName]),
+  );
   // Never send encrypted payloads to the page.
-  return rows.map(({ nicEncrypted, dobEncrypted, bankEncrypted, ...e }) => ({ ...e, manager: e.managerId ? managers.get(e.managerId) ?? null : null, hasNic: !!nicEncrypted, hasDob: !!dobEncrypted, hasBank: !!bankEncrypted }));
+  return rows.map(({ nicEncrypted, dobEncrypted, bankEncrypted, ...e }) => ({
+    ...e,
+    manager: e.managerId ? (managers.get(e.managerId) ?? null) : null,
+    hasNic: !!nicEncrypted,
+    hasDob: !!dobEncrypted,
+    hasBank: !!bankEncrypted,
+  }));
 }
 
 export async function getEmployee(actor: Actor, id: string) {
-  const user = await requireHuman(actor, { action: "employee.view", entityType: ENTITY, entityId: id, sensitivity: "hr" });
+  const user = await requireHuman(actor, {
+    action: "employee.view",
+    entityType: ENTITY,
+    entityId: id,
+    sensitivity: "hr",
+  });
   const own = await myEmployee(user);
   if (!hasArea(user, "hr", "limited") && own?.id !== id) {
-    await writeAudit(prisma, { actor, action: "employee.view", entityType: ENTITY, entityId: id, outcome: "denied", sensitivity: "hr" });
+    await writeAudit(prisma, {
+      actor,
+      action: "employee.view",
+      entityType: ENTITY,
+      entityId: id,
+      outcome: "denied",
+      sensitivity: "hr",
+    });
     throw new ForbiddenError();
   }
   const e = await prisma.employee.findUnique({
@@ -255,15 +369,30 @@ export async function getEmployee(actor: Actor, id: string) {
   });
   if (!e) throw new NotFoundError("Employee not found.");
   const [manager, linkedUser, tasks] = await Promise.all([
-    e.managerId ? prisma.employee.findUnique({ where: { id: e.managerId }, select: { id: true, fullName: true } }) : null,
-    e.userId ? prisma.user.findUnique({ where: { id: e.userId }, select: { id: true, name: true, email: true, status: true, twoFactor: { select: { confirmedAt: true } } } }) : null,
-    prisma.task.findMany({ where: { relatedEntityType: ENTITY, relatedEntityId: id, deletedAt: null }, orderBy: [{ status: "asc" }, { dueAt: "asc" }], include: { owner: { select: { name: true } } } }),
+    e.managerId
+      ? prisma.employee.findUnique({ where: { id: e.managerId }, select: { id: true, fullName: true } })
+      : null,
+    e.userId
+      ? prisma.user.findUnique({
+          where: { id: e.userId },
+          select: { id: true, name: true, email: true, status: true, twoFactor: { select: { confirmedAt: true } } },
+        })
+      : null,
+    prisma.task.findMany({
+      where: { relatedEntityType: ENTITY, relatedEntityId: id, deletedAt: null },
+      orderBy: [{ status: "asc" }, { dueAt: "asc" }],
+      include: { owner: { select: { name: true } } },
+    }),
   ]);
   const { nicEncrypted, dobEncrypted, bankEncrypted, ...rest } = e;
   const hr = isHr(user);
   return {
     employee: rest,
-    sensitive: { nic: hr ? (nicEncrypted ? "•••••• (hidden)" : null) : null, dob: hr ? (dobEncrypted ? "•••• (hidden)" : null) : null, bank: hr ? (bankEncrypted ? "•••• (hidden)" : null) : null },
+    sensitive: {
+      nic: hr ? (nicEncrypted ? "•••••• (hidden)" : null) : null,
+      dob: hr ? (dobEncrypted ? "•••• (hidden)" : null) : null,
+      bank: hr ? (bankEncrypted ? "•••• (hidden)" : null) : null,
+    },
     manager,
     linkedUser,
     tasks,
@@ -272,22 +401,41 @@ export async function getEmployee(actor: Actor, id: string) {
   };
 }
 
-export async function addEmployeeDocument(actor: Actor, id: string, input: { title: string; kind: string; url?: string; file: { name: string; bytes: Buffer } | null }) {
+export async function addEmployeeDocument(
+  actor: Actor,
+  id: string,
+  input: { title: string; kind: string; url?: string; file: { name: string; bytes: Buffer } | null },
+) {
   const user = await hrUser(actor, "employee.document", id);
   if (input.title.trim().length < 3) throw new ValidationError("Name the document.", { title: "Required" });
   if (!input.file && !input.url) throw new ValidationError("Attach the file or link it.", { file: "Required" });
-  if (!["contract", "id", "certificate", "other"].includes(input.kind)) throw new ValidationError("Choose the kind of document.");
+  if (!["contract", "id", "certificate", "other"].includes(input.kind))
+    throw new ValidationError("Choose the kind of document.");
   return prisma.$transaction(async (tx) => {
     const fileId = input.file ? await saveUpload(tx, user, input.file, { entityType: ENTITY, entityId: id }) : null;
-    const d = await tx.employeeDocument.create({ data: { employeeId: id, title: input.title.trim(), kind: input.kind, url: input.url || null, fileId } });
-    await writeAudit(tx, { actor, action: "employee.document", entityType: ENTITY, entityId: id, sensitivity: "hr", meta: { kind: input.kind, title: d.title } });
-    if (input.kind === "contract" || input.kind === "id") await closeTasksFor(tx, ENTITY, id, "done", new Date()).catch(() => undefined);
+    const d = await tx.employeeDocument.create({
+      data: { employeeId: id, title: input.title.trim(), kind: input.kind, url: input.url || null, fileId },
+    });
+    await writeAudit(tx, {
+      actor,
+      action: "employee.document",
+      entityType: ENTITY,
+      entityId: id,
+      sensitivity: "hr",
+      meta: { kind: input.kind, title: d.title },
+    });
+    if (input.kind === "contract" || input.kind === "id")
+      await closeTasksFor(tx, ENTITY, id, "done", new Date()).catch(() => undefined);
     return d;
   });
 }
 
 /** HR-S6: the exit date starts offboarding (AUT-12) through the employee.exit_set event. */
-export async function setExitDate(actor: Actor, id: string, input: { exitDate: string; reason: string; version: number }) {
+export async function setExitDate(
+  actor: Actor,
+  id: string,
+  input: { exitDate: string; reason: string; version: number },
+) {
   await hrUser(actor, "employee.exit_set", id);
   if (!DATE.test(input.exitDate)) throw new ValidationError("Pick the last working day.", { exitDate: "Invalid" });
   if (input.reason.trim().length < 3) throw new ValidationError("Give the reason for leaving.", { reason: "Required" });
@@ -295,10 +443,31 @@ export async function setExitDate(actor: Actor, id: string, input: { exitDate: s
   if (!e) throw new NotFoundError("Employee not found.");
   if (e.status === "exited") throw new ValidationError("This person has already left.");
   return prisma.$transaction(async (tx) => {
-    const res = await tx.employee.updateMany({ where: { id, version: input.version }, data: { exitDate: dateOnly(input.exitDate), exitReason: input.reason.trim(), status: "notice", version: { increment: 1 } } });
+    const res = await tx.employee.updateMany({
+      where: { id, version: input.version },
+      data: {
+        exitDate: dateOnly(input.exitDate),
+        exitReason: input.reason.trim(),
+        status: "notice",
+        version: { increment: 1 },
+      },
+    });
     if (res.count === 0) throw new ConflictError();
-    await writeAudit(tx, { actor, action: "employee.exit_set", entityType: ENTITY, entityId: id, sensitivity: "hr", after: { exitDate: input.exitDate } });
-    await emitEvent(tx, { type: "employee.exit_set", entityType: ENTITY, entityId: id, actor, payload: { exitDate: input.exitDate } });
+    await writeAudit(tx, {
+      actor,
+      action: "employee.exit_set",
+      entityType: ENTITY,
+      entityId: id,
+      sensitivity: "hr",
+      after: { exitDate: input.exitDate },
+    });
+    await emitEvent(tx, {
+      type: "employee.exit_set",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { exitDate: input.exitDate },
+    });
     return tx.employee.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -306,8 +475,19 @@ export async function setExitDate(actor: Actor, id: string, input: { exitDate: s
 export async function employeeOptions(actor: Actor) {
   await requireArea(actor, "hr", "limited", { action: "employee.options", entityType: ENTITY });
   const [employees, users] = await Promise.all([
-    prisma.employee.findMany({ where: { status: { not: "exited" } }, select: { id: true, fullName: true, empNo: true }, orderBy: { fullName: "asc" } }),
-    prisma.user.findMany({ where: { status: "active", employee: null }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }),
+    prisma.employee.findMany({
+      where: { status: { not: "exited" } },
+      select: { id: true, fullName: true, empNo: true },
+      orderBy: { fullName: "asc" },
+    }),
+    prisma.user.findMany({
+      where: { status: "active", employee: null },
+      select: { id: true, name: true, email: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
-  return { employees: employees.map((e) => ({ id: e.id, name: `${e.fullName} (${e.empNo})` })), users: users.map((u) => ({ id: u.id, name: `${u.name} — ${u.email}` })) };
+  return {
+    employees: employees.map((e) => ({ id: e.id, name: `${e.fullName} (${e.empNo})` })),
+    users: users.map((u) => ({ id: u.id, name: `${u.name} — ${u.email}` })),
+  };
 }

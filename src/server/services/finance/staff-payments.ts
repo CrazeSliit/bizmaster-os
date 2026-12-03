@@ -34,8 +34,18 @@ const ENTITY = "StaffPayment";
 const LINK = "/command?tab=finance";
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export const PAY_TYPE_LABELS: Record<StaffPaymentType, string> = { commission: "Commission", incentive: "Incentive", bonus: "Bonus" };
-export const PAY_STATUS_LABELS: Record<string, string> = { pending_finance: "Waiting for Finance", pending_owner: "Waiting for the CEO", approved: "Approved, not paid", paid: "Paid", rejected: "Rejected" };
+export const PAY_TYPE_LABELS: Record<StaffPaymentType, string> = {
+  commission: "Commission",
+  incentive: "Incentive",
+  bonus: "Bonus",
+};
+export const PAY_STATUS_LABELS: Record<string, string> = {
+  pending_finance: "Waiting for Finance",
+  pending_owner: "Waiting for the CEO",
+  approved: "Approved, not paid",
+  paid: "Paid",
+  rejected: "Rejected",
+};
 
 export const amountOf = (p: Pick<StaffPayment, "amountEncrypted">): Decimal => dec(decryptField(p.amountEncrypted));
 
@@ -53,15 +63,29 @@ async function finance(actor: Actor): Promise<UserActor> {
 }
 
 async function refuse(user: UserActor, action: string, id: string, reason: string): Promise<never> {
-  await writeAudit(prisma, { actor: user, action, entityType: ENTITY, entityId: id, outcome: "denied", sensitivity: "hr", meta: { reason } });
+  await writeAudit(prisma, {
+    actor: user,
+    action,
+    entityType: ENTITY,
+    entityId: id,
+    outcome: "denied",
+    sensitivity: "hr",
+    meta: { reason },
+  });
   throw new ForbiddenError(reason);
 }
 
-const userIsOwner = async (userId: string) => !!(await prisma.roleAssignment.findFirst({ where: { userId, role: { key: "owner" } }, select: { id: true } }));
+const userIsOwner = async (userId: string) =>
+  !!(await prisma.roleAssignment.findFirst({ where: { userId, role: { key: "owner" } }, select: { id: true } }));
 
 /** Someone who may take the next step: a Finance person who isn't involved, otherwise an Owner who isn't. */
 async function nextPerson(tx: Tx, step: "finance" | "owner", exclude: string[]): Promise<string | null> {
-  const find = (key: string) => tx.user.findFirst({ where: { status: "active", id: { notIn: exclude }, roles: { some: { role: { key } } } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+  const find = (key: string) =>
+    tx.user.findFirst({
+      where: { status: "active", id: { notIn: exclude }, roles: { some: { role: { key } } } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
   const person = step === "finance" ? ((await find("finance")) ?? (await find("owner"))) : await find("owner");
   return person?.id ?? null;
 }
@@ -69,7 +93,16 @@ async function nextPerson(tx: Tx, step: "finance" | "owner", exclude: string[]):
 async function remind(tx: Tx, p: { id: string; version: number }, ownerId: string, title: string, now: Date) {
   const cal = await loadCalendar(tx);
   // No name, type or amount: tasks are visible to people who may not see pay.
-  await createSystemTask(tx, { sourceKey: `staff-payment:${p.id}:${p.version}`, source: "finance", title, ownerId, dueAt: addWorkingDays(now, 2, cal), relatedEntityType: ENTITY, relatedEntityId: p.id, link: LINK });
+  await createSystemTask(tx, {
+    sourceKey: `staff-payment:${p.id}:${p.version}`,
+    source: "finance",
+    title,
+    ownerId,
+    dueAt: addWorkingDays(now, 2, cal),
+    relatedEntityType: ENTITY,
+    relatedEntityId: p.id,
+    link: LINK,
+  });
 }
 
 export const staffPaymentInput = z.object({
@@ -87,41 +120,88 @@ type Payee = { employeeId: string; partnerId: null } | { employeeId: null; partn
 
 /** Sum of the live (not rejected) entries of one payee, type and month. */
 async function liveTotal(db: Tx | typeof prisma, who: Payee, type: StaffPaymentType, month: string): Promise<Decimal> {
-  const rows = await db.staffPayment.findMany({ where: { ...who, type, month, status: { not: "rejected" } }, select: { amountEncrypted: true } });
+  const rows = await db.staffPayment.findMany({
+    where: { ...who, type, month, status: { not: "rejected" } },
+    select: { amountEncrypted: true },
+  });
   return rows.reduce((t, r) => t.plus(amountOf(r)), dec(0));
 }
 
 export async function createStaffPayment(actor: Actor, raw: z.input<typeof staffPaymentInput>, now: Date = new Date()) {
   const user = await finance(actor);
   const p = staffPaymentInput.safeParse(raw);
-  if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid entry", Object.fromEntries(p.error.issues.map((i) => [i.path.join(".") || "_", i.message])));
+  if (!p.success)
+    throw new ValidationError(
+      p.error.issues[0]?.message ?? "Invalid entry",
+      Object.fromEntries(p.error.issues.map((i) => [i.path.join(".") || "_", i.message])),
+    );
   const input = p.data;
   const amount = dec(input.amount);
-  if (input.reason.toLowerCase().startsWith(AUTO_REASON.toLowerCase())) throw new ValidationError("That reason is kept for the system's own entries. Write your own.", { reason: "Write your own" });
-  if (!input.employeeId === !input.partnerId) throw new ValidationError("Choose the person or the partner.", { employeeId: "Required" });
-  const who: Payee = input.partnerId ? { employeeId: null, partnerId: input.partnerId } : { employeeId: input.employeeId!, partnerId: null };
-  if (who.partnerId && input.type === "commission") throw new ValidationError("Partner commission comes from the partner ledger.", { type: "Not for partners" });
+  if (input.reason.toLowerCase().startsWith(AUTO_REASON.toLowerCase()))
+    throw new ValidationError("That reason is kept for the system's own entries. Write your own.", {
+      reason: "Write your own",
+    });
+  if (!input.employeeId === !input.partnerId)
+    throw new ValidationError("Choose the person or the partner.", { employeeId: "Required" });
+  const who: Payee = input.partnerId
+    ? { employeeId: null, partnerId: input.partnerId }
+    : { employeeId: input.employeeId!, partnerId: null };
+  if (who.partnerId && input.type === "commission")
+    throw new ValidationError("Partner commission comes from the partner ledger.", { type: "Not for partners" });
   const corrects = input.correctsId ? await prisma.staffPayment.findUnique({ where: { id: input.correctsId } }) : null;
   if (input.correctsId && !corrects) throw new NotFoundError("The entry to correct was not found.");
-  if (corrects && (corrects.employeeId !== who.employeeId || corrects.partnerId !== who.partnerId || corrects.type !== input.type || corrects.month !== input.month)) throw new ValidationError("A correction must be for the same person, type and month.");
-  if (corrects && !["approved", "paid"].includes(corrects.status)) throw new ValidationError("Only an approved or paid entry can be corrected; reject a waiting one instead.");
-  if (amount.isZero() || (!corrects && amount.lt(0))) throw new ValidationError("Enter an amount above zero.", { amount: "Invalid" });
-  const employee = who.employeeId ? await prisma.employee.findFirst({ where: { id: who.employeeId, status: { not: "candidate" } }, select: { joinDate: true, userId: true } }) : null;
-  const known = who.partnerId ? await prisma.partner.findUnique({ where: { id: who.partnerId }, select: { id: true } }) : employee;
+  if (
+    corrects &&
+    (corrects.employeeId !== who.employeeId ||
+      corrects.partnerId !== who.partnerId ||
+      corrects.type !== input.type ||
+      corrects.month !== input.month)
+  )
+    throw new ValidationError("A correction must be for the same person, type and month.");
+  if (corrects && !["approved", "paid"].includes(corrects.status))
+    throw new ValidationError("Only an approved or paid entry can be corrected; reject a waiting one instead.");
+  if (amount.isZero() || (!corrects && amount.lt(0)))
+    throw new ValidationError("Enter an amount above zero.", { amount: "Invalid" });
+  const employee = who.employeeId
+    ? await prisma.employee.findFirst({
+        where: { id: who.employeeId, status: { not: "candidate" } },
+        select: { joinDate: true, userId: true },
+      })
+    : null;
+  const known = who.partnerId
+    ? await prisma.partner.findUnique({ where: { id: who.partnerId }, select: { id: true } })
+    : employee;
   if (!known) throw new ValidationError("Choose a person or partner from the list.", { employeeId: "Not found" });
-  if (employee && input.month < employee.joinDate.toISOString().slice(0, 7)) throw new ValidationError("This person hadn't joined in that month.", { month: "Too early" });
-  if (input.month > toDateKey(now, TIME_ZONE).slice(0, 7)) throw new ValidationError("The month hasn't started yet.", { month: "Too late" });
+  if (employee && input.month < employee.joinDate.toISOString().slice(0, 7))
+    throw new ValidationError("This person hadn't joined in that month.", { month: "Too early" });
+  if (input.month > toDateKey(now, TIME_ZONE).slice(0, 7))
+    throw new ValidationError("The month hasn't started yet.", { month: "Too late" });
   await assertPeriodOpen(prisma, dateOnly(`${input.month}-01`));
   const { approvalLimit } = await getSetting(prisma, "finance.staffPay");
 
   return prisma.$transaction(async (tx) => {
     // One writer per person and month at a time, so two submits can't both pass the checks below.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`staff-payment:${who.employeeId ?? who.partnerId}:${input.month}`}))`;
-    const same = await tx.staffPayment.findMany({ where: { ...who, type: input.type, month: input.month, reason: input.reason, status: { not: "rejected" }, correctsId: corrects?.id ?? null }, select: { amountEncrypted: true } });
-    if (same.some((s) => amountOf(s).eq(amount))) throw new ValidationError("The same entry already exists for this person and month. Change the reason if it really is a second one.");
-    if (amount.lt(0) && (await liveTotal(tx, who, input.type, input.month)).plus(amount).lt(0)) throw new ValidationError("The correction is larger than what was entered.", { amount: "Too large" });
+    const same = await tx.staffPayment.findMany({
+      where: {
+        ...who,
+        type: input.type,
+        month: input.month,
+        reason: input.reason,
+        status: { not: "rejected" },
+        correctsId: corrects?.id ?? null,
+      },
+      select: { amountEncrypted: true },
+    });
+    if (same.some((s) => amountOf(s).eq(amount)))
+      throw new ValidationError(
+        "The same entry already exists for this person and month. Change the reason if it really is a second one.",
+      );
+    if (amount.lt(0) && (await liveTotal(tx, who, input.type, input.month)).plus(amount).lt(0))
+      throw new ValidationError("The correction is larger than what was entered.", { amount: "Too large" });
     const reviewer = await nextPerson(tx, "finance", [user.userId, ...(employee?.userId ? [employee.userId] : [])]);
-    if (!reviewer) throw new ValidationError("Nobody else can approve this entry. Add a second Finance person or Owner first.");
+    if (!reviewer)
+      throw new ValidationError("Nobody else can approve this entry. Add a second Finance person or Owner first.");
     const cal = await loadCalendar(tx);
     const row = await tx.staffPayment.create({
       data: {
@@ -139,8 +219,28 @@ export async function createStaffPayment(actor: Actor, raw: z.input<typeof staff
       },
     });
     await remind(tx, row, reviewer, "A pay entry is waiting for your approval", now);
-    await writeAudit(tx, { actor, action: "staff_payment.create", entityType: ENTITY, entityId: row.id, sensitivity: "hr", after: { employeeId: row.employeeId, partnerId: row.partnerId, type: row.type, month: row.month, ownerRequired: row.ownerRequired, correctsId: row.correctsId } });
-    await emitEvent(tx, { type: "staff_payment.created", entityType: ENTITY, entityId: row.id, actor, payload: { month: row.month } });
+    await writeAudit(tx, {
+      actor,
+      action: "staff_payment.create",
+      entityType: ENTITY,
+      entityId: row.id,
+      sensitivity: "hr",
+      after: {
+        employeeId: row.employeeId,
+        partnerId: row.partnerId,
+        type: row.type,
+        month: row.month,
+        ownerRequired: row.ownerRequired,
+        correctsId: row.correctsId,
+      },
+    });
+    await emitEvent(tx, {
+      type: "staff_payment.created",
+      entityType: ENTITY,
+      entityId: row.id,
+      actor,
+      payload: { month: row.month },
+    });
     return row;
   });
 }
@@ -151,13 +251,34 @@ export async function createStaffPayment(actor: Actor, raw: z.input<typeof staff
  * someone else approves it (and an Owner who recorded it has given the CEO's agreement, as for any entry an
  * Owner makes). Nothing is approved or paid here (P-4).
  */
-export async function createAutomaticCommissionTx(tx: Tx, input: { employeeId: string; employeeUserId: string | null; month: string; amount: Decimal; reason: string; madeById: string; approvalLimit: number }, now: Date) {
+export async function createAutomaticCommissionTx(
+  tx: Tx,
+  input: {
+    employeeId: string;
+    employeeUserId: string | null;
+    month: string;
+    amount: Decimal;
+    reason: string;
+    madeById: string;
+    approvalLimit: number;
+  },
+  now: Date,
+) {
   const reason = `${AUTO_REASON} ${input.reason}`.slice(0, 300);
   const who = { employeeId: input.employeeId, partnerId: null };
   // The same entry is made once, however often the payment's event is handled.
-  if (await tx.staffPayment.findFirst({ where: { ...who, type: "commission", month: input.month, reason }, select: { id: true } })) return null;
+  if (
+    await tx.staffPayment.findFirst({
+      where: { ...who, type: "commission", month: input.month, reason },
+      select: { id: true },
+    })
+  )
+    return null;
   const exclude = [input.madeById, ...(input.employeeUserId ? [input.employeeUserId] : [])];
-  const reviewer = (await nextPerson(tx, "finance", exclude)) ?? (await nextPerson(tx, "owner", input.employeeUserId ? [input.employeeUserId] : [])) ?? input.madeById;
+  const reviewer =
+    (await nextPerson(tx, "finance", exclude)) ??
+    (await nextPerson(tx, "owner", input.employeeUserId ? [input.employeeUserId] : [])) ??
+    input.madeById;
   const cal = await loadCalendar(tx);
   const row = await tx.staffPayment.create({
     data: {
@@ -174,13 +295,35 @@ export async function createAutomaticCommissionTx(tx: Tx, input: { employeeId: s
     },
   });
   await remind(tx, row, reviewer, "A pay entry is waiting for your approval", now);
-  await writeAudit(tx, { actor: systemActor("finance.commission"), action: "staff_payment.create", entityType: ENTITY, entityId: row.id, sensitivity: "hr", after: { employeeId: row.employeeId, type: row.type, month: row.month, ownerRequired: row.ownerRequired, automatic: true } });
-  await emitEvent(tx, { type: "staff_payment.created", entityType: ENTITY, entityId: row.id, actor: systemActor("finance.commission"), payload: { month: row.month } });
+  await writeAudit(tx, {
+    actor: systemActor("finance.commission"),
+    action: "staff_payment.create",
+    entityType: ENTITY,
+    entityId: row.id,
+    sensitivity: "hr",
+    after: {
+      employeeId: row.employeeId,
+      type: row.type,
+      month: row.month,
+      ownerRequired: row.ownerRequired,
+      automatic: true,
+    },
+  });
+  await emitEvent(tx, {
+    type: "staff_payment.created",
+    entityType: ENTITY,
+    entityId: row.id,
+    actor: systemActor("finance.commission"),
+    payload: { month: row.month },
+  });
   return row;
 }
 
 async function load(id: string) {
-  const row = await prisma.staffPayment.findUnique({ where: { id }, include: { employee: { select: { userId: true } } } });
+  const row = await prisma.staffPayment.findUnique({
+    where: { id },
+    include: { employee: { select: { userId: true } } },
+  });
   if (!row) throw new NotFoundError("Pay entry not found.");
   return row;
 }
@@ -189,7 +332,8 @@ async function load(id: string) {
 async function requireDecider(actor: Actor, id: string, action: string) {
   const user = await finance(actor);
   const row = await load(id);
-  if (row.status !== "pending_finance" && row.status !== "pending_owner") throw new ValidationError(`This entry is already ${PAY_STATUS_LABELS[row.status].toLowerCase()}.`);
+  if (row.status !== "pending_finance" && row.status !== "pending_owner")
+    throw new ValidationError(`This entry is already ${PAY_STATUS_LABELS[row.status].toLowerCase()}.`);
   if (row.createdById === user.userId) return refuse(user, action, id, "You can't approve an entry you made.");
   if (row.employee?.userId === user.userId) return refuse(user, action, id, "You can't approve your own pay.");
   if (row.status === "pending_owner" && !user.isOwner) return refuse(user, action, id, "This entry needs the CEO.");
@@ -205,7 +349,10 @@ export async function approveStaffPayment(actor: Actor, id: string, version: num
   return prisma.$transaction(async (tx) => {
     const next = ownerDone ? "approved" : "pending_owner";
     const exclude = [row.createdById, user.userId, ...(row.employee?.userId ? [row.employee.userId] : [])];
-    const to = next === "pending_owner" ? await nextPerson(tx, "owner", exclude) : ((await nextPerson(tx, "finance", row.employee?.userId ? [row.employee.userId] : [])) ?? user.userId);
+    const to =
+      next === "pending_owner"
+        ? await nextPerson(tx, "owner", exclude)
+        : ((await nextPerson(tx, "finance", row.employee?.userId ? [row.employee.userId] : [])) ?? user.userId);
     if (!to) throw new ValidationError("No Owner can approve this entry. Add a second Owner first.");
     const cal = await loadCalendar(tx);
     const res = await tx.staffPayment.updateMany({
@@ -222,45 +369,129 @@ export async function approveStaffPayment(actor: Actor, id: string, version: num
     });
     if (res.count === 0) throw new ConflictError();
     await closeTasksFor(tx, ENTITY, id, "done", now);
-    await remind(tx, { id, version: version + 1 }, to, next === "approved" ? "An approved pay entry is ready to pay" : "A pay entry needs the CEO's approval", now);
-    await writeAudit(tx, { actor, action: "staff_payment.approve", entityType: ENTITY, entityId: id, sensitivity: "hr", before: { status: row.status }, after: { status: next } });
-    await emitEvent(tx, { type: "staff_payment.approved", entityType: ENTITY, entityId: id, actor, payload: { status: next } });
+    await remind(
+      tx,
+      { id, version: version + 1 },
+      to,
+      next === "approved" ? "An approved pay entry is ready to pay" : "A pay entry needs the CEO's approval",
+      now,
+    );
+    await writeAudit(tx, {
+      actor,
+      action: "staff_payment.approve",
+      entityType: ENTITY,
+      entityId: id,
+      sensitivity: "hr",
+      before: { status: row.status },
+      after: { status: next },
+    });
+    await emitEvent(tx, {
+      type: "staff_payment.approved",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { status: next },
+    });
     return next;
   });
 }
 
 /** The person whose turn it is rejects with a reason; the maker may also withdraw their own waiting entry. */
-export async function rejectStaffPayment(actor: Actor, id: string, input: { reason: string; version: number }, now: Date = new Date()) {
+export async function rejectStaffPayment(
+  actor: Actor,
+  id: string,
+  input: { reason: string; version: number },
+  now: Date = new Date(),
+) {
   const user = await finance(actor);
   const row = await load(id);
   if (row.createdById !== user.userId) await requireDecider(actor, id, "staff_payment.reject");
-  else if (row.status !== "pending_finance" && row.status !== "pending_owner") throw new ValidationError("Only a waiting entry can be withdrawn.");
+  else if (row.status !== "pending_finance" && row.status !== "pending_owner")
+    throw new ValidationError("Only a waiting entry can be withdrawn.");
   const reason = input.reason.trim();
   if (reason.length < 5) throw new ValidationError("Give the reason (at least 5 characters).", { reason: "Required" });
   await prisma.$transaction(async (tx) => {
-    const res = await tx.staffPayment.updateMany({ where: { id, version: input.version, status: row.status }, data: { status: "rejected", rejectedById: user.userId, rejectedAt: now, rejectReason: reason.slice(0, 300), ownerId: null, nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+    const res = await tx.staffPayment.updateMany({
+      where: { id, version: input.version, status: row.status },
+      data: {
+        status: "rejected",
+        rejectedById: user.userId,
+        rejectedAt: now,
+        rejectReason: reason.slice(0, 300),
+        ownerId: null,
+        nextAction: null,
+        nextActionDueAt: null,
+        version: { increment: 1 },
+      },
+    });
     if (res.count === 0) throw new ConflictError();
     await closeTasksFor(tx, ENTITY, id, "cancelled", now);
-    await writeAudit(tx, { actor, action: row.createdById === user.userId ? "staff_payment.withdraw" : "staff_payment.reject", entityType: ENTITY, entityId: id, sensitivity: "hr", before: { status: row.status }, after: { status: "rejected" }, meta: { reason } });
+    await writeAudit(tx, {
+      actor,
+      action: row.createdById === user.userId ? "staff_payment.withdraw" : "staff_payment.reject",
+      entityType: ENTITY,
+      entityId: id,
+      sensitivity: "hr",
+      before: { status: row.status },
+      after: { status: "rejected" },
+      meta: { reason },
+    });
     await emitEvent(tx, { type: "staff_payment.rejected", entityType: ENTITY, entityId: id, actor, payload: {} });
   });
 }
 
 /** Finance records that it was paid, with the payroll run or as a payout. Nothing here moves money. */
-export async function markStaffPaymentPaid(actor: Actor, id: string, input: { paidOn: string; via: string; version: number }, now: Date = new Date()) {
+export async function markStaffPaymentPaid(
+  actor: Actor,
+  id: string,
+  input: { paidOn: string; via: string; version: number },
+  now: Date = new Date(),
+) {
   const user = await finance(actor);
   requireStepUp(user, now);
   const row = await load(id);
-  if (row.status !== "approved") throw new ValidationError(`Only an approved entry can be paid; this one is ${PAY_STATUS_LABELS[row.status].toLowerCase()}.`);
-  if (row.employee?.userId === user.userId) return refuse(user, "staff_payment.pay", id, "Someone else must record your own pay.");
-  if (input.via !== "payroll" && input.via !== "payout") throw new ValidationError("Choose payroll run or payout.", { via: "Required" });
-  if (!isDateKey(input.paidOn) || input.paidOn > toDateKey(now, TIME_ZONE)) throw new ValidationError("Enter the date it was paid.", { paidOn: "Invalid" });
+  if (row.status !== "approved")
+    throw new ValidationError(
+      `Only an approved entry can be paid; this one is ${PAY_STATUS_LABELS[row.status].toLowerCase()}.`,
+    );
+  if (row.employee?.userId === user.userId)
+    return refuse(user, "staff_payment.pay", id, "Someone else must record your own pay.");
+  if (input.via !== "payroll" && input.via !== "payout")
+    throw new ValidationError("Choose payroll run or payout.", { via: "Required" });
+  if (!isDateKey(input.paidOn) || input.paidOn > toDateKey(now, TIME_ZONE))
+    throw new ValidationError("Enter the date it was paid.", { paidOn: "Invalid" });
   await assertPeriodOpen(prisma, dateOnly(input.paidOn));
   await prisma.$transaction(async (tx) => {
-    const res = await tx.staffPayment.updateMany({ where: { id, version: input.version, status: "approved" }, data: { status: "paid", paidOn: dateOnly(input.paidOn), paidVia: input.via, paidById: user.userId, ownerId: null, nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+    const res = await tx.staffPayment.updateMany({
+      where: { id, version: input.version, status: "approved" },
+      data: {
+        status: "paid",
+        paidOn: dateOnly(input.paidOn),
+        paidVia: input.via,
+        paidById: user.userId,
+        ownerId: null,
+        nextAction: null,
+        nextActionDueAt: null,
+        version: { increment: 1 },
+      },
+    });
     if (res.count === 0) throw new ConflictError();
     await closeTasksFor(tx, ENTITY, id, "done", now);
-    await writeAudit(tx, { actor, action: "staff_payment.pay", entityType: ENTITY, entityId: id, sensitivity: "hr", before: { status: "approved" }, after: { status: "paid", paidOn: input.paidOn, via: input.via } });
-    await emitEvent(tx, { type: "staff_payment.paid", entityType: ENTITY, entityId: id, actor, payload: { paidOn: input.paidOn } });
+    await writeAudit(tx, {
+      actor,
+      action: "staff_payment.pay",
+      entityType: ENTITY,
+      entityId: id,
+      sensitivity: "hr",
+      before: { status: "approved" },
+      after: { status: "paid", paidOn: input.paidOn, via: input.via },
+    });
+    await emitEvent(tx, {
+      type: "staff_payment.paid",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { paidOn: input.paidOn },
+    });
   });
 }

@@ -14,7 +14,11 @@ import { periodContaining, shiftPeriod, type Period } from "@/lib/periods";
 import { kpiValue } from "@/server/kpi/cached";
 
 async function upsert(db: Db, key: string, period: string, value: Prisma.Decimal, now: Date) {
-  await db.kpiSnapshot.upsert({ where: { key_period: { key, period } }, create: { key, period, value, computedAt: now }, update: { value, computedAt: now } });
+  await db.kpiSnapshot.upsert({
+    where: { key_period: { key, period } },
+    create: { key, period, value, computedAt: now },
+    update: { value, computedAt: now },
+  });
 }
 
 export async function snapshotKpis(now: Date = new Date(), db: Db = prisma): Promise<{ stored: number }> {
@@ -46,7 +50,12 @@ export async function readKpi(actor: Actor, key: string, period: Period, now: Da
 }
 
 /** KPIs this person may see, computed for one period (dashboards). */
-export async function readKpis(actor: Actor, keys: string[], period: Period, now: Date = new Date()): Promise<{ kpi: KpiDef; value: Prisma.Decimal | null }[]> {
+export async function readKpis(
+  actor: Actor,
+  keys: string[],
+  period: Period,
+  now: Date = new Date(),
+): Promise<{ kpi: KpiDef; value: Prisma.Decimal | null }[]> {
   const user = await requireHuman(actor, { action: "kpi.read", entityType: "Kpi" });
   // Access first, then every visible KPI at once (each is its own small set of queries).
   const visible = keys.map(getKpi).filter((k) => hasArea(user, k.area, "limited"));
@@ -54,7 +63,11 @@ export async function readKpis(actor: Actor, keys: string[], period: Period, now
 }
 
 /** The last `weeks` weekly snapshots of a stock KPI, oldest first (missing weeks are null). */
-export async function weeklyTrend(key: string, weeks: number, now: Date = new Date()): Promise<{ period: string; value: number | null }[]> {
+export async function weeklyTrend(
+  key: string,
+  weeks: number,
+  now: Date = new Date(),
+): Promise<{ period: string; value: number | null }[]> {
   const periods: Period[] = [];
   let p = periodContaining("week", now);
   for (let i = 0; i < weeks; i++) {

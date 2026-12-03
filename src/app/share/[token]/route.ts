@@ -4,7 +4,11 @@ import { logger } from "@/server/logger";
 
 export const dynamic = "force-dynamic";
 
-const gone = (text: string, status: number) => new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+const gone = (text: string, status: number) =>
+  new Response(text, {
+    status,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+  });
 
 /** E-93: a client opens the proposal or invoice we sent them, from a signed, expiring link — no sign-in. */
 export async function GET(_req: Request, { params }: { params: Promise<{ token: string }> }) {

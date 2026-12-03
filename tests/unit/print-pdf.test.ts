@@ -18,7 +18,11 @@ interface FakeElement {
 }
 
 /** The few browser objects the helper touches (the unit project runs in Node). */
-function browser({ pdfViewer = true, touchOnly = false, print = () => {} }: { pdfViewer?: boolean; touchOnly?: boolean; print?: () => void } = {}) {
+function browser({
+  pdfViewer = true,
+  touchOnly = false,
+  print = () => {},
+}: { pdfViewer?: boolean; touchOnly?: boolean; print?: () => void } = {}) {
   const saved: string[] = [];
   const frames: FakeElement[] = [];
   const doc = {

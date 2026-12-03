@@ -24,12 +24,19 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   exited: { label: "Left", tone: "neutral" },
 };
 
-export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ view?: string; q?: string }> }) {
+export default async function EmployeesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; q?: string }>;
+}) {
   const actor = await requirePage("app", "hr.employees");
   const sp = await searchParams;
   const view = sp.view === "exited" ? "exited" : sp.view === "all" ? "all" : "current";
   const full = actor.access.hr === "full";
-  const [rows, options] = await Promise.all([listEmployees(actor, { view, q: sp.q }), full ? employeeOptions(actor) : Promise.resolve(null)]);
+  const [rows, options] = await Promise.all([
+    listEmployees(actor, { view, q: sp.q }),
+    full ? employeeOptions(actor) : Promise.resolve(null),
+  ]);
   const { route } = getRoute("hr.employees");
   return (
     <>
@@ -37,7 +44,9 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {options && (
           <Disclosure title="Add an employee" icon="plus">
-            <p className="mb-4 text-sm text-muted-foreground">The onboarding checklist (before day 1, day 1, week 1) becomes tasks with owners and due dates (HR-S1).</p>
+            <p className="mb-4 text-sm text-muted-foreground">
+              The onboarding checklist (before day 1, day 1, week 1) becomes tasks with owners and due dates (HR-S1).
+            </p>
             <EmployeeForm managers={options.employees} users={options.users} />
           </Disclosure>
         )}

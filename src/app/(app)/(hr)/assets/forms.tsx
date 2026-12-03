@@ -79,7 +79,21 @@ export function AssetForm({ vendors }: { vendors: Option[] }) {
   );
 }
 
-export function AssetStep({ id, step, label, variant = "outline", version, children }: { id: string; step: string; label: string; variant?: Variant; version?: number; children?: React.ReactNode }) {
+export function AssetStep({
+  id,
+  step,
+  label,
+  variant = "outline",
+  version,
+  children,
+}: {
+  id: string;
+  step: string;
+  label: string;
+  variant?: Variant;
+  version?: number;
+  children?: React.ReactNode;
+}) {
   return (
     <ActionForm action={assetAction} aria-label={label}>
       <input type="hidden" name="id" value={id} />
@@ -144,7 +158,26 @@ export function LossForm({ id }: { id: string }) {
   );
 }
 
-export function VendorForm({ users, values }: { users: Option[]; values?: { id: string; version: number; name: string; serviceProvided: string; paymentTerms: string; contractUrl: string; contractExpiry: string; ownerId: string; notes: string; contactName: string; contactEmail: string; contactPhone: string } }) {
+export function VendorForm({
+  users,
+  values,
+}: {
+  users: Option[];
+  values?: {
+    id: string;
+    version: number;
+    name: string;
+    serviceProvided: string;
+    paymentTerms: string;
+    contractUrl: string;
+    contractExpiry: string;
+    ownerId: string;
+    notes: string;
+    contactName: string;
+    contactEmail: string;
+    contactPhone: string;
+  };
+}) {
   const p = values ? `vd-${values.id}` : "nv";
   return (
     <ActionForm action={vendorAction} resetOnSuccess={!values} aria-label={values ? "Edit vendor" : "Add a vendor"}>
@@ -162,7 +195,13 @@ export function VendorForm({ users, values }: { users: Option[]; values?: { id: 
               <Input id={`${p}-name`} name="name" defaultValue={values?.name} required maxLength={160} />
             </Field>
             <Field label="Provides" htmlFor={`${p}-svc`}>
-              <Input id={`${p}-svc`} name="serviceProvided" defaultValue={values?.serviceProvided} required maxLength={200} />
+              <Input
+                id={`${p}-svc`}
+                name="serviceProvided"
+                defaultValue={values?.serviceProvided}
+                required
+                maxLength={200}
+              />
             </Field>
             <Field label="Payment terms" htmlFor={`${p}-terms`}>
               <Input id={`${p}-terms`} name="paymentTerms" defaultValue={values?.paymentTerms} maxLength={120} />
@@ -200,7 +239,19 @@ export function VendorForm({ users, values }: { users: Option[]; values?: { id: 
   );
 }
 
-export function VendorStep({ id, step, label, variant = "outline", children }: { id: string; step: string; label: string; variant?: Variant; children?: React.ReactNode }) {
+export function VendorStep({
+  id,
+  step,
+  label,
+  variant = "outline",
+  children,
+}: {
+  id: string;
+  step: string;
+  label: string;
+  variant?: Variant;
+  children?: React.ReactNode;
+}) {
   return (
     <ActionForm action={vendorAction} aria-label={label}>
       <input type="hidden" name="step" value={step} />

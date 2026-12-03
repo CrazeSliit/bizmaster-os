@@ -29,11 +29,18 @@ const VIEWS: { key: InvoiceView; label: string }[] = [
   { key: "all", label: "All" },
 ];
 
-export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; company?: string }> }) {
+export default async function InvoicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; q?: string; company?: string }>;
+}) {
   const actor = await requirePage("app", "finance.invoices");
   const sp = await searchParams;
   const view = VIEWS.find((v) => v.key === sp.view)?.key ?? (sp.company ? "all" : "outstanding");
-  const [rows, options] = await Promise.all([listInvoices(actor, { view, q: sp.q, companyId: sp.company }), invoiceFormOptions(actor)]);
+  const [rows, options] = await Promise.all([
+    listInvoices(actor, { view, q: sp.q, companyId: sp.company }),
+    invoiceFormOptions(actor),
+  ]);
   const { route } = getRoute("finance.invoices");
   const today = toDateKey(new Date(), TIME_ZONE);
   const qs = (v: string) => `/finance/invoices?view=${v}${sp.company ? `&company=${sp.company}` : ""}`;
@@ -41,19 +48,52 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader eyebrow="Finance · Ch.05" title={route.label} description={route.purpose} icon="receipt" accent="finance" />
+      <PageHeader
+        eyebrow="Finance · Ch.05"
+        title={route.label}
+        description={route.purpose}
+        icon="receipt"
+        accent="finance"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Disclosure title="New invoice" icon="plus">
-          <p className="mb-4 text-sm text-muted-foreground">Deal, milestone and client-renewal invoices are drafted automatically — use this for anything else.</p>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Deal, milestone and client-renewal invoices are drafted automatically — use this for anything else.
+          </p>
           <InvoiceForm
             mode="create"
-            companies={options.companies.map((c) => ({ id: c.id, name: c.isClient ? c.name : `${c.name} (not yet a client)` }))}
-            catalog={options.catalog.map((c) => ({ id: c.id, name: c.name, unitPrice: c.unitPrice?.toString() ?? null, isRecurring: c.isRecurring }))}
-            taxRates={options.taxRates.map((t) => ({ id: t.id, name: `${t.name} (${t.ratePct.toString()}%)${t.verified ? "" : " · verify"}` }))}
-            values={{ companyId: sp.company ?? "", dueDate: addDaysToKey(today, options.settings.defaultDueDays), currency: "LKR", fxRate: "", discountPct: "0", scheduleLabel: "", paymentInstructions: options.settings.paymentInstructions, notes: "", lines: [] }}
+            companies={options.companies.map((c) => ({
+              id: c.id,
+              name: c.isClient ? c.name : `${c.name} (not yet a client)`,
+            }))}
+            catalog={options.catalog.map((c) => ({
+              id: c.id,
+              name: c.name,
+              unitPrice: c.unitPrice?.toString() ?? null,
+              isRecurring: c.isRecurring,
+            }))}
+            taxRates={options.taxRates.map((t) => ({
+              id: t.id,
+              name: `${t.name} (${t.ratePct.toString()}%)${t.verified ? "" : " · verify"}`,
+            }))}
+            values={{
+              companyId: sp.company ?? "",
+              dueDate: addDaysToKey(today, options.settings.defaultDueDays),
+              currency: "LKR",
+              fxRate: "",
+              discountPct: "0",
+              scheduleLabel: "",
+              paymentInstructions: options.settings.paymentInstructions,
+              notes: "",
+              lines: [],
+            }}
           />
         </Disclosure>
-        <LinkTabs label="Invoice views" current={view} items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: qs(v.key) }))} />
+        <LinkTabs
+          label="Invoice views"
+          current={view}
+          items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: qs(v.key) }))}
+        />
         <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search invoices">
           <input type="hidden" name="view" value={view} />
           {sp.company && <input type="hidden" name="company" value={sp.company} />}
@@ -73,7 +113,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           </p>
         )}
         {rows.length === 0 ? (
-          <EmptyState icon="receipt" title={view === "outstanding" ? "Nothing outstanding." : route.emptyState.title} nextAction={route.emptyState.nextAction} />
+          <EmptyState
+            icon="receipt"
+            title={view === "outstanding" ? "Nothing outstanding." : route.emptyState.title}
+            nextAction={route.emptyState.nextAction}
+          />
         ) : (
           <Card>
             <TableWrap label="Invoices">
@@ -104,7 +148,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                         <StatusBadge tone={INVOICE_STATUS[i.status].tone}>{INVOICE_STATUS[i.status].label}</StatusBadge>
                       </td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>{formatMoney(i.total, i.currency)}</td>
-                      <td className={`${td} whitespace-nowrap tabular-nums`}>{["void", "written_off", "draft", "ready"].includes(i.status) ? "—" : formatMoney(bal, i.currency)}</td>
+                      <td className={`${td} whitespace-nowrap tabular-nums`}>
+                        {["void", "written_off", "draft", "ready"].includes(i.status)
+                          ? "—"
+                          : formatMoney(bal, i.currency)}
+                      </td>
                       <td className={`${td} whitespace-nowrap`}>{formatDate(i.dueDate, "UTC")}</td>
                     </tr>
                   );

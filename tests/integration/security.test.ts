@@ -110,7 +110,9 @@ describe("SEC-S3 role changed from Finance to Sales → next request uses new pe
 
     const { actor: owner } = await userWithActor(["owner"], { verifiedAgoMs: 20 * 60_000 });
     await changeUserRoles(owner, target.id, ["finance"], target.version);
-    expect(await auditEntries({ action: "user.roles_change", entityId: target.id, outcome: "success" })).toHaveLength(1);
+    expect(await auditEntries({ action: "user.roles_change", entityId: target.id, outcome: "success" })).toHaveLength(
+      1,
+    );
   });
 });
 

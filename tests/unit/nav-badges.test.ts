@@ -22,6 +22,13 @@ describe("E-86 sidebar badges", () => {
   it("adds up the notifications of each module", () => {
     const crm = moduleOf("/crm");
     const finance = moduleOf("/finance/invoices");
-    expect(badgesFrom([{ link: "/crm/opportunities/a", count: 2 }, { link: "/crm/leads", count: 1 }, { link: "/finance/invoices/b", count: 4 }, { link: null, count: 9 }])).toEqual({ [crm]: 3, [finance]: 4 });
+    expect(
+      badgesFrom([
+        { link: "/crm/opportunities/a", count: 2 },
+        { link: "/crm/leads", count: 1 },
+        { link: "/finance/invoices/b", count: 4 },
+        { link: null, count: 9 },
+      ]),
+    ).toEqual({ [crm]: 3, [finance]: 4 });
   });
 });

@@ -47,7 +47,17 @@ function Options({ items, empty }: { items: Option[]; empty?: string }) {
 // ─── Leads (CRM-01, CRM-10, CRM-S10) ─────────────────────────────────────────
 
 /** `selfId`: a salesperson's own leads (E-73), so the owner starts as them and nothing is auto-assigned. */
-export function LeadForm({ users, sources, units, selfId }: { users: Option[]; sources: { key: string; label: string }[]; units: Option[]; selfId?: string }) {
+export function LeadForm({
+  users,
+  sources,
+  units,
+  selfId,
+}: {
+  users: Option[];
+  sources: { key: string; label: string }[];
+  units: Option[];
+  selfId?: string;
+}) {
   const [link, setLink] = useState<{ companyId?: string; contactId?: string; label: string } | null>(null);
   return (
     <ActionForm action={createLeadAction} aria-label="New lead">
@@ -55,7 +65,13 @@ export function LeadForm({ users, sources, units, selfId }: { users: Option[]; s
         const dups = (state?.data as { duplicates?: DuplicateHit[] } | undefined)?.duplicates;
         return (
           <>
-            {link && <input type="hidden" name={link.contactId ? "linkContactId" : "linkCompanyId"} value={link.contactId ?? link.companyId} />}
+            {link && (
+              <input
+                type="hidden"
+                name={link.contactId ? "linkContactId" : "linkCompanyId"}
+                value={link.contactId ?? link.companyId}
+              />
+            )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Company" htmlFor="lead-company" error={fieldError(state, "companyName")}>
                 <Input id="lead-company" name="companyName" required maxLength={200} />
@@ -66,7 +82,12 @@ export function LeadForm({ users, sources, units, selfId }: { users: Option[]; s
               <Field label="Position" htmlFor="lead-position" error={fieldError(state, "position")}>
                 <Input id="lead-position" name="position" required maxLength={120} />
               </Field>
-              <Field label="Phone" htmlFor="lead-phone" hint="+94 7X XXX XXXX — phone or email required" error={fieldError(state, "phone")}>
+              <Field
+                label="Phone"
+                htmlFor="lead-phone"
+                hint="+94 7X XXX XXXX — phone or email required"
+                error={fieldError(state, "phone")}
+              >
                 <Input id="lead-phone" name="phone" type="tel" maxLength={40} />
               </Field>
               <Field label="Email" htmlFor="lead-email" error={fieldError(state, "email")}>
@@ -89,7 +110,12 @@ export function LeadForm({ users, sources, units, selfId }: { users: Option[]; s
               hint="Tick every source that applies. The first one ticked (top of the list) is the main source — it decides auto-assignment and the reports."
               error={fieldError(state, "sourceKey")}
             />
-            <Field label="Referred by" htmlFor="lead-referred" hint="For a referral: the client, partner or colleague" error={fieldError(state, "referredBy")}>
+            <Field
+              label="Referred by"
+              htmlFor="lead-referred"
+              hint="For a referral: the client, partner or colleague"
+              error={fieldError(state, "referredBy")}
+            >
               <Input id="lead-referred" name="referredBy" maxLength={200} />
             </Field>
             <CheckboxGroup
@@ -112,7 +138,18 @@ export function LeadForm({ users, sources, units, selfId }: { users: Option[]; s
                         {d.contactName ? `${d.contactName} at ` : ""}
                         <strong>{d.companyName}</strong> ({d.kind.replace("_", " ")})
                       </span>
-                      <Button size="sm" variant="outline" type="button" onClick={() => setLink({ companyId: d.companyId, contactId: d.contactId, label: d.contactName ? `${d.contactName} · ${d.companyName}` : d.companyName })}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        type="button"
+                        onClick={() =>
+                          setLink({
+                            companyId: d.companyId,
+                            contactId: d.contactId,
+                            label: d.contactName ? `${d.contactName} · ${d.companyName}` : d.companyName,
+                          })
+                        }
+                      >
                         Link to it
                       </Button>
                     </li>
@@ -226,7 +263,16 @@ export function QualificationForm({
 }: {
   id: string;
   version: number;
-  values: { needKnown: boolean; needText: string; budgetKnown: boolean; budgetText: string; decisionMakerKnown: boolean; decisionMakerText: string; timelineKnown: boolean; timelineText: string };
+  values: {
+    needKnown: boolean;
+    needText: string;
+    budgetKnown: boolean;
+    budgetText: string;
+    decisionMakerKnown: boolean;
+    decisionMakerText: string;
+    timelineKnown: boolean;
+    timelineText: string;
+  };
 }) {
   const rows = [
     ["need", "Need"],
@@ -266,7 +312,21 @@ export function OpportunityFieldsForm({
 }: {
   id: string;
   version: number;
-  values: { title: string; requirement: string; potentialValue: string; currency: string; fxRate: string; expectedCloseDate: string; ownerId: string; nextAction: string; nextActionDueAt: string; type: string; businessUnitId: string; extraUnitIds: string[]; primaryContactId: string };
+  values: {
+    title: string;
+    requirement: string;
+    potentialValue: string;
+    currency: string;
+    fxRate: string;
+    expectedCloseDate: string;
+    ownerId: string;
+    nextAction: string;
+    nextActionDueAt: string;
+    type: string;
+    businessUnitId: string;
+    extraUnitIds: string[];
+    primaryContactId: string;
+  };
   users: Option[];
   units: Option[];
   contacts: Option[];
@@ -290,7 +350,12 @@ export function OpportunityFieldsForm({
             <Field label="Currency" htmlFor="o-cur">
               <Input id="o-cur" name="currency" defaultValue={values.currency} maxLength={3} className="uppercase" />
             </Field>
-            <Field label="Rate to LKR" htmlFor="o-fx" hint="Today's rate for USD etc." error={fieldError(state, "fxRate")}>
+            <Field
+              label="Rate to LKR"
+              htmlFor="o-fx"
+              hint="Today's rate for USD etc."
+              error={fieldError(state, "fxRate")}
+            >
               <Input id="o-fx" name="fxRate" inputMode="decimal" defaultValue={values.fxRate} />
             </Field>
             <Field label="Expected close" htmlFor="o-close">
@@ -329,7 +394,13 @@ export function OpportunityFieldsForm({
               <Input id="o-next" name="nextAction" defaultValue={values.nextAction} required maxLength={200} />
             </Field>
             <Field label="Due" htmlFor="o-due">
-              <Input id="o-due" name="nextActionDueAt" type="datetime-local" defaultValue={values.nextActionDueAt} required />
+              <Input
+                id="o-due"
+                name="nextActionDueAt"
+                type="datetime-local"
+                defaultValue={values.nextActionDueAt}
+                required
+              />
             </Field>
           </div>
           <div>
@@ -394,7 +465,11 @@ export function MissingChecklist({ items }: { items: { key: string; message: str
 function MissingList({ state }: { state: ActionState }) {
   const items = Object.entries(state.fieldErrors ?? {}).map(([key, message]) => ({ key, message }));
   return (
-    <Callout tone="danger" role="alert" title={`Not ready yet — ${items.length === 1 ? "this is" : `these ${items.length} are`} still missing:`}>
+    <Callout
+      tone="danger"
+      role="alert"
+      title={`Not ready yet — ${items.length === 1 ? "this is" : `these ${items.length} are`} still missing:`}
+    >
       <MissingChecklist items={items} />
     </Callout>
   );
@@ -404,7 +479,23 @@ function MissingList({ state }: { state: ActionState }) {
  * E-83: `lines` and `value` come from the proposal the client said yes to (`source`), so only differences are typed.
  * E-84: the win supplies the potential value and close date itself; the written requirement is optional.
  */
-export function WonForm({ id, version, catalog, value, currency, lines, source }: { id: string; version: number; catalog: CatalogItem[]; value: string; currency: string; lines: { description: string; quantity: string; unitPrice: string; catalogItemId?: string }[]; source: string | null }) {
+export function WonForm({
+  id,
+  version,
+  catalog,
+  value,
+  currency,
+  lines,
+  source,
+}: {
+  id: string;
+  version: number;
+  catalog: CatalogItem[];
+  value: string;
+  currency: string;
+  lines: { description: string; quantity: string; unitPrice: string; catalogItemId?: string }[];
+  source: string | null;
+}) {
   return (
     <ActionForm action={markWonAction} aria-label="Mark won" showMessage={false}>
       {(state) => (
@@ -413,7 +504,8 @@ export function WonForm({ id, version, catalog, value, currency, lines, source }
           <input type="hidden" name="version" value={version} />
           {source && (
             <p className="text-sm text-muted-foreground">
-              Filled in from proposal {source}: its products and its value before tax. Change anything the client agreed differently.
+              Filled in from proposal {source}: its products and its value before tax. Change anything the client agreed
+              differently.
             </p>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -509,7 +601,19 @@ export function ReopenForm({ id }: { id: string }) {
 }
 
 /** E-89: plan the day a deal's draft invoice is issued (the due date follows; amounts stay with Finance). */
-export function InvoiceIssueDateForm({ invoiceId, version, issueOn, opportunityId, min }: { invoiceId: string; version: number; issueOn: string; opportunityId: string; min: string }) {
+export function InvoiceIssueDateForm({
+  invoiceId,
+  version,
+  issueOn,
+  opportunityId,
+  min,
+}: {
+  invoiceId: string;
+  version: number;
+  issueOn: string;
+  opportunityId: string;
+  min: string;
+}) {
   return (
     <ActionForm action={planInvoiceIssueAction} aria-label="Set the issue date">
       {(state) => (
@@ -518,7 +622,15 @@ export function InvoiceIssueDateForm({ invoiceId, version, issueOn, opportunityI
           <input type="hidden" name="version" value={version} />
           <input type="hidden" name="opportunityId" value={opportunityId} />
           <Field label="Issue date" htmlFor={`issue-${invoiceId}`} error={fieldError(state, "issueOn")}>
-            <Input id={`issue-${invoiceId}`} name="issueOn" type="date" defaultValue={issueOn} min={min} required className="w-44" />
+            <Input
+              id={`issue-${invoiceId}`}
+              name="issueOn"
+              type="date"
+              defaultValue={issueOn}
+              min={min}
+              required
+              className="w-44"
+            />
           </Field>
           <SubmitButton size="sm" variant="outline">
             Set issue date
@@ -543,7 +655,15 @@ export function CreateDealInvoicesForm({ dealId, opportunityId }: { dealId: stri
 }
 
 /** E-85: file the client's payment slip — a photo or PDF of the transfer — against an issued invoice. */
-export function PaymentSlipForm({ invoiceId, opportunityId, label }: { invoiceId: string; opportunityId: string; label: string }) {
+export function PaymentSlipForm({
+  invoiceId,
+  opportunityId,
+  label,
+}: {
+  invoiceId: string;
+  opportunityId: string;
+  label: string;
+}) {
   return (
     <ActionForm action={uploadPaymentSlipAction} resetOnSuccess aria-label={`Payment slip for ${label}`}>
       {(state) => (
@@ -552,10 +672,21 @@ export function PaymentSlipForm({ invoiceId, opportunityId, label }: { invoiceId
           <input type="hidden" name="opportunityId" value={opportunityId} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <Field label="Payment slip (photo or PDF)" htmlFor={`slip-${invoiceId}`} error={fieldError(state, "slip")}>
-              <Input id={`slip-${invoiceId}`} name="slip" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="py-2" />
+              <Input
+                id={`slip-${invoiceId}`}
+                name="slip"
+                type="file"
+                accept="application/pdf,image/png,image/jpeg,image/webp"
+                className="py-2"
+              />
             </Field>
             <Field label="Note (optional)" htmlFor={`slip-note-${invoiceId}`}>
-              <Input id={`slip-note-${invoiceId}`} name="note" maxLength={300} placeholder="e.g. paid LKR 59,000 by bank transfer on 27 Nov" />
+              <Input
+                id={`slip-note-${invoiceId}`}
+                name="note"
+                maxLength={300}
+                placeholder="e.g. paid LKR 59,000 by bank transfer on 27 Nov"
+              />
             </Field>
             <SubmitButton size="sm" variant="outline">
               Upload slip
@@ -568,7 +699,17 @@ export function PaymentSlipForm({ invoiceId, opportunityId, label }: { invoiceId
 }
 
 /** E-80: the salesperson issues a won deal's invoice as it was drafted from the payment terms. */
-export function IssueInvoiceForm({ id, version, label, opportunityId }: { id: string; version: number; label: string; opportunityId: string }) {
+export function IssueInvoiceForm({
+  id,
+  version,
+  label,
+  opportunityId,
+}: {
+  id: string;
+  version: number;
+  label: string;
+  opportunityId: string;
+}) {
   return (
     <ActionForm action={issueInvoiceAction} aria-label={`Issue ${label}`}>
       <input type="hidden" name="id" value={id} />
@@ -583,7 +724,26 @@ export function IssueInvoiceForm({ id, version, label, opportunityId }: { id: st
 
 // ─── Companies & contacts ────────────────────────────────────────────────────
 
-export function CompanyForm({ users, values, submitLabel }: { users: Option[]; values?: { id: string; version: number; name: string; industry: string; website: string; phone: string; email: string; address: string; accountManagerId: string; notes: string }; submitLabel: string }) {
+export function CompanyForm({
+  users,
+  values,
+  submitLabel,
+}: {
+  users: Option[];
+  values?: {
+    id: string;
+    version: number;
+    name: string;
+    industry: string;
+    website: string;
+    phone: string;
+    email: string;
+    address: string;
+    accountManagerId: string;
+    notes: string;
+  };
+  submitLabel: string;
+}) {
   return (
     <ActionForm action={values ? updateCompanyAction : createCompanyAction} aria-label={submitLabel}>
       {(state) => (
@@ -619,7 +779,11 @@ export function CompanyForm({ users, values, submitLabel }: { users: Option[]; v
           <Field label="Address" htmlFor="co-addr">
             <Input id="co-addr" name="address" defaultValue={values?.address} />
           </Field>
-          <Field label="Notes" htmlFor="co-notes" hint="Free text only — structured data belongs in its own field (P-1)">
+          <Field
+            label="Notes"
+            htmlFor="co-notes"
+            hint="Free text only — structured data belongs in its own field (P-1)"
+          >
             <Textarea id="co-notes" name="notes" defaultValue={values?.notes} />
           </Field>
           {!values && state?.fieldErrors?.name === "Possible duplicate" && (
@@ -689,7 +853,18 @@ export function ContactForm({ companyId, companies }: { companyId?: string; comp
 export function ContactEditForm({
   contact,
 }: {
-  contact: { id: string; version: number; companyId: string; name: string; position: string; phone: string; email: string; whatsapp: string; isDecisionMaker: boolean; consentStatus: string };
+  contact: {
+    id: string;
+    version: number;
+    companyId: string;
+    name: string;
+    position: string;
+    phone: string;
+    email: string;
+    whatsapp: string;
+    isDecisionMaker: boolean;
+    consentStatus: string;
+  };
 }) {
   const p = `ce-${contact.id}`;
   return (
@@ -741,7 +916,11 @@ export function MergeForm({ id, others }: { id: string; others: Option[] }) {
   return (
     <ActionForm action={mergeCompanyAction} aria-label="Merge a duplicate">
       <input type="hidden" name="id" value={id} />
-      <Field label="Merge this duplicate into the company above" htmlFor="merge-other" hint="Contacts, projects, activities, invoices and renewals move here; history is kept">
+      <Field
+        label="Merge this duplicate into the company above"
+        htmlFor="merge-other"
+        hint="Contacts, projects, activities, invoices and renewals move here; history is kept"
+      >
         <Select id="merge-other" name="mergedId" required defaultValue="">
           <Options items={others} empty="Choose the duplicate" />
         </Select>
@@ -768,13 +947,25 @@ export function ProposalBuilder({
 }: {
   mode: "create" | "edit";
   opportunityId?: string;
-  proposal?: { id: string; version: number; discountPct: string; validUntil: string; currency: string; fxRate: string; terms: string; notes: string; decisionMakerContactId: string; lines: { description: string; quantity: string; unitPrice: string; catalogItemId?: string; taxRateId?: string }[] };
+  proposal?: {
+    id: string;
+    version: number;
+    discountPct: string;
+    validUntil: string;
+    currency: string;
+    fxRate: string;
+    terms: string;
+    notes: string;
+    decisionMakerContactId: string;
+    lines: { description: string; quantity: string; unitPrice: string; catalogItemId?: string; taxRateId?: string }[];
+  };
   catalog: CatalogItem[];
   taxRates: Option[];
   contacts: Option[];
   defaultValidUntil: string;
 }) {
-  const action: (s: ActionState | null, f: FormData) => Promise<ActionState> = mode === "create" ? createProposalAction : saveProposalAction;
+  const action: (s: ActionState | null, f: FormData) => Promise<ActionState> =
+    mode === "create" ? createProposalAction : saveProposalAction;
   return (
     <ActionForm action={action} aria-label="Proposal">
       {opportunityId && <input type="hidden" name="opportunityId" value={opportunityId} />}
@@ -790,10 +981,22 @@ export function ProposalBuilder({
           <Input id="pr-disc" name="discountPct" inputMode="decimal" defaultValue={proposal?.discountPct ?? "0"} />
         </Field>
         <Field label="Valid until" htmlFor="pr-valid">
-          <Input id="pr-valid" name="validUntil" type="date" defaultValue={proposal?.validUntil ?? defaultValidUntil} required />
+          <Input
+            id="pr-valid"
+            name="validUntil"
+            type="date"
+            defaultValue={proposal?.validUntil ?? defaultValidUntil}
+            required
+          />
         </Field>
         <Field label="Currency" htmlFor="pr-cur">
-          <Input id="pr-cur" name="currency" defaultValue={proposal?.currency ?? "LKR"} maxLength={3} className="uppercase" />
+          <Input
+            id="pr-cur"
+            name="currency"
+            defaultValue={proposal?.currency ?? "LKR"}
+            maxLength={3}
+            className="uppercase"
+          />
         </Field>
         <Field label="Rate to LKR" htmlFor="pr-fx">
           <Input id="pr-fx" name="fxRate" inputMode="decimal" defaultValue={proposal?.fxRate ?? ""} />
@@ -805,7 +1008,11 @@ export function ProposalBuilder({
         </Field>
       </div>
       <Field label="Terms" htmlFor="pr-terms">
-        <Textarea id="pr-terms" name="terms" defaultValue={proposal?.terms ?? "50% advance on signing, 50% on go-live. Prices exclude taxes unless shown."} />
+        <Textarea
+          id="pr-terms"
+          name="terms"
+          defaultValue={proposal?.terms ?? "50% advance on signing, 50% on go-live. Prices exclude taxes unless shown."}
+        />
       </Field>
       <Field label="Notes" htmlFor="pr-notes">
         <Textarea id="pr-notes" name="notes" defaultValue={proposal?.notes} />
@@ -817,7 +1024,19 @@ export function ProposalBuilder({
   );
 }
 
-export function ProposalStep({ id, version, step, label, variant = "outline" }: { id: string; version: number; step: string; label: string; variant?: "primary" | "outline" | "ghost" | "destructive" }) {
+export function ProposalStep({
+  id,
+  version,
+  step,
+  label,
+  variant = "outline",
+}: {
+  id: string;
+  version: number;
+  step: string;
+  label: string;
+  variant?: "primary" | "outline" | "ghost" | "destructive";
+}) {
   return (
     <ActionForm action={proposalStepAction} aria-label={label}>
       <input type="hidden" name="id" value={id} />

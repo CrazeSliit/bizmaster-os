@@ -439,7 +439,11 @@ export async function endDelegation(actor: Actor, id: string, now: Date = new Da
 export async function crmOwnerOptions(actor: Actor) {
   const user = await requireHuman(actor, { action: "user.options", entityType: "User" });
   const people = crmPeople(user);
-  return prisma.user.findMany({ where: { status: "active", ...(people ? { id: { in: people } } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  return prisma.user.findMany({
+    where: { status: "active", ...(people ? { id: { in: people } } : {}) },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
 }
 
 export async function activeUserOptions(actor: Actor) {

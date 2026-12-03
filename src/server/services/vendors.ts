@@ -27,7 +27,11 @@ export const vendorInput = z.object({
   contacts: z.array(contact).max(10).default([]),
   paymentTerms: z.string().trim().max(120).optional(),
   contractUrl: z.string().trim().url("Use a full https:// link").optional().or(z.literal("")),
-  contractExpiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
+  contractExpiry: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .or(z.literal("")),
   ownerId: z.string().optional(),
   notes: z.string().trim().max(2000).optional(),
 });
@@ -56,11 +60,19 @@ export async function createVendor(actor: Actor, raw: VendorInput, now: Date = n
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "vendors", "full", ctx);
   const v = parse(raw);
-  const dup = await prisma.vendor.findFirst({ where: { name: { equals: v.name, mode: "insensitive" } }, select: { number: true } });
+  const dup = await prisma.vendor.findFirst({
+    where: { name: { equals: v.name, mode: "insensitive" } },
+    select: { number: true },
+  });
   if (dup) throw new ValidationError(`${v.name} is already vendor ${dup.number} — link to it instead.`);
   const vendor = await prisma.$transaction(async (tx) => {
     const row = await tx.vendor.create({
-      data: { ...toData(v), number: await allocateNumber(tx, "VEN", now), createdById: user.userId, status: "pending_approval" },
+      data: {
+        ...toData(v),
+        number: await allocateNumber(tx, "VEN", now),
+        createdById: user.userId,
+        status: "pending_approval",
+      },
     });
     await writeAudit(tx, { actor, action: "vendor.create", entityType: ENTITY, entityId: row.id, after: row });
     return row;
@@ -94,7 +106,10 @@ export async function updateVendor(actor: Actor, id: string, raw: VendorInput, v
   const before = await prisma.vendor.findUnique({ where: { id } });
   if (!before) throw new NotFoundError("Vendor not found.");
   return prisma.$transaction(async (tx) => {
-    const res = await tx.vendor.updateMany({ where: { id, version }, data: { ...toData(v), version: { increment: 1 } } });
+    const res = await tx.vendor.updateMany({
+      where: { id, version },
+      data: { ...toData(v), version: { increment: 1 } },
+    });
     if (res.count === 0) throw new ConflictError();
     const after = await tx.vendor.findUniqueOrThrow({ where: { id } });
     await writeAudit(tx, { actor, action: "vendor.update", entityType: ENTITY, entityId: id, before, after });
@@ -120,10 +135,16 @@ export async function setVendorActive(actor: Actor, id: string, active: boolean)
   await requireArea(actor, "vendors", "full", ctx);
   const v = await prisma.vendor.findUnique({ where: { id } });
   if (!v) throw new NotFoundError("Vendor not found.");
-  if (active && v.status === "pending_approval") throw new ValidationError("This vendor is still waiting for Owner approval.");
+  if (active && v.status === "pending_approval")
+    throw new ValidationError("This vendor is still waiting for Owner approval.");
   await prisma.$transaction(async (tx) => {
     await tx.vendor.update({ where: { id }, data: { status: active ? "approved" : "inactive" } });
-    await writeAudit(tx, { actor, action: active ? "vendor.activate" : "vendor.deactivate", entityType: ENTITY, entityId: id });
+    await writeAudit(tx, {
+      actor,
+      action: active ? "vendor.activate" : "vendor.deactivate",
+      entityType: ENTITY,
+      entityId: id,
+    });
   });
 }
 
@@ -141,7 +162,14 @@ export async function listVendors(actor: Actor, filter: { q?: string; status?: s
   const vendors = await prisma.vendor.findMany({
     where: {
       ...(filter.status ? { status: filter.status } : {}),
-      ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { serviceProvided: { contains: q, mode: "insensitive" } }] } : {}),
+      ...(q
+        ? {
+            OR: [
+              { name: { contains: q, mode: "insensitive" } },
+              { serviceProvided: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
     },
     orderBy: { name: "asc" },
     take: 500,
@@ -150,7 +178,12 @@ export async function listVendors(actor: Actor, filter: { q?: string; status?: s
   const yearStart = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
   const totals = await prisma.expense.groupBy({
     by: ["vendorId"],
-    where: { vendorId: { in: vendors.map((v) => v.id) }, date: { gte: yearStart }, status: { in: ["approved", "paid"] }, deletedAt: null },
+    where: {
+      vendorId: { in: vendors.map((v) => v.id) },
+      date: { gte: yearStart },
+      status: { in: ["approved", "paid"] },
+      deletedAt: null,
+    },
     _sum: { baseAmount: true },
   });
   const ytd = new Map(totals.map((t) => [t.vendorId, t._sum.baseAmount]));
@@ -162,9 +195,17 @@ export async function getVendor(actor: Actor, id: string) {
   const vendor = await prisma.vendor.findUnique({
     where: { id },
     include: {
-      expenses: { where: { deletedAt: null }, orderBy: { date: "desc" }, take: 20, include: { category: { select: { name: true } } } },
+      expenses: {
+        where: { deletedAt: null },
+        orderBy: { date: "desc" },
+        take: 20,
+        include: { category: { select: { name: true } } },
+      },
       renewals: { where: { deletedAt: null }, select: { id: true, name: true, renewalDate: true, status: true } },
-      recurringExpenses: { where: { active: true }, select: { id: true, name: true, amount: true, currency: true, cycle: true } },
+      recurringExpenses: {
+        where: { active: true },
+        select: { id: true, name: true, amount: true, currency: true, cycle: true },
+      },
     },
   });
   if (!vendor) throw new NotFoundError("Vendor not found.");

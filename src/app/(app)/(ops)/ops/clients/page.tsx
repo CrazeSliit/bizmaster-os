@@ -21,7 +21,11 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   churned: { label: "Churned", tone: "neutral" },
 };
 
-export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; q?: string }>;
+}) {
   const actor = await requirePage("app", "ops.clients");
   const sp = await searchParams;
   const rows = await listClients(actor, { status: sp.status, q: sp.q });
@@ -29,12 +33,21 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const current = sp.status && STATUS[sp.status] ? sp.status : "all";
   return (
     <>
-      <PageHeader eyebrow="Operations · Ch.04" title={route.label} description={route.purpose} icon="users" accent="operations" />
+      <PageHeader
+        eyebrow="Operations · Ch.04"
+        title={route.label}
+        description={route.purpose}
+        icon="users"
+        accent="operations"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <LinkTabs
           label="Client status"
           current={current}
-          items={[{ key: "all", label: "All", href: "/ops/clients" }, ...Object.entries(STATUS).map(([k, v]) => ({ key: k, label: v.label, href: `/ops/clients?status=${k}` }))]}
+          items={[
+            { key: "all", label: "All", href: "/ops/clients" },
+            ...Object.entries(STATUS).map(([k, v]) => ({ key: k, label: v.label, href: `/ops/clients?status=${k}` })),
+          ]}
         />
         <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search clients">
           {current !== "all" && <input type="hidden" name="status" value={current} />}
@@ -73,7 +86,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     </td>
                     <td className={`${td} tabular-nums`}>{c.healthScore ? `${c.healthScore.toString()} / 5` : "—"}</td>
                     <td className={td}>
-                      {c.projects.length} project{c.projects.length === 1 ? "" : "s"} · {c.tickets.length} ticket{c.tickets.length === 1 ? "" : "s"}
+                      {c.projects.length} project{c.projects.length === 1 ? "" : "s"} · {c.tickets.length} ticket
+                      {c.tickets.length === 1 ? "" : "s"}
                     </td>
                     <td className={td}>{c.healthChecks[0] ? formatDate(c.healthChecks[0].dueAt, "UTC") : "—"}</td>
                   </tr>

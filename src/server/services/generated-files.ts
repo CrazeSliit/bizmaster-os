@@ -24,6 +24,12 @@ export async function storeGeneratedFile(
       relatedEntityId: related.entityId,
     },
   });
-  await writeAudit(tx, { actor: actor ?? { kind: "system", job: "generate" }, action: "file.generate", entityType: "StoredFile", entityId: row.id, meta: { name: file.name, related } });
+  await writeAudit(tx, {
+    actor: actor ?? { kind: "system", job: "generate" },
+    action: "file.generate",
+    entityType: "StoredFile",
+    entityId: row.id,
+    meta: { name: file.name, related },
+  });
   return row.id;
 }

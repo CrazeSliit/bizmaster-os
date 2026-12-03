@@ -292,7 +292,9 @@ export async function validateSession(
   if (now.getTime() - session.lastSeenAt.getTime() > TOUCH_EVERY_MS) {
     // Idle-timeout bookkeeping only (at most once a minute): the request doesn't wait for it, and a
     // lost touch just means the next request touches again.
-    prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } }).catch((err: unknown) => logger.warn({ err }, "session touch failed"));
+    prisma.session
+      .update({ where: { id: session.id }, data: { lastSeenAt: now } })
+      .catch((err: unknown) => logger.warn({ err }, "session touch failed"));
   }
   const actor = actorFromUser(session.user, {
     sessionId: session.id,

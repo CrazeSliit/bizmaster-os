@@ -4,7 +4,9 @@ import type { Db } from "@/server/db";
 export async function getRuleConfig(db: Db, key: string): Promise<Record<string, number | string | boolean>> {
   const rule = await db.automationRule.findUnique({ where: { key }, select: { config: true } });
   const cfg = rule?.config;
-  return cfg && typeof cfg === "object" && !Array.isArray(cfg) ? (cfg as Record<string, number | string | boolean>) : {};
+  return cfg && typeof cfg === "object" && !Array.isArray(cfg)
+    ? (cfg as Record<string, number | string | boolean>)
+    : {};
 }
 
 export async function ruleNumber(db: Db, key: string, field: string, fallback: number): Promise<number> {

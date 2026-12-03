@@ -28,7 +28,11 @@ const TYPES: { value: ActivityType; label: string }[] = [
   { value: "note", label: "Notes" },
 ];
 
-export default async function ActivitiesPage({ searchParams }: { searchParams: Promise<{ q?: string; type?: string; view?: string }> }) {
+export default async function ActivitiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; type?: string; view?: string }>;
+}) {
   const actor = await requirePage("app", "crm.activities");
   const sp = await searchParams;
   const full = actor.access.crm === "full";
@@ -41,15 +45,25 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
   // E-73: without a team to look at, "everyone" would show a salesperson only their own again.
   const others = full && (crmPeople(actor)?.length ?? 2) > 1;
   const { route } = getRoute("crm.activities");
-  const qs = (view: string) => `/crm/activities?view=${view}${type ? `&type=${type}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
+  const qs = (view: string) =>
+    `/crm/activities?view=${view}${type ? `&type=${type}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
 
   return (
     <>
-      <PageHeader eyebrow="CRM · Ch.03" title={route.label} description={route.purpose} icon="phone-call" accent="crm" />
+      <PageHeader
+        eyebrow="CRM · Ch.03"
+        title={route.label}
+        description={route.purpose}
+        icon="phone-call"
+        accent="crm"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {full && companies.length > 0 && (
           <Disclosure title="Log a company activity" icon="plus">
-            <p className="mb-4 text-sm text-muted-foreground">For a deal in progress, log it on the project instead — that also moves its next action and follow-up date (CRM-03).</p>
+            <p className="mb-4 text-sm text-muted-foreground">
+              For a deal in progress, log it on the project instead — that also moves its next action and follow-up date
+              (CRM-03).
+            </p>
             <ActivityForm companies={companies} />
           </Disclosure>
         )}
@@ -90,7 +104,8 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
               {rows.map((a) => (
                 <li key={a.id} className="border-l-2 border-border pl-3 text-sm">
                   <p className="font-medium">
-                    <span className="capitalize">{a.type}</span>: {a.subject} {a.twoWay && <Badge variant="outline">two-way</Badge>}
+                    <span className="capitalize">{a.type}</span>: {a.subject}{" "}
+                    {a.twoWay && <Badge variant="outline">two-way</Badge>}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {formatDateTime(a.occurredAt)} · {a.owner.name} ·{" "}

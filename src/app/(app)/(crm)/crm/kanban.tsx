@@ -34,7 +34,15 @@ interface Blocked {
 const QUAL_KEYS = ["need", "budget", "decisionMaker", "timeline"];
 const REQ_KEYS = ["potentialValue", "expectedCloseDate"];
 
-export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; label: string }[]; cards: KanbanCard[]; canEdit: boolean }) {
+export function Kanban({
+  columns,
+  cards,
+  canEdit,
+}: {
+  columns: { stage: string; label: string }[];
+  cards: KanbanCard[];
+  canEdit: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [dragId, setDragId] = useState<string | null>(null);
@@ -55,7 +63,11 @@ export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; 
         setBlocked({ card, target: stage, missing: data.missing ?? [] });
         return;
       }
-      setMessage(res.ok ? { tone: "success", text: `${card.company}: ${res.message}` } : { tone: "danger", text: res.error ?? "Could not move it." });
+      setMessage(
+        res.ok
+          ? { tone: "success", text: `${card.company}: ${res.message}` }
+          : { tone: "danger", text: res.error ?? "Could not move it." },
+      );
       router.refresh();
     });
   };
@@ -76,7 +88,14 @@ export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; 
         </Callout>
       )}
       <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10" aria-busy={pending}>
-        <ol className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`, minWidth: `${columns.length * 11}rem` }} aria-label="Pipeline stages">
+        <ol
+          className="grid gap-3"
+          style={{
+            gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`,
+            minWidth: `${columns.length * 11}rem`,
+          }}
+          aria-label="Pipeline stages"
+        >
           {columns.map((col) => {
             const list = cards.filter((c) => c.stage === col.stage);
             return (
@@ -89,7 +108,10 @@ export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; 
                 }}
                 onDragLeave={() => setOver((o) => (o === col.stage ? null : o))}
                 onDrop={(e) => onDrop(e, col.stage)}
-                className={cn("flex min-h-64 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-2", over === col.stage && "ring-2 ring-ring")}
+                className={cn(
+                  "flex min-h-64 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-2",
+                  over === col.stage && "ring-2 ring-ring",
+                )}
                 aria-label={`${col.label}: ${list.length}`}
               >
                 <h2 className="flex items-center justify-between px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -106,7 +128,11 @@ export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; 
                         e.dataTransfer.setData("text/plain", c.id);
                         e.dataTransfer.effectAllowed = "move";
                       }}
-                      className={cn("flex flex-col gap-1.5 rounded-xl border border-l-4 border-border border-l-module-crm bg-card p-3 text-sm", canEdit && "cursor-grab", dragId === c.id && "opacity-60")}
+                      className={cn(
+                        "flex flex-col gap-1.5 rounded-xl border border-l-4 border-border border-l-module-crm bg-card p-3 text-sm",
+                        canEdit && "cursor-grab",
+                        dragId === c.id && "opacity-60",
+                      )}
                     >
                       <Link href={`/crm/opportunities/${c.id}`} className="font-medium hover:underline">
                         {c.company}
@@ -153,13 +179,27 @@ export function Kanban({ columns, cards, canEdit }: { columns: { stage: string; 
           })}
         </ol>
       </div>
-      {blocked && <MissingDialog blocked={blocked} onClose={() => setBlocked(null)} onRetry={(card) => move(card, blocked.target)} />}
+      {blocked && (
+        <MissingDialog
+          blocked={blocked}
+          onClose={() => setBlocked(null)}
+          onRetry={(card) => move(card, blocked.target)}
+        />
+      )}
     </div>
   );
 }
 
 /** CRM-S3: the move was blocked — show what is missing and let the user fill it in place. */
-function MissingDialog({ blocked, onClose, onRetry }: { blocked: Blocked; onClose: () => void; onRetry: (card: KanbanCard) => void }) {
+function MissingDialog({
+  blocked,
+  onClose,
+  onRetry,
+}: {
+  blocked: Blocked;
+  onClose: () => void;
+  onRetry: (card: KanbanCard) => void;
+}) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -186,7 +226,12 @@ function MissingDialog({ blocked, onClose, onRetry }: { blocked: Blocked; onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 pt-[8vh] pb-8" role="dialog" aria-modal="true" aria-labelledby="missing-title">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 pt-[8vh] pb-8"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="missing-title"
+    >
       <button type="button" className="fixed inset-0 bg-foreground/40" aria-label="Close" onClick={onClose} />
       <div className="relative w-full max-w-lg rounded-xl border border-border bg-popover p-5 text-popover-foreground">
         <h2 id="missing-title" className="text-lg font-semibold">
@@ -222,7 +267,12 @@ function MissingDialog({ blocked, onClose, onRetry }: { blocked: Blocked; onClos
                     <label className="flex items-center gap-2 text-sm font-medium">
                       <Checkbox name={`${k}Known`} defaultChecked /> {label} known
                     </label>
-                    <Input name={`${k}Text`} aria-label={`${label} details`} placeholder={`${label} details`} required />
+                    <Input
+                      name={`${k}Text`}
+                      aria-label={`${label} details`}
+                      placeholder={`${label} details`}
+                      required
+                    />
                   </div>
                 ))}
             {needsReq && (
@@ -256,7 +306,10 @@ function MissingDialog({ blocked, onClose, onRetry }: { blocked: Blocked; onClos
           </form>
         ) : (
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href={`/crm/opportunities/${blocked.card.id}`} className="inline-flex h-11 items-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
+            <Link
+              href={`/crm/opportunities/${blocked.card.id}`}
+              className="inline-flex h-11 items-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+            >
               Open the project
             </Link>
             <Button variant="ghost" onClick={onClose}>

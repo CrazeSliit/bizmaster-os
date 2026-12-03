@@ -44,13 +44,20 @@ export async function recordDecision(actor: Actor, raw: z.input<typeof decisionI
   const p = decisionInput.safeParse(raw);
   if (!p.success) fail(p.error);
   const input = p.data;
-  if (input.reviewDate < toDateKey(now, TIME_ZONE)) throw new ValidationError("The review date is in the past.", { reviewDate: "Today or later" });
+  if (input.reviewDate < toDateKey(now, TIME_ZONE))
+    throw new ValidationError("The review date is in the past.", { reviewDate: "Today or later" });
   return prisma.$transaction(async (tx) => {
     const d = await tx.decision.create({
       data: { ...input, reviewDate: dateOnly(input.reviewDate), status: "pending", createdById: user.userId },
     });
     await writeAudit(tx, { actor, action: "decision.record", entityType: ENTITY, entityId: d.id, after: d });
-    await emitEvent(tx, { type: "decision.recorded", entityType: ENTITY, entityId: d.id, actor, payload: { ownerId: d.ownerId, confidential: d.isConfidential } });
+    await emitEvent(tx, {
+      type: "decision.recorded",
+      entityType: ENTITY,
+      entityId: d.id,
+      actor,
+      payload: { ownerId: d.ownerId, confidential: d.isConfidential },
+    });
     return d;
   });
 }
@@ -71,11 +78,14 @@ export async function decide(actor: Actor, id: string, raw: z.input<typeof decid
   const p = decideInput.safeParse(raw);
   if (!p.success) fail(p.error);
   const input = p.data;
-  if (input.outcome === "decided" && (!input.decision || input.decision.length < 3)) throw new ValidationError("Write down what was decided.", { decision: "Required" });
-  if (input.reviewDate < toDateKey(now, TIME_ZONE)) throw new ValidationError("The review date is in the past.", { reviewDate: "Today or later" });
+  if (input.outcome === "decided" && (!input.decision || input.decision.length < 3))
+    throw new ValidationError("Write down what was decided.", { decision: "Required" });
+  if (input.reviewDate < toDateKey(now, TIME_ZONE))
+    throw new ValidationError("The review date is in the past.", { reviewDate: "Today or later" });
   const before = await prisma.decision.findUnique({ where: { id } });
   if (!before) throw new NotFoundError("Decision not found.");
-  if (before.status === "decided" && input.outcome === "deferred") throw new ValidationError("This decision was already made — record a new one to revisit it.");
+  if (before.status === "decided" && input.outcome === "deferred")
+    throw new ValidationError("This decision was already made — record a new one to revisit it.");
   return prisma.$transaction(async (tx) => {
     const res = await tx.decision.updateMany({
       where: { id, version: input.version },
@@ -89,23 +99,44 @@ export async function decide(actor: Actor, id: string, raw: z.input<typeof decid
     });
     if (res.count === 0) throw new ConflictError();
     // The old review reminder is answered.
-    await tx.task.updateMany({ where: { relatedEntityType: ENTITY, relatedEntityId: id, status: { in: ["open", "in_progress"] } }, data: { status: "done", completedAt: now } });
+    await tx.task.updateMany({
+      where: { relatedEntityType: ENTITY, relatedEntityId: id, status: { in: ["open", "in_progress"] } },
+      data: { status: "done", completedAt: now },
+    });
     const after = await tx.decision.findUniqueOrThrow({ where: { id } });
-    await writeAudit(tx, { actor, action: `decision.${input.outcome}`, entityType: ENTITY, entityId: id, before, after });
-    await emitEvent(tx, { type: "decision.decided", entityType: ENTITY, entityId: id, actor, payload: { outcome: input.outcome, ownerId: after.ownerId } });
+    await writeAudit(tx, {
+      actor,
+      action: `decision.${input.outcome}`,
+      entityType: ENTITY,
+      entityId: id,
+      before,
+      after,
+    });
+    await emitEvent(tx, {
+      type: "decision.decided",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { outcome: input.outcome, ownerId: after.ownerId },
+    });
     return after;
   });
 }
 
 /** Full Mgmt (Owner) sees every decision; limited Mgmt sees the non-confidential register read-only. */
-export async function listDecisions(actor: Actor, filter: { status?: "pending" | "decided" | "deferred"; q?: string } = {}) {
+export async function listDecisions(
+  actor: Actor,
+  filter: { status?: "pending" | "decided" | "deferred"; q?: string } = {},
+) {
   const user = await requireHuman(actor, { action: "decision.list", entityType: ENTITY });
   await requireArea(actor, "mgmt", "limited", { action: "decision.list", entityType: ENTITY });
   const q = filter.q?.trim();
   const where: Prisma.DecisionWhereInput = {
     ...(filter.status ? { status: filter.status } : {}),
     ...(user.access.mgmt === "full" ? {} : { isConfidential: false }),
-    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { context: { contains: q, mode: "insensitive" } }] } : {}),
+    ...(q
+      ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { context: { contains: q, mode: "insensitive" } }] }
+      : {}),
   };
   return prisma.decision.findMany({
     where,
@@ -118,7 +149,9 @@ export async function listDecisions(actor: Actor, filter: { status?: "pending" |
 /** MGT-S7: review date passed → review task for the decision's owner (once per review date). */
 export async function runDecisionReviews(now: Date = new Date()): Promise<{ tasks: number }> {
   const today = toDateKey(now, TIME_ZONE);
-  const due = await prisma.decision.findMany({ where: { status: { in: ["pending", "deferred", "decided"] }, reviewDate: { lte: dateOnly(today) } } });
+  const due = await prisma.decision.findMany({
+    where: { status: { in: ["pending", "deferred", "decided"] }, reviewDate: { lte: dateOnly(today) } },
+  });
   if (!due.length) return { tasks: 0 };
   const cal = await loadCalendar();
   const dueAt = atLocalTime(seekWorkingDay(today, cal, 1), cal.dayEnd, cal.timeZone);
@@ -129,7 +162,10 @@ export async function runDecisionReviews(now: Date = new Date()): Promise<{ task
       const task = await createSystemTask(tx, {
         sourceKey: `decision:${d.id}:review:${reviewKey}`,
         source: "decisions",
-        title: d.status === "decided" ? `Review decision: ${d.title}` : `Decide: ${d.title} (review date ${reviewKey} passed)`,
+        title:
+          d.status === "decided"
+            ? `Review decision: ${d.title}`
+            : `Decide: ${d.title} (review date ${reviewKey} passed)`,
         ownerId: d.ownerId,
         dueAt,
         priority: d.status === "decided" ? "normal" : "high",
@@ -138,7 +174,14 @@ export async function runDecisionReviews(now: Date = new Date()): Promise<{ task
         relatedEntityId: d.id,
         link: `/decisions?focus=${d.id}`,
       });
-      if (task) await writeAudit(tx, { actor: null, action: "decision.review_task", entityType: ENTITY, entityId: d.id, meta: { taskId: task.id, reviewDate: reviewKey } });
+      if (task)
+        await writeAudit(tx, {
+          actor: null,
+          action: "decision.review_task",
+          entityType: ENTITY,
+          entityId: d.id,
+          meta: { taskId: task.id, reviewDate: reviewKey },
+        });
       return task;
     });
     if (created) tasks++;

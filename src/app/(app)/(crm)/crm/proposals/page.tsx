@@ -17,7 +17,6 @@ import { PROPOSAL_STATUS } from "../proposal-status";
 
 export const metadata: Metadata = { title: getRoute("crm.proposals").route.label };
 
-
 const VIEWS = [
   { key: "current", label: "Current" },
   { key: "draft", label: "Drafts" },
@@ -26,7 +25,11 @@ const VIEWS = [
   { key: "expired", label: "Expired" },
 ] as const;
 
-export default async function ProposalsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
+export default async function ProposalsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; view?: string }>;
+}) {
   const actor = await requirePage("app", "crm.proposals");
   const sp = await searchParams;
   const view = VIEWS.find((v) => v.key === sp.view)?.key ?? "current";
@@ -38,7 +41,15 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader eyebrow="CRM · Ch.03" title={route.label} description={route.purpose} icon="file-text" accent="crm" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
-        <LinkTabs label="Proposal views" current={view} items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: v.key === "current" ? "/crm/proposals" : `/crm/proposals?view=${v.key}` }))} />
+        <LinkTabs
+          label="Proposal views"
+          current={view}
+          items={VIEWS.map((v) => ({
+            key: v.key,
+            label: v.label,
+            href: v.key === "current" ? "/crm/proposals" : `/crm/proposals?view=${v.key}`,
+          }))}
+        />
         <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search proposals">
           {view !== "current" && <input type="hidden" name="view" value={view} />}
           <Field label="Search" htmlFor="q" className="min-w-56 flex-1">
@@ -80,7 +91,9 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
                     <td className={`${td} whitespace-nowrap`}>{formatDate(p.validUntil, "UTC")}</td>
                     <td className={td}>
                       {(p.status === "sent" || p.status === "viewed") && p.followUpDueAt ? (
-                        <StatusBadge tone={dueTone(p.followUpDueAt, now)}>{formatDateTime(p.followUpDueAt)}</StatusBadge>
+                        <StatusBadge tone={dueTone(p.followUpDueAt, now)}>
+                          {formatDateTime(p.followUpDueAt)}
+                        </StatusBadge>
                       ) : (
                         "—"
                       )}

@@ -29,7 +29,9 @@ export const PAY_AND_HR: readonly CommandTab[] = ["hr", "finance"];
 
 async function teamsLed(user: UserActor): Promise<string[]> {
   if (!hasArea(user, "crm", "limited")) return [];
-  return (await prisma.salesTeam.findMany({ where: { leadId: user.userId, active: true }, select: { id: true } })).map((t) => t.id);
+  return (await prisma.salesTeam.findMany({ where: { leadId: user.userId, active: true }, select: { id: true } })).map(
+    (t) => t.id,
+  );
 }
 
 async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | null> {
@@ -37,7 +39,9 @@ async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | nu
     case "today":
       return user.isAdmin && !user.isOwner && hasArea(user, "mgmt", "limited") ? { user, teamIds: null } : null;
     case "partners":
-      return hasArea(user, "vendors", "full") && (user.isAdmin || hasArea(user, "finance", "full")) ? { user, teamIds: null } : null;
+      return hasArea(user, "vendors", "full") && (user.isAdmin || hasArea(user, "finance", "full"))
+        ? { user, teamIds: null }
+        : null;
     case "pipeline":
     case "business": {
       if (user.isAdmin && hasArea(user, "crm", "limited")) return { user, teamIds: null };
@@ -47,7 +51,9 @@ async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | nu
     case "operation":
       return user.isAdmin && hasArea(user, "projects", "full") ? { user, teamIds: null } : null;
     case "clients":
-      return user.isAdmin && hasArea(user, "projects", "full") && hasArea(user, "finance", "limited") ? { user, teamIds: null } : null;
+      return user.isAdmin && hasArea(user, "projects", "full") && hasArea(user, "finance", "limited")
+        ? { user, teamIds: null }
+        : null;
     case "renewals":
       return user.isAdmin && hasArea(user, "renewals", "full") ? { user, teamIds: null } : null;
     case "finance":
@@ -60,11 +66,21 @@ async function scopeFor(user: UserActor, tab: CommandTab): Promise<TabScope | nu
 }
 
 export async function requireTab(actor: Actor, tab: CommandTab): Promise<TabScope> {
-  const ctx = { action: "command.tab", entityType: "Dashboard", entityId: tab, sensitivity: PAY_AND_HR.includes(tab) ? ("hr" as const) : undefined };
+  const ctx = {
+    action: "command.tab",
+    entityType: "Dashboard",
+    entityId: tab,
+    sensitivity: PAY_AND_HR.includes(tab) ? ("hr" as const) : undefined,
+  };
   const user = await requireHuman(actor, ctx);
   const scope = await scopeFor(user, tab);
   if (!scope) {
-    await writeAudit(prisma, { ...ctx, actor, outcome: "denied", meta: { reason: `not allowed to open the ${tab} tab` } });
+    await writeAudit(prisma, {
+      ...ctx,
+      actor,
+      outcome: "denied",
+      meta: { reason: `not allowed to open the ${tab} tab` },
+    });
     throw new ForbiddenError();
   }
   return scope;

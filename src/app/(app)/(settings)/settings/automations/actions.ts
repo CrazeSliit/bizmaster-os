@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { runAction, str } from "@/server/actions/run";
 import { ValidationError } from "@/server/errors";
-import { previewRule, replayDeadLetter, setAutomationOn, setRuleEnabled, updateThreshold } from "@/server/automation/engine";
+import {
+  previewRule,
+  replayDeadLetter,
+  setAutomationOn,
+  setRuleEnabled,
+  updateThreshold,
+} from "@/server/automation/engine";
 import type { ActionState } from "@/lib/action-state";
 
 const ROUTE = { routeKey: "settings.automations" };
@@ -17,7 +23,9 @@ export async function automationAction(_: ActionState | null, fd: FormData): Pro
         case "toggle": {
           const on = str(fd, "enabled") === "true";
           await setRuleEnabled(actor, str(fd, "key"), on);
-          return on ? "Rule switched on." : "Rule switched off — its jobs and handlers do nothing until it is on again.";
+          return on
+            ? "Rule switched on."
+            : "Rule switched off — its jobs and handlers do nothing until it is on again.";
         }
         case "global": {
           const on = str(fd, "enabled") === "true";

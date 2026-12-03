@@ -43,7 +43,13 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader eyebrow="People · Ch.07" title={route.label} description={route.purpose} icon="banknote" accent="hr" />
+      <PageHeader
+        eyebrow="People · Ch.07"
+        title={route.label}
+        description={route.purpose}
+        icon="banknote"
+        accent="hr"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Card>
           <CardHeader title="My payslips" description="Released once salaries are paid; viewing is logged (HR-07)" />
@@ -83,18 +89,30 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
 
         {reader && data && (
           <>
-            <LinkTabs label="Payroll month" current={period} items={months.map((m) => ({ key: m.key, label: m.label, href: `/hr/payroll?period=${m.key}` }))} />
+            <LinkTabs
+              label="Payroll month"
+              current={period}
+              items={months.map((m) => ({ key: m.key, label: m.label, href: `/hr/payroll?period=${m.key}` }))}
+            />
             {!data.run ? (
               <Card>
-                <CardHeader title={`No payroll for ${period} yet`} description="The draft uses each person's approved salary and allowances, deducts no-pay leave and applies the statutory tables" />
+                <CardHeader
+                  title={`No payroll for ${period} yet`}
+                  description="The draft uses each person's approved salary and allowances, deducts no-pay leave and applies the statutory tables"
+                />
                 {hr && <PayrollStep step="prepare" label={`Calculate ${period}`} period={period} variant="primary" />}
               </Card>
             ) : (
               <>
                 <Card>
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <CardHeader title={`Payroll ${data.run.period}`} description={`${data.totals?.employees ?? 0} employee(s)`} />
-                    <StatusBadge tone={STATUS[data.run.status]?.tone ?? "neutral"}>{STATUS[data.run.status]?.label ?? data.run.status}</StatusBadge>
+                    <CardHeader
+                      title={`Payroll ${data.run.period}`}
+                      description={`${data.totals?.employees ?? 0} employee(s)`}
+                    />
+                    <StatusBadge tone={STATUS[data.run.status]?.tone ?? "neutral"}>
+                      {STATUS[data.run.status]?.label ?? data.run.status}
+                    </StatusBadge>
                   </div>
                   {data.totals && (
                     <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -102,7 +120,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                         [
                           ["Gross", data.totals.gross],
                           ["Net to employees", data.totals.net],
-                          ["EPF employee + employer", (Number(data.totals.epfEmployee) + Number(data.totals.epfEmployer)).toFixed(2)],
+                          [
+                            "EPF employee + employer",
+                            (Number(data.totals.epfEmployee) + Number(data.totals.epfEmployer)).toFixed(2),
+                          ],
                           ["ETF", data.totals.etf],
                           ["APIT withheld", data.totals.apit],
                           ["Employer cost", data.totals.employerCost],
@@ -128,14 +149,22 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                     {hr && data.run.status === "draft" && (
                       <>
                         <PayrollStep step="prepare" label="Recalculate" period={period} />
-                        <PayrollStep step="submit" label="Send to the Owner for approval" id={data.run.id} version={data.run.version} variant="primary" />
+                        <PayrollStep
+                          step="submit"
+                          label="Send to the Owner for approval"
+                          id={data.run.id}
+                          version={data.run.version}
+                          variant="primary"
+                        />
                       </>
                     )}
-                    {(hr || finance) && !data.run.validatedWithAccountant && ["draft", "review", "approved"].includes(data.run.status) && (
-                      <PayrollStep step="validate" label="Mark validated with the accountant" id={data.run.id}>
-                        <input type="hidden" name="validated" value="true" />
-                      </PayrollStep>
-                    )}
+                    {(hr || finance) &&
+                      !data.run.validatedWithAccountant &&
+                      ["draft", "review", "approved"].includes(data.run.status) && (
+                        <PayrollStep step="validate" label="Mark validated with the accountant" id={data.run.id}>
+                          <input type="hidden" name="validated" value="true" />
+                        </PayrollStep>
+                      )}
                     {finance && data.run.status === "approved" && (
                       <PayrollStep step="paid" label="Record the salary payment" id={data.run.id} variant="primary">
                         <Field label="Paid on" htmlFor="pr-paid">
@@ -154,9 +183,15 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                       </>
                     )}
                   </div>
-                  {data.run.validatedWithAccountant && <p className="mt-3 text-xs text-muted-foreground">Validated with the accountant.</p>}
+                  {data.run.validatedWithAccountant && (
+                    <p className="mt-3 text-xs text-muted-foreground">Validated with the accountant.</p>
+                  )}
                 </Card>
-                <Disclosure title={`Payslips (${data.slips.length})`} icon="chevron" defaultOpen={data.run.status === "draft"}>
+                <Disclosure
+                  title={`Payslips (${data.slips.length})`}
+                  icon="chevron"
+                  defaultOpen={data.run.status === "draft"}
+                >
                   <TableWrap label="Payslips">
                     <thead>
                       <tr>
@@ -180,7 +215,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                             {formatMoney(s.basic)}
                             <span className="block text-xs text-muted-foreground">+ {formatMoney(s.allowance)}</span>
                           </td>
-                          <td className={`${td} tabular-nums`}>{Number(s.noPayDays) > 0 ? `${s.noPayDays} d · −${formatMoney(s.noPayDeduction)}` : "—"}</td>
+                          <td className={`${td} tabular-nums`}>
+                            {Number(s.noPayDays) > 0 ? `${s.noPayDays} d · −${formatMoney(s.noPayDeduction)}` : "—"}
+                          </td>
                           <td className={`${td} tabular-nums`}>{formatMoney(s.gross)}</td>
                           <td className={`${td} tabular-nums`}>{formatMoney(s.epfEmployee)}</td>
                           <td className={`${td} tabular-nums`}>{formatMoney(s.apit)}</td>

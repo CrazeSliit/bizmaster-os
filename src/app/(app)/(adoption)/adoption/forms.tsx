@@ -7,7 +7,23 @@ import { adoptionAction } from "./actions";
 type Option = { id: string; name: string };
 type Variant = "primary" | "outline" | "ghost" | "destructive";
 
-export function AdoptionStep({ step, label, variant = "outline", hidden, children, resetOnSuccess, showMessage }: { step: string; label: string; variant?: Variant; hidden?: Record<string, string>; children?: React.ReactNode; resetOnSuccess?: boolean; showMessage?: boolean }) {
+export function AdoptionStep({
+  step,
+  label,
+  variant = "outline",
+  hidden,
+  children,
+  resetOnSuccess,
+  showMessage,
+}: {
+  step: string;
+  label: string;
+  variant?: Variant;
+  hidden?: Record<string, string>;
+  children?: React.ReactNode;
+  resetOnSuccess?: boolean;
+  showMessage?: boolean;
+}) {
   return (
     <ActionForm action={adoptionAction} aria-label={label} resetOnSuccess={resetOnSuccess} showMessage={showMessage}>
       <input type="hidden" name="step" value={step} />
@@ -94,7 +110,13 @@ export function FeedbackForm() {
   );
 }
 
-export function RiskForm({ risk, users }: { risk: { id: string; status: string; ownerId: string; mitigation: string; reviewDate: string }; users: Option[] }) {
+export function RiskForm({
+  risk,
+  users,
+}: {
+  risk: { id: string; status: string; ownerId: string; mitigation: string; reviewDate: string };
+  users: Option[];
+}) {
   const p = `rk-${risk.id}`;
   return (
     <AdoptionStep step="risk" label="Save" hidden={{ id: risk.id }}>
@@ -128,7 +150,13 @@ export function RiskForm({ risk, users }: { risk: { id: string; status: string; 
 }
 
 export function TargetsForm({ targets }: { targets: Record<string, number> }) {
-  const labels: Record<string, string> = { openOppsComplete: "Open opps complete (%)", leadsContacted: "Leads contacted in 1 day (%)", renewalsOnTime: "Renewals on time (%)", expensesComplete: "Expenses complete (%)", overdueTasks7d: "Tasks > 7 days late (max)" };
+  const labels: Record<string, string> = {
+    openOppsComplete: "Open opps complete (%)",
+    leadsContacted: "Leads contacted in 1 day (%)",
+    renewalsOnTime: "Renewals on time (%)",
+    expensesComplete: "Expenses complete (%)",
+    overdueTasks7d: "Tasks > 7 days late (max)",
+  };
   return (
     <AdoptionStep step="targets" label="Save targets">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">

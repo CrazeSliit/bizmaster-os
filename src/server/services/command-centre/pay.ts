@@ -31,7 +31,21 @@ import { closedSales } from "@/server/services/command-centre/sales";
 import { PAY_STATUS_LABELS, PAY_TYPE_LABELS, amountOf } from "@/server/services/finance/staff-payments";
 import { readPay } from "@/server/services/hr/compensation";
 import { getSetting } from "@/server/services/settings";
-import { PAY_TEAM_KEYS, PAY_TEAM_LABELS, SPLIT_SHARE_LABELS, SPLIT_TEAM_LABELS, addMonths, allocate, monthLabel, payTeam, rupees, splitStatus, type PayTeam, type ReportTable, type SplitShare } from "@/lib/command";
+import {
+  PAY_TEAM_KEYS,
+  PAY_TEAM_LABELS,
+  SPLIT_SHARE_LABELS,
+  SPLIT_TEAM_LABELS,
+  addMonths,
+  allocate,
+  monthLabel,
+  payTeam,
+  rupees,
+  splitStatus,
+  type PayTeam,
+  type ReportTable,
+  type SplitShare,
+} from "@/lib/command";
 import { dec, roundMoney, type Decimal } from "@/lib/money";
 import { dateOnly } from "@/lib/periods";
 import { TIME_ZONE } from "@/config/brand";
@@ -56,7 +70,11 @@ interface PayRow {
 }
 
 /** Salary and promotion of one month from the pay at its start, the pay at its end and, once approved, the payslip. */
-export function splitSalary(atStart: Decimal | null, atEnd: Decimal | null, payslipGross: Decimal | null): { salary: Decimal; promotion: Decimal } {
+export function splitSalary(
+  atStart: Decimal | null,
+  atEnd: Decimal | null,
+  payslipGross: Decimal | null,
+): { salary: Decimal; promotion: Decimal } {
   const end = atEnd ?? dec(0);
   const increase = atStart ? end.minus(atStart) : dec(0);
   const promotion = increase.gt(0) ? increase : dec(0);
@@ -79,46 +97,127 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
     getSetting(prisma, "finance.salesSplit"),
     prisma.employee.findMany({
       // Anyone employed at some point in the month.
-      where: { status: { not: "candidate" }, joinDate: { lt: dateOnly(next) }, OR: [{ exitDate: null }, { exitDate: { gte: dateOnly(first) } }] },
+      where: {
+        status: { not: "candidate" },
+        joinDate: { lt: dateOnly(next) },
+        OR: [{ exitDate: null }, { exitDate: { gte: dateOnly(first) } }],
+      },
       orderBy: { fullName: "asc" },
-      select: { id: true, fullName: true, department: true, userId: true, user: { select: { salesTeamId: true } }, compensations: { where: { status: "approved", effectiveFrom: { lt: dateOnly(next) } }, orderBy: [{ effectiveFrom: "desc" }, { approvedAt: "desc" }] } },
+      select: {
+        id: true,
+        fullName: true,
+        department: true,
+        userId: true,
+        user: { select: { salesTeamId: true } },
+        compensations: {
+          where: { status: "approved", effectiveFrom: { lt: dateOnly(next) } },
+          orderBy: [{ effectiveFrom: "desc" }, { approvedAt: "desc" }],
+        },
+      },
     }),
-    prisma.staffPayment.findMany({ where: { month }, orderBy: { createdAt: "desc" }, include: { partner: { select: { name: true } }, employee: { select: { fullName: true, userId: true, department: true, user: { select: { salesTeamId: true } } } } } }),
-    prisma.payrollRun.findFirst({ where: { period: month, status: { in: ["approved", "paid", "locked"] } }, select: { status: true, payslips: { select: { employeeId: true, dataEncrypted: true } } } }),
+    prisma.staffPayment.findMany({
+      where: { month },
+      orderBy: { createdAt: "desc" },
+      include: {
+        partner: { select: { name: true } },
+        employee: {
+          select: { fullName: true, userId: true, department: true, user: { select: { salesTeamId: true } } },
+        },
+      },
+    }),
+    prisma.payrollRun.findFirst({
+      where: { period: month, status: { in: ["approved", "paid", "locked"] } },
+      select: { status: true, payslips: { select: { employeeId: true, dataEncrypted: true } } },
+    }),
     closedSales({ fromKey: first, toKey: next }, {}),
     prisma.partner.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }),
     partnerBalances(prisma, next.slice(0, 7)),
     // The Expenses tab's own total for the month: rejected and void entries left out.
-    prisma.expense.aggregate({ where: { deletedAt: null, date: { gte: dateOnly(first), lt: dateOnly(next) }, status: { notIn: ["rejected", "void"] } }, _sum: { baseAmount: true } }),
+    prisma.expense.aggregate({
+      where: {
+        deletedAt: null,
+        date: { gte: dateOnly(first), lt: dateOnly(next) },
+        status: { notIn: ["rejected", "void"] },
+      },
+      _sum: { baseAmount: true },
+    }),
     // Partner commission earned in the month (accruals less reversals and adjustments); payouts are not earnings.
     prisma.partnerLedgerEntry.aggregate({ where: { month, type: { not: "payout" } }, _sum: { amount: true } }),
-    writeAudit(prisma, { actor: user, action: "command.finance.view", entityType: "Dashboard", entityId: "finance", sensitivity: "hr", meta: { month } }),
+    writeAudit(prisma, {
+      actor: user,
+      action: "command.finance.view",
+      entityType: "Dashboard",
+      entityId: "finance",
+      sensitivity: "hr",
+      meta: { month },
+    }),
   ]);
-  const people = await prisma.user.findMany({ where: { id: { in: [...new Set(entries.map((e) => e.createdById))] } }, select: { id: true, name: true } });
+  const people = await prisma.user.findMany({
+    where: { id: { in: [...new Set(entries.map((e) => e.createdById))] } },
+    select: { id: true, name: true },
+  });
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
-  const gross = new Map((run?.payslips ?? []).map((s) => [s.employeeId, dec((JSON.parse(decryptField(s.dataEncrypted)) as { gross: string }).gross)]));
+  const gross = new Map(
+    (run?.payslips ?? []).map((s) => [
+      s.employeeId,
+      dec((JSON.parse(decryptField(s.dataEncrypted)) as { gross: string }).gross),
+    ]),
+  );
 
   const sum = (list: typeof entries) => list.reduce((t, e) => t.plus(amountOf(e)), dec(0));
-  const byPerson = Map.groupBy(entries.filter((e) => e.employeeId), (e) => e.employeeId!);
-  const byPartner = Map.groupBy(entries.filter((e) => e.partnerId), (e) => e.partnerId!);
-  const payIn = (list: { effectiveFrom: Date; basicEncrypted: string; allowanceEncrypted: string }[], before: string): Decimal | null => {
+  const byPerson = Map.groupBy(
+    entries.filter((e) => e.employeeId),
+    (e) => e.employeeId!,
+  );
+  const byPartner = Map.groupBy(
+    entries.filter((e) => e.partnerId),
+    (e) => e.partnerId!,
+  );
+  const payIn = (
+    list: { effectiveFrom: Date; basicEncrypted: string; allowanceEncrypted: string }[],
+    before: string,
+  ): Decimal | null => {
     const c = list.find((x) => x.effectiveFrom.toISOString().slice(0, 10) < before);
     if (!c) return null;
     const p = readPay(c);
     return dec(p.basic).plus(p.allowance);
   };
-  const teamOf = (e: { department: string; user: { salesTeamId: string | null } | null }) => payTeam(!!e.user?.salesTeamId, e.department);
+  const teamOf = (e: { department: string; user: { salesTeamId: string | null } | null }) =>
+    payTeam(!!e.user?.salesTeamId, e.department);
 
   // Someone who left before the month but still has an entry for it keeps a row, so the totals match the entries.
   const listed = new Set(employees.map((e) => e.id));
-  const extra = [...byPerson].filter(([id]) => !listed.has(id)).map(([id, list]) => ({ id, fullName: list[0].employee!.fullName, department: list[0].employee!.department, user: list[0].employee!.user, compensations: [] }));
+  const extra = [...byPerson]
+    .filter(([id]) => !listed.has(id))
+    .map(([id, list]) => ({
+      id,
+      fullName: list[0].employee!.fullName,
+      department: list[0].employee!.department,
+      user: list[0].employee!.user,
+      compensations: [],
+    }));
   const rows: PayRow[] = [...employees, ...extra].map((e) => {
     const mine = byPerson.get(e.id) ?? [];
     const live = mine.filter((x) => x.status === "approved" || x.status === "paid");
-    const { salary, promotion } = splitSalary(payIn(e.compensations, first), payIn(e.compensations, next), gross.get(e.id) ?? null);
+    const { salary, promotion } = splitSalary(
+      payIn(e.compensations, first),
+      payIn(e.compensations, next),
+      gross.get(e.id) ?? null,
+    );
     const of = (t: StaffPaymentType) => sum(live.filter((x) => x.type === t));
     const [commission, incentive, bonus] = TYPES.map(of);
-    return { id: e.id, name: e.fullName, team: teamOf(e), salary, promotion, commission, incentive, bonus, total: salary.plus(promotion).plus(commission).plus(incentive).plus(bonus), waiting: sum(mine.filter((x) => x.status === "pending_finance" || x.status === "pending_owner")) };
+    return {
+      id: e.id,
+      name: e.fullName,
+      team: teamOf(e),
+      salary,
+      promotion,
+      commission,
+      incentive,
+      bonus,
+      total: salary.plus(promotion).plus(commission).plus(incentive).plus(bonus),
+      waiting: sum(mine.filter((x) => x.status === "pending_finance" || x.status === "pending_owner")),
+    };
   });
 
   // 16H: a partner's commission is what the ledger owes them at the end of the month; a paid payout has left it.
@@ -128,7 +227,18 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
     const commission = balances.get(p.id)?.payable ?? dec(0);
     if (!p.active && commission.isZero() && !mine.length) continue;
     const [, incentive, bonus] = TYPES.map((t) => sum(live.filter((x) => x.type === t)));
-    rows.push({ id: p.id, name: p.name, team: "partner", salary: dec(0), promotion: dec(0), commission, incentive, bonus, total: commission.plus(incentive).plus(bonus), waiting: sum(mine.filter((x) => x.status === "pending_finance" || x.status === "pending_owner")) });
+    rows.push({
+      id: p.id,
+      name: p.name,
+      team: "partner",
+      salary: dec(0),
+      promotion: dec(0),
+      commission,
+      incentive,
+      bonus,
+      total: commission.plus(incentive).plus(bonus),
+      waiting: sum(mine.filter((x) => x.status === "pending_finance" || x.status === "pending_owner")),
+    });
   }
 
   const salesBy = Map.groupBy(sales, (s) => s.ownerId);
@@ -139,7 +249,15 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
       const value = list.reduce((t, s) => t.plus(s.value), dec(0));
       const suggested = roundMoney(value.times(settings.commissionPct).dividedBy(100));
       const entered = sum((byPerson.get(e.id) ?? []).filter((x) => x.type === "commission" && x.status !== "rejected"));
-      return { id: e.id, name: e.fullName, deals: list.length, value, suggested, entered, left: suggested.minus(entered) };
+      return {
+        id: e.id,
+        name: e.fullName,
+        deals: list.length,
+        value,
+        suggested,
+        entered,
+        left: suggested.minus(entered),
+      };
     });
   // Sales of people without an employee record would otherwise vanish from this table.
   const matched = new Set(employees.map((e) => e.userId));
@@ -148,9 +266,13 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
   // E-77: where the month's sales go. Commission and incentive count once entered (waiting too), as the suggestion does.
   const salesValue = sales.reduce((t, s) => t.plus(s.value), dec(0));
   const teamById = new Map(rows.map((r) => [r.id, r.team]));
-  const counted = entries.filter((e) => e.employeeId && e.status !== "rejected" && (e.type === "commission" || e.type === "incentive"));
+  const counted = entries.filter(
+    (e) => e.employeeId && e.status !== "rejected" && (e.type === "commission" || e.type === "incentive"),
+  );
   const partnerEarned = earned._sum.amount ?? dec(0);
-  const used = PAY_TEAM_KEYS.map((k) => (k === "partner" ? partnerEarned : sum(counted.filter((e) => teamById.get(e.employeeId!) === k))));
+  const used = PAY_TEAM_KEYS.map((k) =>
+    k === "partner" ? partnerEarned : sum(counted.filter((e) => teamById.get(e.employeeId!) === k)),
+  );
   const salesUsed = used.reduce((t, x) => t.plus(x), dec(0));
   const expensesActual = spent._sum.baseAmount ?? dec(0);
   const sharePcts = [split.companyPct, split.salesPct, split.expensesPct];
@@ -159,13 +281,29 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
   const teamsSet = sharesSet && teamPcts.some((x) => x > 0);
   const sharePlans = sharesSet ? allocate(salesValue, sharePcts) : null;
   const teamPlans = teamsSet ? allocate(sharePlans![1], teamPcts) : null;
-  const shareActual: Record<SplitShare, Decimal> = { company: salesValue.minus(salesUsed).minus(expensesActual), sales: salesUsed, expenses: expensesActual };
+  const shareActual: Record<SplitShare, Decimal> = {
+    company: salesValue.minus(salesUsed).minus(expensesActual),
+    sales: salesUsed,
+    expenses: expensesActual,
+  };
 
   // E-77: the management team's overriding commission, suggested on all sales settled in the month.
   const orEntered = sum(counted.filter((e) => e.type === "commission" && teamById.get(e.employeeId!) === "management"));
-  const managementOr = settings.managementOrPct > 0 && (sales.length > 0 || orEntered.gt(0)) ? { pct: settings.managementOrPct, deals: sales.length, value: salesValue, suggested: roundMoney(salesValue.times(settings.managementOrPct).dividedBy(100)), entered: orEntered } : null;
+  const managementOr =
+    settings.managementOrPct > 0 && (sales.length > 0 || orEntered.gt(0))
+      ? {
+          pct: settings.managementOrPct,
+          deals: sales.length,
+          value: salesValue,
+          suggested: roundMoney(salesValue.times(settings.managementOrPct).dividedBy(100)),
+          entered: orEntered,
+        }
+      : null;
 
-  const mayDecide = (e: (typeof entries)[number]) => e.createdById !== user.userId && e.employee?.userId !== user.userId && (e.status === "pending_finance" || (e.status === "pending_owner" && user.isOwner));
+  const mayDecide = (e: (typeof entries)[number]) =>
+    e.createdById !== user.userId &&
+    e.employee?.userId !== user.userId &&
+    (e.status === "pending_finance" || (e.status === "pending_owner" && user.isOwner));
   return {
     month,
     label: monthLabel(month),
@@ -178,8 +316,20 @@ export async function pay(actor: Actor, f: Pick<CommandFilters, "period">, now: 
       teamsSet,
       sales: salesValue,
       deals: sales.length,
-      shares: (["company", "sales", "expenses"] as const).map((key, i) => ({ key, label: SPLIT_SHARE_LABELS[key], pct: sharePcts[i], planned: sharePlans?.[i] ?? null, actual: shareActual[key] })),
-      teams: PAY_TEAM_KEYS.map((key, i) => ({ key, label: SPLIT_TEAM_LABELS[key], pct: teamPcts[i], planned: teamPlans?.[i] ?? null, actual: used[i] })),
+      shares: (["company", "sales", "expenses"] as const).map((key, i) => ({
+        key,
+        label: SPLIT_SHARE_LABELS[key],
+        pct: sharePcts[i],
+        planned: sharePlans?.[i] ?? null,
+        actual: shareActual[key],
+      })),
+      teams: PAY_TEAM_KEYS.map((key, i) => ({
+        key,
+        label: SPLIT_TEAM_LABELS[key],
+        pct: teamPcts[i],
+        planned: teamPlans?.[i] ?? null,
+        actual: used[i],
+      })),
     },
     suggestions,
     managementOr: managementOr && { ...managementOr, left: managementOr.suggested.minus(managementOr.entered) },
@@ -221,23 +371,48 @@ const planText = (v: Decimal | null) => (v ? rupees(v) : "—");
 /** E-77: the owner's structure. Sales → Company / Sales / Expenses, and the Sales share → the four teams. */
 export function splitTables(p: Pay): ReportTable[] {
   const s = p.split;
-  const unset = "Set the split in Settings (Where sales go) to see planned amounts; actual figures are shown either way.";
+  const unset =
+    "Set the split in Settings (Where sales go) to see planned amounts; actual figures are shown either way.";
   return [
     {
       key: "split",
       title: `Where sales go · ${p.label} · LKR`,
       note: `Sales: LKR ${rupees(s.sales)} from ${s.deals} deal${s.deals === 1 ? "" : "s"} fully paid in the month, before tax. Actual Sales share: commission and incentive entered for the month (waiting ones too) and partner commission earned. Actual Expenses: expenses dated in the month, payroll included, less rejected and void. Company: what is left.${s.set ? "" : ` ${unset}`}`,
       columns: [{ label: "Share" }, num("% of sales"), num("Planned"), num("Actual"), { label: "Against plan" }],
-      rows: s.shares.map((x) => [x.label, pctText(s.set, x.pct), planText(x.planned), rupees(x.actual), splitStatus(x.planned, x.actual, x.key === "company" ? "keep" : "spend").text]),
-      total: ["Sales", s.set ? "100%" : "—", s.set ? rupees(s.sales) : "—", rupees(s.shares.reduce((t, x) => t.plus(x.actual), dec(0))), ""],
+      rows: s.shares.map((x) => [
+        x.label,
+        pctText(s.set, x.pct),
+        planText(x.planned),
+        rupees(x.actual),
+        splitStatus(x.planned, x.actual, x.key === "company" ? "keep" : "spend").text,
+      ]),
+      total: [
+        "Sales",
+        s.set ? "100%" : "—",
+        s.set ? rupees(s.sales) : "—",
+        rupees(s.shares.reduce((t, x) => t.plus(x.actual), dec(0))),
+        "",
+      ],
     },
     {
       key: "split_teams",
       title: `Sales share by team · ${p.label} · LKR`,
       note: `Each team's part of the Sales share. Bonuses, salaries and promotions are not part of it.${s.teamsSet ? "" : ` ${unset}`}`,
       columns: [{ label: "Team" }, num("% of Sales share"), num("Planned"), num("Actual"), { label: "Against plan" }],
-      rows: s.teams.map((x) => [x.label, pctText(s.teamsSet, x.pct), planText(x.planned), rupees(x.actual), splitStatus(x.planned, x.actual).text]),
-      total: ["Sales share", s.teamsSet ? "100%" : "—", planText(s.shares[1].planned), rupees(s.teams.reduce((t, x) => t.plus(x.actual), dec(0))), ""],
+      rows: s.teams.map((x) => [
+        x.label,
+        pctText(s.teamsSet, x.pct),
+        planText(x.planned),
+        rupees(x.actual),
+        splitStatus(x.planned, x.actual).text,
+      ]),
+      total: [
+        "Sales share",
+        s.teamsSet ? "100%" : "—",
+        planText(s.shares[1].planned),
+        rupees(s.teams.reduce((t, x) => t.plus(x.actual), dec(0))),
+        "",
+      ],
     },
   ];
 }
@@ -249,8 +424,22 @@ export function payTables(p: Pay): ReportTable[] {
     ...p.teams.map((t) => ({
       key: `pay_${t.key}`,
       title: `${t.label} · ${p.label} · LKR`,
-      note: t.key === "partner" ? "Commission is what the partner ledger owes at the end of the month; pay it from the Partners tab. Incentive and bonus are entries below." : p.payroll ? "Salary is from the approved payroll run." : "Salary is the approved pay for the month; there is no approved payroll run for it yet.",
-      columns: [{ label: "Name" }, num("Salary"), num(t.key === "management" ? "OR commission" : "Commission"), num("Incentive"), num("Bonus"), num("Promotion"), num("Total payable"), num("Waiting approval")],
+      note:
+        t.key === "partner"
+          ? "Commission is what the partner ledger owes at the end of the month; pay it from the Partners tab. Incentive and bonus are entries below."
+          : p.payroll
+            ? "Salary is from the approved payroll run."
+            : "Salary is the approved pay for the month; there is no approved payroll run for it yet.",
+      columns: [
+        { label: "Name" },
+        num("Salary"),
+        num(t.key === "management" ? "OR commission" : "Commission"),
+        num("Incentive"),
+        num("Bonus"),
+        num("Promotion"),
+        num("Total payable"),
+        num("Waiting approval"),
+      ],
       rows: t.rows.map((r) => [r.name, ...CELLS.map((k) => cell(r[k]))]),
       total: ["Team total", ...CELLS.map((k) => cell(t.rows.reduce((s, r) => s.plus(r[k]), dec(0))))],
     })),
@@ -258,19 +447,65 @@ export function payTables(p: Pay): ReportTable[] {
       key: "commission",
       title: `Suggested commission · ${p.label}`,
       note: [
-        p.settings.commissionPct ? `${p.settings.commissionPct}% of each person's sales fully paid in the month, before tax.` : "Set the commission percentage in Settings to see a suggestion for each salesperson.",
+        p.settings.commissionPct
+          ? `${p.settings.commissionPct}% of each person's sales fully paid in the month, before tax.`
+          : "Set the commission percentage in Settings to see a suggestion for each salesperson.",
         or ? `Management OR: ${or.pct}% of all those sales, for the management team together.` : "",
         "A suggestion: nothing is paid until it is entered and approved.",
-      ].filter(Boolean).join(" "),
-      columns: [{ label: "Name" }, num("Deals"), num("Sales value (LKR)"), num("Suggested"), num("Entered"), num("Still to enter")],
-      rows: [...p.suggestions.map((s) => [s.name, String(s.deals), rupees(s.value), rupees(s.suggested), rupees(s.entered), rupees(s.left)]), ...(or ? [[`Management team (OR ${or.pct}%)`, String(or.deals), rupees(or.value), rupees(or.suggested), rupees(or.entered), rupees(or.left)]] : [])],
+      ]
+        .filter(Boolean)
+        .join(" "),
+      columns: [
+        { label: "Name" },
+        num("Deals"),
+        num("Sales value (LKR)"),
+        num("Suggested"),
+        num("Entered"),
+        num("Still to enter"),
+      ],
+      rows: [
+        ...p.suggestions.map((s) => [
+          s.name,
+          String(s.deals),
+          rupees(s.value),
+          rupees(s.suggested),
+          rupees(s.entered),
+          rupees(s.left),
+        ]),
+        ...(or
+          ? [
+              [
+                `Management team (OR ${or.pct}%)`,
+                String(or.deals),
+                rupees(or.value),
+                rupees(or.suggested),
+                rupees(or.entered),
+                rupees(or.left),
+              ],
+            ]
+          : []),
+      ],
     },
     {
       key: "entries",
       title: `Pay entries · ${p.label}`,
       note: "Entries are never edited. To correct one, add a correction.",
-      columns: [{ label: "Name" }, { label: "Type" }, num("Amount (LKR)"), { label: "Reason" }, { label: "Made by" }, { label: "Status" }],
-      rows: p.entries.map((e) => [e.name, `${PAY_TYPE_LABELS[e.type]}${e.correctsId ? " (correction)" : ""}`, rupees(e.amount), e.reason, e.madeBy, `${PAY_STATUS_LABELS[e.status]}${e.paidOn ? ` ${e.paidOn}` : ""}${e.rejectReason ? `: ${e.rejectReason}` : ""}`]),
+      columns: [
+        { label: "Name" },
+        { label: "Type" },
+        num("Amount (LKR)"),
+        { label: "Reason" },
+        { label: "Made by" },
+        { label: "Status" },
+      ],
+      rows: p.entries.map((e) => [
+        e.name,
+        `${PAY_TYPE_LABELS[e.type]}${e.correctsId ? " (correction)" : ""}`,
+        rupees(e.amount),
+        e.reason,
+        e.madeBy,
+        `${PAY_STATUS_LABELS[e.status]}${e.paidOn ? ` ${e.paidOn}` : ""}${e.rejectReason ? `: ${e.rejectReason}` : ""}`,
+      ]),
     },
   ];
 }

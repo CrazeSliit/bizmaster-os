@@ -43,5 +43,10 @@ export const POLICY = {
   setting: { freshMs: 5 * MIN, staleMs: 25 * MIN, tags: [TAG.settings], serveStaleOnError: true },
   calendar: { freshMs: 5 * MIN, staleMs: 25 * MIN, tags: [TAG.calendar, TAG.settings], serveStaleOnError: true },
   kpi: { freshMs: 30_000, staleMs: 90_000, tags: [TAG.data], serveStaleOnError: true },
-  unread: (userId: string): CachePolicy => ({ freshMs: MIN, staleMs: 0, tags: [TAG.notifications(userId)], serveStaleOnError: false }),
+  unread: (userId: string): CachePolicy => ({
+    freshMs: MIN,
+    staleMs: 0,
+    tags: [TAG.notifications(userId)],
+    serveStaleOnError: false,
+  }),
 } satisfies Record<string, CachePolicy | ((id: string) => CachePolicy)>;

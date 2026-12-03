@@ -32,16 +32,31 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
   const holder = a.status === "assigned" ? a.assignments.find((x) => !x.returnedAt)?.employee : null;
   // AST-01 (ADDED): a printable QR label that opens this record.
   const appUrl = process.env.APP_URL ?? process.env.AUTH_URL ?? "";
-  const qr = await QRCode.toString(`${appUrl}/assets/${a.id}`, { type: "svg", margin: 1, width: 132, errorCorrectionLevel: "M" });
+  const qr = await QRCode.toString(`${appUrl}/assets/${a.id}`, {
+    type: "svg",
+    margin: 1,
+    width: 132,
+    errorCorrectionLevel: "M",
+  });
 
   return (
     <>
-      <PageHeader eyebrow={`Assets · ${a.tag}`} title={a.model} description={`${a.type}${a.serial ? ` · S/N ${a.serial}` : ""}`} icon="laptop" accent="hr" />
+      <PageHeader
+        eyebrow={`Assets · ${a.tag}`}
+        title={a.model}
+        description={`${a.type}${a.serial ? ` · S/N ${a.serial}` : ""}`}
+        icon="laptop"
+        accent="hr"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Link href="/assets" className="text-sm text-muted-foreground hover:text-foreground">
           ← Assets
         </Link>
-        {["lost", "disposed"].includes(a.status) && <Callout tone="neutral" title={`Written off (${a.status})`}>Approved write-off — kept for the history.</Callout>}
+        {["lost", "disposed"].includes(a.status) && (
+          <Callout tone="neutral" title={`Written off (${a.status})`}>
+            Approved write-off — kept for the history.
+          </Callout>
+        )}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader title="Details" />
@@ -67,7 +82,13 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Warranty</dt>
-                <dd>{a.warrantyExpiry ? <StatusBadge tone={dueTone(a.warrantyExpiry)}>{formatDate(a.warrantyExpiry, "UTC")}</StatusBadge> : "—"}</dd>
+                <dd>
+                  {a.warrantyExpiry ? (
+                    <StatusBadge tone={dueTone(a.warrantyExpiry)}>{formatDate(a.warrantyExpiry, "UTC")}</StatusBadge>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
               </div>
             </dl>
             {a.notes && <p className="mt-3 text-sm whitespace-pre-line text-muted-foreground">{a.notes}</p>}
@@ -75,7 +96,12 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
           <Card className="flex flex-col items-center gap-2 text-center">
             <CardHeader title="QR label" description="Print and stick it on the device" />
             {/* The SVG is generated on the server from this record's own URL. */}
-            <div className="rounded-lg bg-background p-2" aria-label={`QR code for ${a.tag}`} role="img" dangerouslySetInnerHTML={{ __html: qr }} />
+            <div
+              className="rounded-lg bg-background p-2"
+              aria-label={`QR code for ${a.tag}`}
+              role="img"
+              dangerouslySetInnerHTML={{ __html: qr }}
+            />
             <p className="font-mono text-sm font-semibold">{a.tag}</p>
             <p className="text-xs text-muted-foreground">BIZmaster Solutions · {a.model}</p>
           </Card>
@@ -110,7 +136,12 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
                       <Input id={`ed-s-${a.id}`} name="serial" defaultValue={a.serial ?? ""} />
                     </Field>
                     <Field label="Warranty expires" htmlFor={`ed-w-${a.id}`}>
-                      <Input id={`ed-w-${a.id}`} name="warrantyExpiry" type="date" defaultValue={a.warrantyExpiry?.toISOString().slice(0, 10) ?? ""} />
+                      <Input
+                        id={`ed-w-${a.id}`}
+                        name="warrantyExpiry"
+                        type="date"
+                        defaultValue={a.warrantyExpiry?.toISOString().slice(0, 10) ?? ""}
+                      />
                     </Field>
                     <Field label="Notes" htmlFor={`ed-n-${a.id}`}>
                       <Input id={`ed-n-${a.id}`} name="notes" defaultValue={a.notes ?? ""} />
@@ -131,7 +162,9 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
               {a.assignments.map((x) => (
                 <li key={x.id} className="border-l-2 border-border pl-3">
                   {x.employee.fullName} ({x.employee.empNo}) · from {formatDate(x.assignedAt)} ({x.conditionOut ?? "—"})
-                  {x.returnedAt ? ` · returned ${formatDate(x.returnedAt)} (${x.conditionIn ?? "—"})` : " · still has it"}
+                  {x.returnedAt
+                    ? ` · returned ${formatDate(x.returnedAt)} (${x.conditionIn ?? "—"})`
+                    : " · still has it"}
                   {x.notes && <span className="block text-xs text-muted-foreground">{x.notes}</span>}
                 </li>
               ))}

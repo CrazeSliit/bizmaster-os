@@ -4,7 +4,18 @@
  * for the proposal PDF route into an empty folder and renders there. Run after a build: `pnpm build && pnpm pdf:trace`.
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -49,7 +60,10 @@ try {
   writeFileSync(script, render);
   const entry = join(store, renderer, "node_modules/@react-pdf/renderer/lib/react-pdf.js");
   const font = join(root, "node_modules/@fontsource/inter/files/inter-latin-400-normal.woff");
-  execFileSync(process.execPath, [script, entry, font, join(root, "public/Picture2.png")], { cwd: out, stdio: "inherit" });
+  execFileSync(process.execPath, [script, entry, font, join(root, "public/Picture2.png")], {
+    cwd: out,
+    stdio: "inherit",
+  });
 } finally {
   rmSync(out, { recursive: true, force: true });
 }

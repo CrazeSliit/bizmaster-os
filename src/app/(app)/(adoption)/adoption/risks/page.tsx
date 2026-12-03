@@ -31,14 +31,27 @@ export default async function RisksPage() {
                 <p className="mt-1 text-sm">Mitigation: {r.mitigation}</p>
               </div>
               <div className="flex flex-col items-end gap-1 text-sm">
-                <StatusBadge tone={r.status === "closed" ? "success" : r.status === "monitoring" ? "info" : "warning"}>{r.status}</StatusBadge>
+                <StatusBadge tone={r.status === "closed" ? "success" : r.status === "monitoring" ? "info" : "warning"}>
+                  {r.status}
+                </StatusBadge>
                 <span className="text-xs text-muted-foreground">{r.owner ?? "No owner"}</span>
-                {r.reviewDate && <StatusBadge tone={dueTone(r.reviewDate)}>Review {formatDate(r.reviewDate, "UTC")}</StatusBadge>}
+                {r.reviewDate && (
+                  <StatusBadge tone={dueTone(r.reviewDate)}>Review {formatDate(r.reviewDate, "UTC")}</StatusBadge>
+                )}
               </div>
             </div>
             {full && (
               <Disclosure title="Update" icon="chevron" className="mt-3">
-                <RiskForm risk={{ id: r.id, status: r.status, ownerId: r.ownerId ?? "", mitigation: r.mitigation, reviewDate: r.reviewDate?.toISOString().slice(0, 10) ?? "" }} users={users} />
+                <RiskForm
+                  risk={{
+                    id: r.id,
+                    status: r.status,
+                    ownerId: r.ownerId ?? "",
+                    mitigation: r.mitigation,
+                    reviewDate: r.reviewDate?.toISOString().slice(0, 10) ?? "",
+                  }}
+                  users={users}
+                />
               </Disclosure>
             )}
           </Card>

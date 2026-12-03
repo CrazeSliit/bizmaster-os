@@ -957,7 +957,10 @@ export const HIDDEN_ROUTES: RouteDef[] = [
     milestone: "M2",
     requirements: ["REN-02", "REN-03", "REN-07", "P-4"],
     purpose: "One renewal: protection checks, the 90→paid workflow, tasks, approvals and history.",
-    emptyState: { title: "This renewal has no history yet.", nextAction: "Record the 90-day review when its reminder arrives." },
+    emptyState: {
+      title: "This renewal has no history yet.",
+      nextAction: "Record the 90-day review when its reminder arrives.",
+    },
     access: { area: "renewals" },
   },
   {
@@ -979,7 +982,10 @@ export const HIDDEN_ROUTES: RouteDef[] = [
     milestone: "M3",
     requirements: ["CRM-01", "CRM-11", "CRM-12", "SOR-1"],
     purpose: "One company: contacts with consent, projects and the full timeline.",
-    emptyState: { title: "Nothing has happened with this company yet.", nextAction: "Log an activity or add a lead for it." },
+    emptyState: {
+      title: "Nothing has happened with this company yet.",
+      nextAction: "Log an activity or add a lead for it.",
+    },
     access: { area: "crm" },
   },
   {
@@ -1011,8 +1017,12 @@ export const HIDDEN_ROUTES: RouteDef[] = [
     icon: "folder-kanban",
     milestone: "M5",
     requirements: ["OPS-03", "OPS-04", "OPS-05", "OPS-07", "OPS-S3", "OPS-S4", "OPS-S5", "OPS-S11"],
-    purpose: "One delivery project: its stage and definition of done, milestones, handover pack, team, tickets and lessons.",
-    emptyState: { title: "No milestones on this delivery project.", nextAction: "Add the first milestone with its due date." },
+    purpose:
+      "One delivery project: its stage and definition of done, milestones, handover pack, team, tickets and lessons.",
+    emptyState: {
+      title: "No milestones on this delivery project.",
+      nextAction: "Add the first milestone with its due date.",
+    },
     access: { area: "projects" },
   },
   {
@@ -1023,7 +1033,10 @@ export const HIDDEN_ROUTES: RouteDef[] = [
     milestone: "M5",
     requirements: ["OPS-01", "OPS-02", "OPS-06", "OPS-S6", "OPS-S7"],
     purpose: "One client: onboarding checklist, projects, support, health checks, renewals and email drafts.",
-    emptyState: { title: "Nothing recorded for this client yet.", nextAction: "Work through the onboarding checklist." },
+    emptyState: {
+      title: "Nothing recorded for this client yet.",
+      nextAction: "Work through the onboarding checklist.",
+    },
     access: { area: "projects" },
   },
   {
@@ -1033,7 +1046,8 @@ export const HIDDEN_ROUTES: RouteDef[] = [
     icon: "users",
     milestone: "M7",
     requirements: ["HR-01", "HR-04", "HR-08", "HR-09", "HR-10", "HR-S7", "HR-S8", "HR-S10"],
-    purpose: "One person: profile, masked personal data, salary history, documents, leave, equipment, reviews and offboarding.",
+    purpose:
+      "One person: profile, masked personal data, salary history, documents, leave, equipment, reviews and offboarding.",
     emptyState: { title: "Nothing recorded yet.", nextAction: "File the signed contract and ID documents." },
     // Everyone may open their own record (11.2); the service refuses anyone else's.
     access: { everyone: true },

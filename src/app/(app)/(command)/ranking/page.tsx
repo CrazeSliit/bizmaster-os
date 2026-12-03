@@ -13,7 +13,12 @@ import { formatMoney } from "@/lib/money";
 
 export const metadata: Metadata = { title: getRoute("command.ranking").route.label };
 
-const LABELS: Record<RankingView, string> = { month: "This month", quarter: "This quarter", year: "This year", all: "All time" };
+const LABELS: Record<RankingView, string> = {
+  month: "This month",
+  quarter: "This quarter",
+  year: "This year",
+  all: "All time",
+};
 
 /** E-75: open to everyone who is signed in — names, successes and value only. */
 export default async function RankingPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
@@ -25,14 +30,31 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader eyebrow="Command Centre" title={route.label} description={route.purpose} icon="trophy" accent="management" />
+      <PageHeader
+        eyebrow="Command Centre"
+        title={route.label}
+        description={route.purpose}
+        icon="trophy"
+        accent="management"
+      />
       <div className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
-        <LinkTabs label="Ranking period" current={view} items={RANKING_VIEWS.map((v) => ({ key: v, label: LABELS[v], href: v === "month" ? "/ranking" : `/ranking?view=${v}` }))} />
+        <LinkTabs
+          label="Ranking period"
+          current={view}
+          items={RANKING_VIEWS.map((v) => ({
+            key: v,
+            label: LABELS[v],
+            href: v === "month" ? "/ranking" : `/ranking?view=${v}`,
+          }))}
+        />
         {rows.length === 0 ? (
           <EmptyState icon="trophy" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : (
           <Card>
-            <CardHeader title={period?.label ?? LABELS.all} description="A success is a won deal whose advance the client has paid. It counts on the day the advance came in. Most successes first, then the higher sales value." />
+            <CardHeader
+              title={period?.label ?? LABELS.all}
+              description="A success is a won deal whose advance the client has paid. It counts on the day the advance came in. Most successes first, then the higher sales value."
+            />
             {/* No minimum width, unlike TableWrap: on a phone the value moves under the name so nothing is off-screen. */}
             <table className="w-full border-collapse text-sm" aria-label="Sales ranking">
               <thead>
@@ -57,7 +79,9 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
                         {r.name}
                         {r.isYou && <Badge>You</Badge>}
                       </span>
-                      <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{formatMoney(r.value)}</span>
+                      <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">
+                        {formatMoney(r.value)}
+                      </span>
                     </td>
                     <td className={cn(td, "text-right tabular-nums")}>{r.successes}</td>
                     <td className={cn(td, "hidden text-right tabular-nums sm:table-cell")}>{formatMoney(r.value)}</td>

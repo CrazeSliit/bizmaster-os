@@ -2,7 +2,12 @@
 
 import { ActionForm, SubmitButton, fieldError } from "@/components/shared/action-form";
 import { Field, Input, Select } from "@/components/ui/form";
-import { approvePayAction, createPayAction, markPaidAction, rejectPayAction } from "@/app/(app)/(command)/command/pay-actions";
+import {
+  approvePayAction,
+  createPayAction,
+  markPaidAction,
+  rejectPayAction,
+} from "@/app/(app)/(command)/command/pay-actions";
 
 interface Entry {
   id: string;
@@ -18,7 +23,17 @@ const Hidden = ({ e }: { e: Entry }) => (
 );
 
 /** Step 1 and 2 of 16H: choose the person and type, then the amount and the reason. */
-export function AddPayForm({ month, employees, partners, corrections }: { month: string; employees: { id: string; name: string }[]; partners: { id: string; name: string }[]; corrections: { id: string; label: string }[] }) {
+export function AddPayForm({
+  month,
+  employees,
+  partners,
+  corrections,
+}: {
+  month: string;
+  employees: { id: string; name: string }[];
+  partners: { id: string; name: string }[];
+  corrections: { id: string; label: string }[];
+}) {
   return (
     <ActionForm action={createPayAction} resetOnSuccess aria-label="Add a pay entry">
       {(state) => (
@@ -45,7 +60,12 @@ export function AddPayForm({ month, employees, partners, corrections }: { month:
                 )}
               </Select>
             </Field>
-            <Field label="Type" htmlFor="pay-type" hint="Salary and promotion come from payroll; partner commission from the ledger" error={fieldError(state, "type")}>
+            <Field
+              label="Type"
+              htmlFor="pay-type"
+              hint="Salary and promotion come from payroll; partner commission from the ledger"
+              error={fieldError(state, "type")}
+            >
               <Select id="pay-type" name="type" required defaultValue="">
                 <option value="">Choose…</option>
                 <option value="commission">Commission</option>
@@ -59,10 +79,20 @@ export function AddPayForm({ month, employees, partners, corrections }: { month:
             <Field label="Amount (LKR)" htmlFor="pay-amount" error={fieldError(state, "amount")}>
               <Input id="pay-amount" name="amount" inputMode="decimal" required maxLength={14} />
             </Field>
-            <Field label="Reason" htmlFor="pay-reason" hint="Target reached, sales of the month, project delivered on time …" error={fieldError(state, "reason")}>
+            <Field
+              label="Reason"
+              htmlFor="pay-reason"
+              hint="Target reached, sales of the month, project delivered on time …"
+              error={fieldError(state, "reason")}
+            >
               <Input id="pay-reason" name="reason" required maxLength={300} />
             </Field>
-            <Field label="Corrects" htmlFor="pay-corrects" hint="Only for a correction; the amount may then be negative" error={fieldError(state, "correctsId")}>
+            <Field
+              label="Corrects"
+              htmlFor="pay-corrects"
+              hint="Only for a correction; the amount may then be negative"
+              error={fieldError(state, "correctsId")}
+            >
               <Select id="pay-corrects" name="correctsId" defaultValue="">
                 <option value="">Not a correction</option>
                 {corrections.map((c) => (
@@ -97,11 +127,19 @@ export function ApprovePayForm({ entry }: { entry: Entry }) {
 
 export function RejectPayForm({ entry, withdraw }: { entry: Entry; withdraw: boolean }) {
   return (
-    <ActionForm action={rejectPayAction} aria-label={`${withdraw ? "Withdraw" : "Reject"} ${entry.label}`} className="flex-row flex-wrap items-end gap-2">
+    <ActionForm
+      action={rejectPayAction}
+      aria-label={`${withdraw ? "Withdraw" : "Reject"} ${entry.label}`}
+      className="flex-row flex-wrap items-end gap-2"
+    >
       {(state) => (
         <>
           <Hidden e={entry} />
-          <Field label={withdraw ? "Why withdraw?" : "Why reject?"} htmlFor={`no-${entry.id}`} error={fieldError(state, "reason")}>
+          <Field
+            label={withdraw ? "Why withdraw?" : "Why reject?"}
+            htmlFor={`no-${entry.id}`}
+            error={fieldError(state, "reason")}
+          >
             <Input id={`no-${entry.id}`} name="reason" required maxLength={300} />
           </Field>
           <SubmitButton size="sm" variant="outline" pendingLabel="Saving…">
@@ -115,7 +153,11 @@ export function RejectPayForm({ entry, withdraw }: { entry: Entry; withdraw: boo
 
 export function MarkPaidForm({ entry, today }: { entry: Entry; today: string }) {
   return (
-    <ActionForm action={markPaidAction} aria-label={`Record payment of ${entry.label}`} className="flex-row flex-wrap items-end gap-2">
+    <ActionForm
+      action={markPaidAction}
+      aria-label={`Record payment of ${entry.label}`}
+      className="flex-row flex-wrap items-end gap-2"
+    >
       {(state) => (
         <>
           <Hidden e={entry} />

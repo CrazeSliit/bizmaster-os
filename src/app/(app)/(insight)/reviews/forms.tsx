@@ -13,7 +13,12 @@ export function GeneratePackForm({ options }: { options: Options }) {
     <ActionForm action={generatePackAction} aria-label="Generate a review pack">
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Cadence" htmlFor="rp-cadence">
-          <Select id="rp-cadence" name="cadence" value={cadence} onChange={(e) => setCadence(e.target.value as keyof Options)}>
+          <Select
+            id="rp-cadence"
+            name="cadence"
+            value={cadence}
+            onChange={(e) => setCadence(e.target.value as keyof Options)}
+          >
             <option value="daily">Daily (10 min)</option>
             <option value="weekly">Weekly (45 min)</option>
             <option value="monthly">Monthly (2 hrs)</option>

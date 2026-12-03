@@ -20,7 +20,13 @@ export function signPayload(secret: string, timestamp: string, body: string): st
 
 export type SignatureCheck = "ok" | "missing" | "stale" | "invalid";
 
-export function verifySignature(input: { secret: string; timestamp: string | null; signature: string | null; body: string; now?: Date }): SignatureCheck {
+export function verifySignature(input: {
+  secret: string;
+  timestamp: string | null;
+  signature: string | null;
+  body: string;
+  now?: Date;
+}): SignatureCheck {
   const { secret, timestamp, signature, body } = input;
   if (!timestamp || !signature) return "missing";
   if (!/^\d{9,11}$/.test(timestamp)) return "invalid";

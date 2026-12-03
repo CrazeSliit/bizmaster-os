@@ -43,10 +43,23 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
     key: "crm.rules",
     description: "CRM-07 speed standards (working days / hours) and the CRM-09 discount that needs Owner approval.",
     fields: [
-      { name: "leadFirstContactWorkingDays", label: "First contact within (working days)", kind: "number", step: "0.5" },
-      { name: "leadEscalateAfterWorkingHours", label: "Escalate an uncontacted lead after (working hours)", kind: "number" },
+      {
+        name: "leadFirstContactWorkingDays",
+        label: "First contact within (working days)",
+        kind: "number",
+        step: "0.5",
+      },
+      {
+        name: "leadEscalateAfterWorkingHours",
+        label: "Escalate an uncontacted lead after (working hours)",
+        kind: "number",
+      },
       { name: "proposalFollowUpWorkingDays", label: "Proposal follow-up after (working days)", kind: "number" },
-      { name: "proposalEscalateAfterWorkingDays", label: "Escalate a silent proposal after (working days)", kind: "number" },
+      {
+        name: "proposalEscalateAfterWorkingDays",
+        label: "Escalate a silent proposal after (working days)",
+        kind: "number",
+      },
       pct("discountApprovalPct", "Discount above this needs the Owner"),
       { name: "defaultProposalValidityDays", label: "Proposals valid for (days)", kind: "number" },
     ],
@@ -56,13 +69,24 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
     description: "FIN-03: default payment terms and the payment instructions printed on every invoice.",
     fields: [
       { name: "defaultDueDays", label: "Payment due after (days)", kind: "number" },
-      { name: "paymentInstructions", label: "Payment instructions", kind: "text", hint: "Bank, account name and number, branch" },
+      {
+        name: "paymentInstructions",
+        label: "Payment instructions",
+        kind: "text",
+        hint: "Bank, account name and number, branch",
+      },
     ],
   },
   {
     key: "finance.collection",
     description: "FIN-10: expected receipts in the cash-flow forecast = outstanding × this probability.",
-    fields: [pct("notDue", "Not yet due"), pct("late1to30", "1–30 days late"), pct("late31to60", "31–60 days late"), pct("late61to90", "61–90 days late"), pct("lateOver90", "Over 90 days late")],
+    fields: [
+      pct("notDue", "Not yet due"),
+      pct("late1to30", "1–30 days late"),
+      pct("late31to60", "31–60 days late"),
+      pct("late61to90", "61–90 days late"),
+      pct("lateOver90", "Over 90 days late"),
+    ],
   },
   {
     key: "finance.reminders",
@@ -77,11 +101,17 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
   {
     key: "hr.statutory",
     description: "HR-07: EPF / ETF rates used by payroll. Placeholders until the accountant confirms them.",
-    fields: [pct("epfEmployeePct", "EPF — employee"), pct("epfEmployerPct", "EPF — employer"), pct("etfPct", "ETF — employer"), { name: "verifiedWithAccountant", label: "Verified with the accountant", kind: "switch" }],
+    fields: [
+      pct("epfEmployeePct", "EPF — employee"),
+      pct("epfEmployerPct", "EPF — employer"),
+      pct("etfPct", "ETF — employer"),
+      { name: "verifiedWithAccountant", label: "Verified with the accountant", kind: "switch" },
+    ],
   },
   {
     key: "hr.payroll",
-    description: "Salaries are paid on this day (moved to the previous working day); lateness threshold for attendance.",
+    description:
+      "Salaries are paid on this day (moved to the previous working day); lateness threshold for attendance.",
     fields: [
       { name: "payDay", label: "Pay day (1–28)", kind: "number" },
       { name: "lateAfterMinutes", label: "Late after (minutes past day start)", kind: "number" },
@@ -89,12 +119,19 @@ const MODULE_CARDS: { key: SettingKey; description: string; fields: SettingField
   },
   {
     key: "finance.staffPay",
-    description: "When Finance records the advance, and again the full payment, of a sale, commission entries are made for approval (AUT-17): the salesperson gets the first %, the management team shares the OR %, the operation team shares the operation % — each of the part paid, before tax (0 = no entry). Pay entries above the limit also need the CEO (0 = every entry); bonuses always do.",
-    fields: [pct("commissionPct", "Salesperson commission on sales"), pct("managementOrPct", "Management OR commission on sales"), pct("operationPct", "Operation commission on sales"), { name: "approvalLimit", label: "CEO approval above (LKR)", kind: "number" }],
+    description:
+      "When Finance records the advance, and again the full payment, of a sale, commission entries are made for approval (AUT-17): the salesperson gets the first %, the management team shares the OR %, the operation team shares the operation % — each of the part paid, before tax (0 = no entry). Pay entries above the limit also need the CEO (0 = every entry); bonuses always do.",
+    fields: [
+      pct("commissionPct", "Salesperson commission on sales"),
+      pct("managementOrPct", "Management OR commission on sales"),
+      pct("operationPct", "Operation commission on sales"),
+      { name: "approvalLimit", label: "CEO approval above (LKR)", kind: "number" },
+    ],
   },
   {
     key: "finance.salesSplit",
-    description: "The Finance tab plans each month's sales (fully paid, before tax) by these shares and shows them against what was paid and spent. Company, Sales and Expenses add up to 100; the four teams share the Sales part and add up to 100. All 0 = not set. Nothing is paid from here.",
+    description:
+      "The Finance tab plans each month's sales (fully paid, before tax) by these shares and shows them against what was paid and spent. Company, Sales and Expenses add up to 100; the four teams share the Sales part and add up to 100. All 0 = not set. Nothing is paid from here.",
     fields: [
       pct("companyPct", "Company"),
       pct("salesPct", "Sales (commission and incentive)"),
@@ -137,7 +174,11 @@ export default async function SettingsPage() {
     listApprovalRules(actor),
     prisma.businessUnit.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.leadSource.findMany({ orderBy: { label: "asc" } }),
-    prisma.user.findMany({ where: { status: "active", roles: { some: { role: { key: { in: ["sales", "owner"] } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({
+      where: { status: "active", roles: { some: { role: { key: { in: ["sales", "owner"] } } } } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
   const s = Object.fromEntries(settingsList.map((x) => [x.key, x])) as SettingMap;
   const can = (key: SettingKey) => canEditSetting(actor, key);
@@ -352,22 +393,52 @@ export default async function SettingsPage() {
           </h2>
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
-              <CardHeader title={SETTING_LABELS["crm.assignment"]} description="CRM-10: new leads go round-robin among Sales, or to a fixed person per source." />
+              <CardHeader
+                title={SETTING_LABELS["crm.assignment"]}
+                description="CRM-10: new leads go round-robin among Sales, or to a fixed person per source."
+              />
               <ModuleSettingForm
                 settingKey="crm.assignment"
-                value={{ mode: s["crm.assignment"].value.mode, ...Object.fromEntries(Object.entries(s["crm.assignment"].value.bySource).map(([k, v]) => [`src_${k}`, v])) }}
+                value={{
+                  mode: s["crm.assignment"].value.mode,
+                  ...Object.fromEntries(
+                    Object.entries(s["crm.assignment"].value.bySource).map(([k, v]) => [`src_${k}`, v]),
+                  ),
+                }}
                 version={s["crm.assignment"].version}
                 disabled={!can("crm.assignment")}
                 fields={[
-                  { name: "mode", label: "Assign new leads", kind: "select", options: [{ value: "round_robin", label: "Round-robin among Sales" }, { value: "by_source", label: "By source (unmapped → round-robin)" }] },
-                  ...sources.map((src): SettingField => ({ name: `src_${src.key}`, label: src.label, kind: "select", options: [{ value: "", label: "Round-robin" }, ...sellers.map((u) => ({ value: u.id, label: u.name }))] })),
+                  {
+                    name: "mode",
+                    label: "Assign new leads",
+                    kind: "select",
+                    options: [
+                      { value: "round_robin", label: "Round-robin among Sales" },
+                      { value: "by_source", label: "By source (unmapped → round-robin)" },
+                    ],
+                  },
+                  ...sources.map((src): SettingField => ({
+                    name: `src_${src.key}`,
+                    label: src.label,
+                    kind: "select",
+                    options: [
+                      { value: "", label: "Round-robin" },
+                      ...sellers.map((u) => ({ value: u.id, label: u.name })),
+                    ],
+                  })),
                 ]}
               />
             </Card>
             {MODULE_CARDS.map((c) => (
               <Card key={c.key}>
                 <CardHeader title={SETTING_LABELS[c.key]} description={c.description} />
-                <ModuleSettingForm settingKey={c.key} fields={c.fields} value={s[c.key].value as Record<string, unknown>} version={s[c.key].version} disabled={!can(c.key)} />
+                <ModuleSettingForm
+                  settingKey={c.key}
+                  fields={c.fields}
+                  value={s[c.key].value as Record<string, unknown>}
+                  version={s[c.key].version}
+                  disabled={!can(c.key)}
+                />
               </Card>
             ))}
           </div>

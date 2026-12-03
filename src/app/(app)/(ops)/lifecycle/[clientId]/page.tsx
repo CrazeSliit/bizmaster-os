@@ -25,13 +25,22 @@ export default async function LifecyclePage({ params }: { params: Promise<{ clie
   const { client, steps, current } = data;
   return (
     <>
-      <PageHeader eyebrow="Operations · Client lifecycle" title={client.company.name} description="Lead → Contact → Meeting → Requirement → Proposal → Negotiation → Won → Invoice → Payment → Onboard → Deliver → Support → Renew — and back to a new sale." icon="route" accent="operations" />
+      <PageHeader
+        eyebrow="Operations · Client lifecycle"
+        title={client.company.name}
+        description="Lead → Contact → Meeting → Requirement → Proposal → Negotiation → Won → Invoice → Payment → Onboard → Deliver → Support → Renew — and back to a new sale."
+        icon="route"
+        accent="operations"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Link href={`/ops/clients/${client.id}`} className="text-sm text-muted-foreground hover:text-foreground">
           ← Client
         </Link>
         <Card>
-          <CardHeader title={`Now: ${steps[current].stage}`} description="Dates are the first (or latest) time each stage happened" />
+          <CardHeader
+            title={`Now: ${steps[current].stage}`}
+            description="Dates are the first (or latest) time each stage happened"
+          />
           <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((s, i) => {
               const reached = !!s.at;
@@ -39,7 +48,17 @@ export default async function LifecyclePage({ params }: { params: Promise<{ clie
               const body = (
                 <>
                   <span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-                    <span aria-hidden="true" className={cn("flex size-6 items-center justify-center rounded-full border text-[11px] font-semibold", isCurrent ? "border-primary bg-primary text-primary-foreground" : reached ? "border-status-success" : "border-border")}>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex size-6 items-center justify-center rounded-full border text-[11px] font-semibold",
+                        isCurrent
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : reached
+                            ? "border-status-success"
+                            : "border-border",
+                      )}
+                    >
                       {i + 1}
                     </span>
                     {isCurrent ? "Current stage" : reached ? "Done" : "Not yet"}
@@ -52,7 +71,11 @@ export default async function LifecyclePage({ params }: { params: Promise<{ clie
                 </>
               );
               return (
-                <li key={s.stage} className={cn("rounded-xl border p-3", isCurrent ? "border-primary bg-accent-soft" : "border-border")} aria-current={isCurrent ? "step" : undefined}>
+                <li
+                  key={s.stage}
+                  className={cn("rounded-xl border p-3", isCurrent ? "border-primary bg-accent-soft" : "border-border")}
+                  aria-current={isCurrent ? "step" : undefined}
+                >
                   {s.href ? (
                     <Link href={s.href} className="block hover:underline">
                       {body}
@@ -64,7 +87,9 @@ export default async function LifecyclePage({ params }: { params: Promise<{ clie
               );
             })}
           </ol>
-          <p className="mt-4 text-sm text-muted-foreground">Renew loops back: a renewal or upsell starts a new sales cycle on the same client record.</p>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Renew loops back: a renewal or upsell starts a new sales cycle on the same client record.
+          </p>
         </Card>
       </div>
     </>

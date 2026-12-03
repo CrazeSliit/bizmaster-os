@@ -78,16 +78,80 @@ export class CsvAccountingAdapter implements AccountingAdapter {
 
   invoicesCsv(): string {
     return toCsv(
-      ["invoice_number", "issue_date", "due_date", "customer", "currency", "fx_rate", "line_description", "quantity", "unit_price", "line_tax", "line_amount", "invoice_subtotal", "invoice_discount", "invoice_tax", "invoice_total", "status"],
-      this.invoices.flatMap((i) => i.lines.map((l) => [i.number, i.issueDate, i.dueDate, i.customer, i.currency, i.fxRate, l.description, l.quantity, l.unitPrice, l.tax, l.amount, i.subtotal, i.discount, i.tax, i.total, i.status])),
+      [
+        "invoice_number",
+        "issue_date",
+        "due_date",
+        "customer",
+        "currency",
+        "fx_rate",
+        "line_description",
+        "quantity",
+        "unit_price",
+        "line_tax",
+        "line_amount",
+        "invoice_subtotal",
+        "invoice_discount",
+        "invoice_tax",
+        "invoice_total",
+        "status",
+      ],
+      this.invoices.flatMap((i) =>
+        i.lines.map((l) => [
+          i.number,
+          i.issueDate,
+          i.dueDate,
+          i.customer,
+          i.currency,
+          i.fxRate,
+          l.description,
+          l.quantity,
+          l.unitPrice,
+          l.tax,
+          l.amount,
+          i.subtotal,
+          i.discount,
+          i.tax,
+          i.total,
+          i.status,
+        ]),
+      ),
     );
   }
 
   paymentsCsv(): string {
     return toCsv(
-      ["payment_number", "received_on", "customer", "method", "reference", "currency", "fx_rate", "payment_amount", "status", "invoice_number", "allocated_amount", "fx_gain_loss_lkr", "unallocated_credit"],
+      [
+        "payment_number",
+        "received_on",
+        "customer",
+        "method",
+        "reference",
+        "currency",
+        "fx_rate",
+        "payment_amount",
+        "status",
+        "invoice_number",
+        "allocated_amount",
+        "fx_gain_loss_lkr",
+        "unallocated_credit",
+      ],
       this.payments.flatMap((p) =>
-        (p.allocations.length ? p.allocations : [{ invoice: "", amount: "0.00", fxGainLoss: "0.00" }]).map((a) => [p.number, p.receivedOn, p.customer, p.method, p.reference, p.currency, p.fxRate, p.amount, p.status, a.invoice, a.amount, a.fxGainLoss, p.unallocated]),
+        (p.allocations.length ? p.allocations : [{ invoice: "", amount: "0.00", fxGainLoss: "0.00" }]).map((a) => [
+          p.number,
+          p.receivedOn,
+          p.customer,
+          p.method,
+          p.reference,
+          p.currency,
+          p.fxRate,
+          p.amount,
+          p.status,
+          a.invoice,
+          a.amount,
+          a.fxGainLoss,
+          p.unallocated,
+        ]),
       ),
     );
   }
@@ -95,8 +159,36 @@ export class CsvAccountingAdapter implements AccountingAdapter {
   expensesCsv(type?: "payroll"): string {
     const rows = this.expenses.filter((e) => (type === "payroll" ? e.type === "payroll" : e.type !== "payroll"));
     return toCsv(
-      ["expense_number", "date", "category", "payee", "description", "currency", "fx_rate", "amount", "amount_lkr", "payment_method", "status", "type", "receipt_attached"],
-      rows.map((e) => [e.number, e.date, e.category, e.payee, e.description, e.currency, e.fxRate, e.amount, e.amountLkr, e.method, e.status, e.type, e.receipt ? "yes" : "no"]),
+      [
+        "expense_number",
+        "date",
+        "category",
+        "payee",
+        "description",
+        "currency",
+        "fx_rate",
+        "amount",
+        "amount_lkr",
+        "payment_method",
+        "status",
+        "type",
+        "receipt_attached",
+      ],
+      rows.map((e) => [
+        e.number,
+        e.date,
+        e.category,
+        e.payee,
+        e.description,
+        e.currency,
+        e.fxRate,
+        e.amount,
+        e.amountLkr,
+        e.method,
+        e.status,
+        e.type,
+        e.receipt ? "yes" : "no",
+      ]),
     );
   }
 }

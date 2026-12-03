@@ -64,8 +64,8 @@ export default async function LoginPage({
       )}
       <LoginForm next={destination} />
       <p className="border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
-        Accounts are by invitation only. Forgot your password or need access? Ask an admin — they can invite you or reset
-        your password.
+        Accounts are by invitation only. Forgot your password or need access? Ask an admin — they can invite you or
+        reset your password.
       </p>
     </div>
   );

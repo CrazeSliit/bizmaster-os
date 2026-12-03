@@ -58,11 +58,25 @@ interface State {
 
 const MAX_ENTRIES = 5_000;
 
-const emptyStats = (): Stats => ({ hits: 0, staleHits: 0, misses: 0, loads: 0, loadErrors: 0, staleOnError: 0, invalidations: 0 });
+const emptyStats = (): Stats => ({
+  hits: 0,
+  staleHits: 0,
+  misses: 0,
+  loads: 0,
+  loadErrors: 0,
+  staleOnError: 0,
+  invalidations: 0,
+});
 
 // One cache per process, also across Next.js dev hot reloads.
 const g = globalThis as unknown as { __bosCache?: State };
-const state: State = (g.__bosCache ??= { entries: new Map(), inflight: new Map(), tagGen: new Map(), epoch: 0, stats: emptyStats() });
+const state: State = (g.__bosCache ??= {
+  entries: new Map(),
+  inflight: new Map(),
+  tagGen: new Map(),
+  epoch: 0,
+  stats: emptyStats(),
+});
 
 function gensOf(tags: readonly string[]): string {
   return `e${state.epoch}|` + tags.map((t) => `${t}#${state.tagGen.get(t) ?? 0}`).join("|");
@@ -73,7 +87,13 @@ function store(key: string, value: unknown, policy: CachePolicy, gens: string) {
   if (gensOf(policy.tags) !== gens) return;
   const now = Date.now();
   state.entries.delete(key);
-  state.entries.set(key, { value, freshUntil: now + policy.freshMs, staleUntil: now + policy.freshMs + policy.staleMs, gens, tags: policy.tags });
+  state.entries.set(key, {
+    value,
+    freshUntil: now + policy.freshMs,
+    staleUntil: now + policy.freshMs + policy.staleMs,
+    gens,
+    tags: policy.tags,
+  });
   while (state.entries.size > MAX_ENTRIES) {
     const oldest = state.entries.keys().next().value as string;
     state.entries.delete(oldest);

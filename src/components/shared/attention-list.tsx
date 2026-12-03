@@ -53,7 +53,14 @@ export function AttentionList({ items, now, empty }: { items: AttentionRow[]; no
                   {i.detail ? ` · ${i.detail}` : ""}
                 </span>
               </span>
-              <span className={cn("shrink-0 text-xs tabular-nums", overdue ? "font-semibold text-foreground" : "text-muted-foreground")}>{relativeDue(i.dueAt, now)}</span>
+              <span
+                className={cn(
+                  "shrink-0 text-xs tabular-nums",
+                  overdue ? "font-semibold text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {relativeDue(i.dueAt, now)}
+              </span>
             </Link>
           </li>
         );

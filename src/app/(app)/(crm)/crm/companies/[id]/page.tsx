@@ -17,7 +17,11 @@ import { ActivityForm, CompanyForm, ContactEditForm, ContactForm, MergeForm } fr
 
 export const metadata: Metadata = { title: "Company" };
 
-const CONSENT_LABEL: Record<string, string> = { unknown: "Consent not asked", granted: "Consent granted", withdrawn: "Consent withdrawn" };
+const CONSENT_LABEL: Record<string, string> = {
+  unknown: "Consent not asked",
+  granted: "Consent granted",
+  withdrawn: "Consent withdrawn",
+};
 
 export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requirePage("app", "crm.company");
@@ -39,10 +43,20 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      <PageHeader eyebrow="CRM · Company" title={company.name} description={[company.industry, company.website].filter(Boolean).join(" · ") || undefined} icon="building" accent="crm">
+      <PageHeader
+        eyebrow="CRM · Company"
+        title={company.name}
+        description={[company.industry, company.website].filter(Boolean).join(" · ") || undefined}
+        icon="building"
+        accent="crm"
+      >
         <div className="flex flex-wrap gap-2">
           {company.isClient && <Badge className="bg-hero-foreground/10 text-hero-foreground">Client</Badge>}
-          {company.accountManager && <Badge className="bg-hero-foreground/10 text-hero-foreground">Account manager: {company.accountManager.name}</Badge>}
+          {company.accountManager && (
+            <Badge className="bg-hero-foreground/10 text-hero-foreground">
+              Account manager: {company.accountManager.name}
+            </Badge>
+          )}
         </div>
       </PageHeader>
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
@@ -95,7 +109,14 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
                       {c.name} {c.isDecisionMaker && <Badge>Decision-maker</Badge>}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {[c.position, formatPhone(c.phone), c.email, c.whatsapp ? `WhatsApp ${formatPhone(c.whatsapp)}` : null].filter(Boolean).join(" · ")}
+                      {[
+                        c.position,
+                        formatPhone(c.phone),
+                        c.email,
+                        c.whatsapp ? `WhatsApp ${formatPhone(c.whatsapp)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {CONSENT_LABEL[c.consentStatus]}
@@ -134,7 +155,9 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
         <Card>
           <CardHeader title="Projects" />
           {company.opportunities.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{full ? "No projects — add a lead for this company to open one." : "No won deals yet."}</p>
+            <p className="text-sm text-muted-foreground">
+              {full ? "No projects — add a lead for this company to open one." : "No won deals yet."}
+            </p>
           ) : (
             <TableWrap label="Projects">
               <thead>
@@ -155,7 +178,9 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
                       <span className="block text-xs text-muted-foreground">{o.number}</span>
                     </td>
                     <td className={td}>{stageLabel(o.stage)}</td>
-                    <td className={`${td} whitespace-nowrap tabular-nums`}>{o.potentialValue ? formatMoney(o.potentialValue, o.currency) : "—"}</td>
+                    <td className={`${td} whitespace-nowrap tabular-nums`}>
+                      {o.potentialValue ? formatMoney(o.potentialValue, o.currency) : "—"}
+                    </td>
                     <td className={td}>{o.owner.name}</td>
                   </tr>
                 ))}
@@ -171,14 +196,25 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
         )}
 
         <Card>
-          <CardHeader title="Timeline" description="Activities, stage changes, proposals, invoices and payments (if you may see Finance), tickets and renewals — newest first" />
+          <CardHeader
+            title="Timeline"
+            description="Activities, stage changes, proposals, invoices and payments (if you may see Finance), tickets and renewals — newest first"
+          />
           {timeline.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing has happened with this company yet.</p>
           ) : (
             <ol className="flex flex-col gap-3">
               {timeline.map((t, i) => (
                 <li key={`${t.kind}-${i}`} className="border-l-2 border-border pl-3 text-sm">
-                  <p className="font-medium">{t.href ? <Link href={t.href} className="hover:underline">{t.title}</Link> : t.title}</p>
+                  <p className="font-medium">
+                    {t.href ? (
+                      <Link href={t.href} className="hover:underline">
+                        {t.title}
+                      </Link>
+                    ) : (
+                      t.title
+                    )}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     {formatDateTime(t.at)}
                     {t.detail ? ` · ${t.detail}` : ""}

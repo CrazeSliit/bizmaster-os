@@ -88,7 +88,12 @@ export function RenewalForm({
                 ))}
               </Select>
             </Field>
-            <Field label="Name" htmlFor="name" hint="Domain, product or contract name" error={fieldError(state, "name")}>
+            <Field
+              label="Name"
+              htmlFor="name"
+              hint="Domain, product or contract name"
+              error={fieldError(state, "name")}
+            >
               <Input id="name" name="name" defaultValue={values.name} required maxLength={200} />
             </Field>
             <Field label="Provider" htmlFor="provider" error={fieldError(state, "provider")}>
@@ -118,7 +123,12 @@ export function RenewalForm({
             <Field label="Currency" htmlFor="currency" error={fieldError(state, "currency")}>
               <Input id="currency" name="currency" defaultValue={values.currency} maxLength={3} className="uppercase" />
             </Field>
-            <Field label="Exchange rate to LKR" htmlFor="fxRate" hint="Only for foreign currency" error={fieldError(state, "fxRate")}>
+            <Field
+              label="Exchange rate to LKR"
+              htmlFor="fxRate"
+              hint="Only for foreign currency"
+              error={fieldError(state, "fxRate")}
+            >
               <Input id="fxRate" name="fxRate" inputMode="decimal" defaultValue={values.fxRate ?? ""} />
             </Field>
             <Field label="Billing cycle" htmlFor="billingCycle">
@@ -130,7 +140,13 @@ export function RenewalForm({
               </Select>
             </Field>
             <Field label="Months (multi-year)" htmlFor="cycleMonths" error={fieldError(state, "cycleMonths")}>
-              <Input id="cycleMonths" name="cycleMonths" type="number" min={12} defaultValue={values.cycleMonths ?? ""} />
+              <Input
+                id="cycleMonths"
+                name="cycleMonths"
+                type="number"
+                min={12}
+                defaultValue={values.cycleMonths ?? ""}
+              />
             </Field>
             <Field label="Seats" htmlFor="seats">
               <Input id="seats" name="seats" type="number" min={1} defaultValue={values.seats ?? ""} />
@@ -141,8 +157,17 @@ export function RenewalForm({
             <Field label="Renewal date" htmlFor="renewalDate" error={fieldError(state, "renewalDate")}>
               <Input id="renewalDate" name="renewalDate" type="date" defaultValue={values.renewalDate} required />
             </Field>
-            <Field label="Reminder days" htmlFor="reminderOffsets" hint="Empty = standard for the kind (e.g. 90, 60, 30, 7)">
-              <Input id="reminderOffsets" name="reminderOffsets" defaultValue={values.reminderOffsets ?? ""} placeholder="90, 60, 30, 7" />
+            <Field
+              label="Reminder days"
+              htmlFor="reminderOffsets"
+              hint="Empty = standard for the kind (e.g. 90, 60, 30, 7)"
+            >
+              <Input
+                id="reminderOffsets"
+                name="reminderOffsets"
+                defaultValue={values.reminderOffsets ?? ""}
+                placeholder="90, 60, 30, 7"
+              />
             </Field>
           </div>
 
@@ -158,17 +183,36 @@ export function RenewalForm({
             </label>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label="Who holds the login" htmlFor="credentialHolderUserId">
-                <Select id="credentialHolderUserId" name="credentialHolderUserId" defaultValue={values.credentialHolderUserId ?? ""}>
+                <Select
+                  id="credentialHolderUserId"
+                  name="credentialHolderUserId"
+                  defaultValue={values.credentialHolderUserId ?? ""}
+                >
                   {userOptions}
                 </Select>
               </Field>
               <Field label="Who holds the 2FA device" htmlFor="twoFactorHolderUserId">
-                <Select id="twoFactorHolderUserId" name="twoFactorHolderUserId" defaultValue={values.twoFactorHolderUserId ?? ""}>
+                <Select
+                  id="twoFactorHolderUserId"
+                  name="twoFactorHolderUserId"
+                  defaultValue={values.twoFactorHolderUserId ?? ""}
+                >
                   {userOptions}
                 </Select>
               </Field>
-              <Field label="Password-manager entry" htmlFor="vaultReference" hint="Vault + item name or URL — never the password" error={fieldError(state, "vaultReference")}>
-                <Input id="vaultReference" name="vaultReference" defaultValue={values.vaultReference ?? ""} maxLength={200} placeholder="Company vault › LK domain registry" />
+              <Field
+                label="Password-manager entry"
+                htmlFor="vaultReference"
+                hint="Vault + item name or URL — never the password"
+                error={fieldError(state, "vaultReference")}
+              >
+                <Input
+                  id="vaultReference"
+                  name="vaultReference"
+                  defaultValue={values.vaultReference ?? ""}
+                  maxLength={200}
+                  placeholder="Company vault › LK domain registry"
+                />
               </Field>
             </div>
           </fieldset>

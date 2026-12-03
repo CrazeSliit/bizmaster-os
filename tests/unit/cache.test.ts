@@ -1,6 +1,13 @@
 /** E-51 cache-first reads: fresh / stale / miss, invalidation, single-flight, failure fallbacks, scoping. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cacheStats, cached, invalidateAll, invalidateLocal, resetCache, type CachePolicy } from "@/server/cache/memory";
+import {
+  cacheStats,
+  cached,
+  invalidateAll,
+  invalidateLocal,
+  resetCache,
+  type CachePolicy,
+} from "@/server/cache/memory";
 import { KEY, POLICY, TAG } from "@/server/cache/keys";
 
 const P: CachePolicy = { freshMs: 1_000, staleMs: 4_000, tags: ["t:a"], serveStaleOnError: true };

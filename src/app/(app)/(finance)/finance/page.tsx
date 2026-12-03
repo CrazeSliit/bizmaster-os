@@ -33,7 +33,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // DSH-S2: limited Finance (Admin/Ops) sees recurring commitments and renewals only.
   const [recurring, renewals] = await Promise.all([
     listRecurring(actor),
-    prisma.renewalItem.findMany({ where: { deletedAt: null, status: { in: [...LIVE_RENEWAL] }, renewalDate: { lte: dateOnly(addDaysToKey(today, 30)) } }, orderBy: { renewalDate: "asc" }, take: 15 }),
+    prisma.renewalItem.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: [...LIVE_RENEWAL] },
+        renewalDate: { lte: dateOnly(addDaysToKey(today, 30)) },
+      },
+      orderBy: { renewalDate: "asc" },
+      take: 15,
+    }),
   ]);
   const commitments = (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -41,7 +49,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <CardHeader title="Recurring commitments" description="Raised automatically before each due date (FIN-S9)" />
         {recurring.filter((r) => r.active).length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            None yet — <Link href="/finance/recurring" className="underline">add rent and internet</Link>.
+            None yet —{" "}
+            <Link href="/finance/recurring" className="underline">
+              add rent and internet
+            </Link>
+            .
           </p>
         ) : (
           <ul className="flex flex-col gap-2 text-sm">
@@ -80,7 +92,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                 <span className="text-right tabular-nums">
                   {formatMoney(r.cost, r.currency)}
                   <span className="block">
-                    <StatusBadge tone={r.status === "lapsed" ? "danger" : "warning"}>{formatDate(r.renewalDate, "UTC")}</StatusBadge>
+                    <StatusBadge tone={r.status === "lapsed" ? "danger" : "warning"}>
+                      {formatDate(r.renewalDate, "UTC")}
+                    </StatusBadge>
                   </span>
                 </span>
               </li>
@@ -94,14 +108,26 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   if (!full) {
     return (
       <>
-        <PageHeader eyebrow="Finance · Ch.05" title={route.label} description="Recurring costs and renewals you look after. Invoices, payments and the P&L are Finance's." icon="landmark" accent="finance" />
+        <PageHeader
+          eyebrow="Finance · Ch.05"
+          title={route.label}
+          description="Recurring costs and renewals you look after. Invoices, payments and the P&L are Finance's."
+          icon="landmark"
+          accent="finance"
+        />
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">{commitments}</div>
       </>
     );
   }
 
   const current = periodContaining("month", now);
-  const options = [current, shiftPeriod(current, -1), shiftPeriod(current, -2), periodContaining("quarter", now), periodContaining("year", now)];
+  const options = [
+    current,
+    shiftPeriod(current, -1),
+    shiftPeriod(current, -2),
+    periodContaining("quarter", now),
+    periodContaining("year", now),
+  ];
   let period = current;
   try {
     if (sp.period) period = periodFromKey(sp.period);
@@ -111,8 +137,25 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const [aging, pnl, kpis, dueSoon] = await Promise.all([
     receivables(actor, now),
     managementPnl(actor, period),
-    readKpis(actor, ["finance.revenue", "finance.revenue_collected", "finance.expenses", "finance.net_position", "finance.outstanding", "finance.overdue"], period, now),
-    prisma.invoice.findMany({ where: { status: { in: ["sent", "partly_paid", "overdue"] }, dueDate: { lte: dateOnly(addDaysToKey(today, 7)) } }, include: { company: { select: { name: true } } }, orderBy: { dueDate: "asc" }, take: 10 }),
+    readKpis(
+      actor,
+      [
+        "finance.revenue",
+        "finance.revenue_collected",
+        "finance.expenses",
+        "finance.net_position",
+        "finance.outstanding",
+        "finance.overdue",
+      ],
+      period,
+      now,
+    ),
+    prisma.invoice.findMany({
+      where: { status: { in: ["sent", "partly_paid", "overdue"] }, dueDate: { lte: dateOnly(addDaysToKey(today, 7)) } },
+      include: { company: { select: { name: true } } },
+      orderBy: { dueDate: "asc" },
+      take: 10,
+    }),
   ]);
   const k = (key: string) => kpis.find((x) => x.kpi.key === key)?.value;
   const buckets: [string, string][] = [
@@ -125,19 +168,59 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader eyebrow="Finance · Ch.05" title={route.label} description={route.purpose} icon="landmark" accent="finance" />
+      <PageHeader
+        eyebrow="Finance · Ch.05"
+        title={route.label}
+        description={route.purpose}
+        icon="landmark"
+        accent="finance"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
-        <LinkTabs label="Period" current={period.key} items={options.map((p) => ({ key: p.key, label: p.label, href: p.key === current.key ? "/finance" : `/finance?period=${p.key}` }))} />
+        <LinkTabs
+          label="Period"
+          current={period.key}
+          items={options.map((p) => ({
+            key: p.key,
+            label: p.label,
+            href: p.key === current.key ? "/finance" : `/finance?period=${p.key}`,
+          }))}
+        />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiTile label="Revenue (invoiced)" value={formatMoneyCompact(k("finance.revenue") ?? 0)} hint={`Collected ${formatMoneyCompact(k("finance.revenue_collected") ?? 0)}`} href="/finance/invoices" accent="finance" />
-          <KpiTile label="Expenses" value={formatMoneyCompact(k("finance.expenses") ?? 0)} href="/finance/expenses?view=all" accent="finance" />
-          <KpiTile label="Net position" value={formatMoneyCompact(k("finance.net_position") ?? 0)} hint="Management P&L" accent="finance" />
-          <KpiTile label="Outstanding" value={formatMoneyCompact(k("finance.outstanding") ?? 0)} hint={`Overdue ${formatMoneyCompact(k("finance.overdue") ?? 0)}`} href="/finance/invoices?view=outstanding" accent="finance" alert={Number(k("finance.overdue") ?? 0) > 0} />
+          <KpiTile
+            label="Revenue (invoiced)"
+            value={formatMoneyCompact(k("finance.revenue") ?? 0)}
+            hint={`Collected ${formatMoneyCompact(k("finance.revenue_collected") ?? 0)}`}
+            href="/finance/invoices"
+            accent="finance"
+          />
+          <KpiTile
+            label="Expenses"
+            value={formatMoneyCompact(k("finance.expenses") ?? 0)}
+            href="/finance/expenses?view=all"
+            accent="finance"
+          />
+          <KpiTile
+            label="Net position"
+            value={formatMoneyCompact(k("finance.net_position") ?? 0)}
+            hint="Management P&L"
+            accent="finance"
+          />
+          <KpiTile
+            label="Outstanding"
+            value={formatMoneyCompact(k("finance.outstanding") ?? 0)}
+            hint={`Overdue ${formatMoneyCompact(k("finance.overdue") ?? 0)}`}
+            href="/finance/invoices?view=outstanding"
+            accent="finance"
+            alert={Number(k("finance.overdue") ?? 0) > 0}
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>
-            <CardHeader title={`Management P&L — ${period.label}`} description="Decision view; the statutory books stay with the accountant (FIN-13)" />
+            <CardHeader
+              title={`Management P&L — ${period.label}`}
+              description="Decision view; the statutory books stay with the accountant (FIN-13)"
+            />
             <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 text-sm tabular-nums">
               <dt>Revenue (net of tax and credit notes)</dt>
               <dd className="text-right">{formatMoney(pnl.revenue)}</dd>
@@ -170,7 +253,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <dt className="border-t border-border pt-1.5 font-semibold">Net position</dt>
               <dd className="border-t border-border pt-1.5 text-right font-semibold">{formatMoney(pnl.net)}</dd>
             </dl>
-            <p className="mt-3 text-xs text-muted-foreground">Tax collected {formatMoney(pnl.taxCollected)} is a liability, not revenue.</p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Tax collected {formatMoney(pnl.taxCollected)} is a liability, not revenue.
+            </p>
           </Card>
           <Card>
             <CardHeader title="Receivables aging" description="Unpaid balances in LKR, by days past due (FIN-01)" />
@@ -232,9 +317,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                       </Link>
                       <span className="block text-xs text-muted-foreground">{i.company.name}</span>
                     </td>
-                    <td className={`${td} tabular-nums`}>{formatMoney(i.total.minus(i.amountPaid).minus(i.creditApplied), i.currency)}</td>
+                    <td className={`${td} tabular-nums`}>
+                      {formatMoney(i.total.minus(i.amountPaid).minus(i.creditApplied), i.currency)}
+                    </td>
                     <td className={td}>
-                      <StatusBadge tone={i.status === "overdue" ? "danger" : "warning"}>{formatDate(i.dueDate, "UTC")}</StatusBadge>
+                      <StatusBadge tone={i.status === "overdue" ? "danger" : "warning"}>
+                        {formatDate(i.dueDate, "UTC")}
+                      </StatusBadge>
                     </td>
                   </tr>
                 ))}

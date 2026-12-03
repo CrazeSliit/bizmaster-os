@@ -11,7 +11,13 @@ export function BulkDomainsForm({ users }: { users: { id: string; name: string }
   return (
     <ActionForm action={bulkDomainsAction} resetOnSuccess aria-label="Bulk add domains">
       <Field label="Domains, one per line" htmlFor="lines">
-        <Textarea id="lines" name="lines" required className="min-h-40 font-mono text-xs" placeholder={"bizmastersolutions.lk, 2027-03-01, LK Domain Registry, 4500\nagentbizny.com"} />
+        <Textarea
+          id="lines"
+          name="lines"
+          required
+          className="min-h-40 font-mono text-xs"
+          placeholder={"bizmastersolutions.lk, 2027-03-01, LK Domain Registry, 4500\nagentbizny.com"}
+        />
       </Field>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Default provider" htmlFor="bulk-provider">
@@ -77,7 +83,10 @@ export function AuditPanel({
       )}
       {open && (
         <Card>
-          <CardHeader title={`Subscription audit ${open.period}`} description={`${open.items.filter((i) => i.outcome).length} of ${open.items.length} reviewed`} />
+          <CardHeader
+            title={`Subscription audit ${open.period}`}
+            description={`${open.items.filter((i) => i.outcome).length} of ${open.items.length} reviewed`}
+          />
           {open.items.length === 0 && <Callout tone="info">No active subscriptions to review this quarter.</Callout>}
           <ul className="flex flex-col gap-3">
             {open.items.map((i) => (
@@ -90,7 +99,9 @@ export function AuditPanel({
                     {i.kind} · {i.cost}
                     {i.seats ? ` · ${i.seats} seats` : ""}
                   </span>
-                  {i.outcome && <StatusBadge tone={i.outcome === "keep" ? "success" : "warning"}>{i.outcome}</StatusBadge>}
+                  {i.outcome && (
+                    <StatusBadge tone={i.outcome === "keep" ? "success" : "warning"}>{i.outcome}</StatusBadge>
+                  )}
                 </div>
                 {canEdit && !i.outcome && (
                   <ActionForm action={reviewAuditItemAction} aria-label={`Review ${i.name}`}>

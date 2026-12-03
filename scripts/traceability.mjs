@@ -33,12 +33,19 @@ function idsIn(text) {
 
 const files = walk(path.join(root, "src")).concat(walk(path.join(root, "prisma")));
 const tests = walk(path.join(root, "tests"));
-const index = (list) => list.map((f) => ({ f: path.relative(root, f).replace(/\\/g, "/"), ids: idsIn(fs.readFileSync(f, "utf8")) }));
+const index = (list) =>
+  list.map((f) => ({ f: path.relative(root, f).replace(/\\/g, "/"), ids: idsIn(fs.readFileSync(f, "utf8")) }));
 const src = index(files);
 const tst = index(tests);
 
-const short = (f) => f.replace(/^src\/server\//, "").replace(/^src\/app\/\(app\)\//, "").replace(/^src\//, "").replace(/^tests\//, "");
-const list = (arr, max) => (arr.length ? arr.slice(0, max).map(short).join(", ") + (arr.length > max ? ", …" : "") : "—");
+const short = (f) =>
+  f
+    .replace(/^src\/server\//, "")
+    .replace(/^src\/app\/\(app\)\//, "")
+    .replace(/^src\//, "")
+    .replace(/^tests\//, "");
+const list = (arr, max) =>
+  arr.length ? arr.slice(0, max).map(short).join(", ") + (arr.length > max ? ", …" : "") : "—";
 
 const docPath = path.join(root, "docs/TRACEABILITY.md");
 const lines = fs.readFileSync(docPath, "utf8").split("\n");
@@ -75,6 +82,7 @@ fs.writeFileSync(docPath, final.join("\n"));
 const counts = {};
 for (const l of final) {
   const c = l.split("|");
-  if (c.length === 8 && /^([A-Z]{1,4}-[A-Z]?\d+|CRM-EXIT)$/.test(c[1].trim())) counts[c[6].trim()] = (counts[c[6].trim()] ?? 0) + 1;
+  if (c.length === 8 && /^([A-Z]{1,4}-[A-Z]?\d+|CRM-EXIT)$/.test(c[1].trim()))
+    counts[c[6].trim()] = (counts[c[6].trim()] ?? 0) + 1;
 }
 console.log("rows updated:", changed, counts);

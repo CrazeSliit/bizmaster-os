@@ -27,7 +27,13 @@ export const TICKET_STATUSES = ["open", "in_progress", "waiting_client", "resolv
 
 function ticketScope(user: UserActor): Prisma.SupportTicketWhereInput {
   if (user.access.projects === "full") return {};
-  return { OR: [{ assigneeId: user.userId }, { client: { accountManagerId: user.userId } }, { project: { OR: [{ pmId: user.userId }, { members: { some: { userId: user.userId } } }] } }] };
+  return {
+    OR: [
+      { assigneeId: user.userId },
+      { client: { accountManagerId: user.userId } },
+      { project: { OR: [{ pmId: user.userId }, { members: { some: { userId: user.userId } } }] } },
+    ],
+  };
 }
 
 async function viewer(actor: Actor, action: string, entityId?: string) {
@@ -56,31 +62,76 @@ export async function createTicket(actor: Actor, raw: z.input<typeof ticketInput
   const p = ticketInput.safeParse(raw);
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid ticket");
   const input = p.data;
-  const client = await prisma.client.findUnique({ where: { id: input.clientId }, include: { company: { select: { name: true } } } });
+  const client = await prisma.client.findUnique({
+    where: { id: input.clientId },
+    include: { company: { select: { name: true } } },
+  });
   if (!client) throw new ValidationError("Client not found.", { clientId: "Not found" });
-  const project = input.projectId ? await prisma.project.findFirst({ where: { id: input.projectId, clientId: client.id } }) : null;
+  const project = input.projectId
+    ? await prisma.project.findFirst({ where: { id: input.projectId, clientId: client.id } })
+    : null;
   if (input.projectId && !project) throw new ValidationError("That project belongs to another client.");
   const assigneeId = input.assigneeId || project?.pmId || client.accountManagerId;
   const slaDue = await slaDueAt(input.priority, now);
   return prisma.$transaction(async (tx) => {
     const number = await allocateNumber(tx, "TKT", now);
     const t = await tx.supportTicket.create({
-      data: { number, clientId: client.id, projectId: project?.id ?? null, title: input.title, description: input.description, priority: input.priority, assigneeId, slaDueAt: slaDue, nextAction: "Respond to the client", nextActionDueAt: slaDue, createdById: user.userId },
+      data: {
+        number,
+        clientId: client.id,
+        projectId: project?.id ?? null,
+        title: input.title,
+        description: input.description,
+        priority: input.priority,
+        assigneeId,
+        slaDueAt: slaDue,
+        nextAction: "Respond to the client",
+        nextActionDueAt: slaDue,
+        createdById: user.userId,
+      },
     });
-    if (assigneeId !== user.userId) await notify(tx, { userId: assigneeId, type: "task.assigned", title: `New ${input.priority} ticket ${number}`, body: `${client.company.name}: ${input.title}`, link: `/ops/support?focus=${t.id}`, priority: input.priority === "urgent" ? "urgent" : "normal" });
-    await writeAudit(tx, { actor, action: "ticket.create", entityType: ENTITY, entityId: t.id, after: { number, priority: t.priority, slaDueAt: slaDue } });
+    if (assigneeId !== user.userId)
+      await notify(tx, {
+        userId: assigneeId,
+        type: "task.assigned",
+        title: `New ${input.priority} ticket ${number}`,
+        body: `${client.company.name}: ${input.title}`,
+        link: `/ops/support?focus=${t.id}`,
+        priority: input.priority === "urgent" ? "urgent" : "normal",
+      });
+    await writeAudit(tx, {
+      actor,
+      action: "ticket.create",
+      entityType: ENTITY,
+      entityId: t.id,
+      after: { number, priority: t.priority, slaDueAt: slaDue },
+    });
     return t;
   });
 }
 
-export async function updateTicket(actor: Actor, id: string, input: { status?: (typeof TICKET_STATUSES)[number]; assigneeId?: string; nextAction?: string; nextActionDueAt?: Date; note?: string; version: number }, now: Date = new Date()) {
+export async function updateTicket(
+  actor: Actor,
+  id: string,
+  input: {
+    status?: (typeof TICKET_STATUSES)[number];
+    assigneeId?: string;
+    nextAction?: string;
+    nextActionDueAt?: Date;
+    note?: string;
+    version: number;
+  },
+  now: Date = new Date(),
+) {
   const user = await viewer(actor, "ticket.update", id);
   const t = await prisma.supportTicket.findFirst({ where: { id, ...ticketScope(user) } });
   if (!t) throw new NotFoundError("Ticket not found.");
-  if (user.access.projects !== "full" && t.assigneeId !== user.userId) throw new ForbiddenError("Only the assignee or Operations can update this ticket.");
+  if (user.access.projects !== "full" && t.assigneeId !== user.userId)
+    throw new ForbiddenError("Only the assignee or Operations can update this ticket.");
   const status = input.status ?? t.status;
   const open = OPEN_TICKET.includes(status);
-  if (open && status !== "open" && !(input.nextAction ?? t.nextAction)) throw new ValidationError("Every open ticket needs a next action and a date (P-2).", { nextAction: "Required" });
+  if (open && status !== "open" && !(input.nextAction ?? t.nextAction))
+    throw new ValidationError("Every open ticket needs a next action and a date (P-2).", { nextAction: "Required" });
   return prisma.$transaction(async (tx) => {
     const res = await tx.supportTicket.updateMany({
       where: { id, version: input.version },
@@ -90,13 +141,23 @@ export async function updateTicket(actor: Actor, id: string, input: { status?: (
         ...(input.nextAction !== undefined ? { nextAction: input.nextAction } : {}),
         ...(input.nextActionDueAt ? { nextActionDueAt: input.nextActionDueAt } : {}),
         ...(!t.firstResponseAt && status !== "open" ? { firstResponseAt: now } : {}),
-        ...(status === "resolved" || status === "closed" ? { resolvedAt: t.resolvedAt ?? now, nextAction: null, nextActionDueAt: null } : {}),
+        ...(status === "resolved" || status === "closed"
+          ? { resolvedAt: t.resolvedAt ?? now, nextAction: null, nextActionDueAt: null }
+          : {}),
         version: { increment: 1 },
       },
     });
     if (res.count === 0) throw new ConflictError();
     if (!open) await closeTasksFor(tx, ENTITY, id, "done", now);
-    await writeAudit(tx, { actor, action: "ticket.update", entityType: ENTITY, entityId: id, before: { status: t.status, assigneeId: t.assigneeId }, after: { status, assigneeId: input.assigneeId ?? t.assigneeId }, meta: { note: input.note } });
+    await writeAudit(tx, {
+      actor,
+      action: "ticket.update",
+      entityType: ENTITY,
+      entityId: id,
+      before: { status: t.status, assigneeId: t.assigneeId },
+      after: { status, assigneeId: input.assigneeId ?? t.assigneeId },
+      meta: { note: input.note },
+    });
     return tx.supportTicket.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -104,22 +165,59 @@ export async function updateTicket(actor: Actor, id: string, input: { status?: (
 /** OPS-S10: breach → PM (level 1); still open one more SLA period later → Owner (level 2). */
 export async function runSlaChecks(now: Date = new Date()): Promise<{ breached: number; escalated: number }> {
   const [sla, cal] = await Promise.all([getSetting(prisma, "ops.slaHours"), loadCalendar()]);
-  const open = await prisma.supportTicket.findMany({ where: { status: { in: OPEN_TICKET }, slaDueAt: { lt: now } }, include: { client: { include: { company: { select: { name: true } } } }, project: { select: { pmId: true } } } });
+  const open = await prisma.supportTicket.findMany({
+    where: { status: { in: OPEN_TICKET }, slaDueAt: { lt: now } },
+    include: { client: { include: { company: { select: { name: true } } } }, project: { select: { pmId: true } } },
+  });
   let breached = 0;
   let escalated = 0;
   for (const t of open) {
     await prisma.$transaction(async (tx) => {
       if (t.escalationLevel === 0) {
         const pm = t.project?.pmId ?? t.client.accountManagerId;
-        await tx.supportTicket.update({ where: { id: t.id }, data: { breachedAt: t.breachedAt ?? now, escalationLevel: 1 } });
-        await createSystemTask(tx, { sourceKey: `ticket:${t.id}:breach`, source: "support", title: `SLA breached: ${t.number} (${t.client.company.name}) — ${t.title}`, ownerId: pm, dueAt: addBusinessMinutes(now, 60, cal), priority: "urgent", relatedEntityType: ENTITY, relatedEntityId: t.id, link: `/ops/support?focus=${t.id}` });
-        await emitEvent(tx, { type: "ticket.breached", entityType: ENTITY, entityId: t.id, actor: null, payload: { clientId: t.clientId, priority: t.priority } });
+        await tx.supportTicket.update({
+          where: { id: t.id },
+          data: { breachedAt: t.breachedAt ?? now, escalationLevel: 1 },
+        });
+        await createSystemTask(tx, {
+          sourceKey: `ticket:${t.id}:breach`,
+          source: "support",
+          title: `SLA breached: ${t.number} (${t.client.company.name}) — ${t.title}`,
+          ownerId: pm,
+          dueAt: addBusinessMinutes(now, 60, cal),
+          priority: "urgent",
+          relatedEntityType: ENTITY,
+          relatedEntityId: t.id,
+          link: `/ops/support?focus=${t.id}`,
+        });
+        await emitEvent(tx, {
+          type: "ticket.breached",
+          entityType: ENTITY,
+          entityId: t.id,
+          actor: null,
+          payload: { clientId: t.clientId, priority: t.priority },
+        });
         await writeAudit(tx, { actor: null, action: "ticket.breached", entityType: ENTITY, entityId: t.id });
         breached++;
-      } else if (t.escalationLevel === 1 && t.breachedAt && addBusinessMinutes(t.breachedAt, sla[t.priority] * 60, cal) < now) {
+      } else if (
+        t.escalationLevel === 1 &&
+        t.breachedAt &&
+        addBusinessMinutes(t.breachedAt, sla[t.priority] * 60, cal) < now
+      ) {
         await tx.supportTicket.update({ where: { id: t.id }, data: { escalationLevel: 2 } });
-        const owners = await tx.user.findMany({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, select: { id: true } });
-        for (const o of owners) await notify(tx, { userId: o.id, type: "task.escalated", title: "Support ticket still breached", body: `${t.number} — ${t.client.company.name}: ${t.title}`, link: `/ops/support?focus=${t.id}`, priority: "urgent" });
+        const owners = await tx.user.findMany({
+          where: { status: "active", roles: { some: { role: { key: "owner" } } } },
+          select: { id: true },
+        });
+        for (const o of owners)
+          await notify(tx, {
+            userId: o.id,
+            type: "task.escalated",
+            title: "Support ticket still breached",
+            body: `${t.number} — ${t.client.company.name}: ${t.title}`,
+            link: `/ops/support?focus=${t.id}`,
+            priority: "urgent",
+          });
         await writeAudit(tx, { actor: null, action: "ticket.escalated_owner", entityType: ENTITY, entityId: t.id });
         escalated++;
       }
@@ -128,17 +226,38 @@ export async function runSlaChecks(now: Date = new Date()): Promise<{ breached: 
   return { breached, escalated };
 }
 
-export async function listTickets(actor: Actor, filter: { view?: "open" | "breached" | "mine" | "closed"; q?: string } = {}) {
+export async function listTickets(
+  actor: Actor,
+  filter: { view?: "open" | "breached" | "mine" | "closed"; q?: string } = {},
+) {
   const user = await viewer(actor, "ticket.list");
   const view = filter.view ?? "open";
   const q = filter.q?.trim();
   return prisma.supportTicket.findMany({
     where: {
       ...ticketScope(user),
-      ...(view === "open" ? { status: { in: OPEN_TICKET } } : view === "breached" ? { status: { in: OPEN_TICKET }, breachedAt: { not: null } } : view === "mine" ? { status: { in: OPEN_TICKET }, assigneeId: user.userId } : { status: { in: ["resolved", "closed"] } }),
-      ...(q ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { title: { contains: q, mode: "insensitive" } }, { client: { company: { name: { contains: q, mode: "insensitive" } } } }] } : {}),
+      ...(view === "open"
+        ? { status: { in: OPEN_TICKET } }
+        : view === "breached"
+          ? { status: { in: OPEN_TICKET }, breachedAt: { not: null } }
+          : view === "mine"
+            ? { status: { in: OPEN_TICKET }, assigneeId: user.userId }
+            : { status: { in: ["resolved", "closed"] } }),
+      ...(q
+        ? {
+            OR: [
+              { number: { contains: q, mode: "insensitive" } },
+              { title: { contains: q, mode: "insensitive" } },
+              { client: { company: { name: { contains: q, mode: "insensitive" } } } },
+            ],
+          }
+        : {}),
     },
-    include: { client: { include: { company: { select: { name: true } } } }, assignee: { select: { id: true, name: true } }, project: { select: { id: true, number: true } } },
+    include: {
+      client: { include: { company: { select: { name: true } } } },
+      assignee: { select: { id: true, name: true } },
+      project: { select: { id: true, number: true } },
+    },
     orderBy: [{ slaDueAt: "asc" }],
     take: 300,
   });

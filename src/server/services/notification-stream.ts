@@ -26,9 +26,21 @@ export interface StreamOptions {
   retryMs: number;
 }
 
-export const STREAM_DEFAULTS: StreamOptions = { lifetimeMs: 5 * 60_000, heartbeatMs: 25_000, fallbackPollMs: 60_000, debounceMs: 250, retryMs: 15_000 };
+export const STREAM_DEFAULTS: StreamOptions = {
+  lifetimeMs: 5 * 60_000,
+  heartbeatMs: 25_000,
+  fallbackPollMs: 60_000,
+  debounceMs: 250,
+  retryMs: 15_000,
+};
 
-export function unreadStream(userId: string, count: () => Promise<number>, bus: StreamBus, opts: StreamOptions = STREAM_DEFAULTS, signal?: AbortSignal): ReadableStream<Uint8Array> {
+export function unreadStream(
+  userId: string,
+  count: () => Promise<number>,
+  bus: StreamBus,
+  opts: StreamOptions = STREAM_DEFAULTS,
+  signal?: AbortSignal,
+): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const timers: ReturnType<typeof setTimeout>[] = [];
   let unsubscribe: (() => void) | null = null;

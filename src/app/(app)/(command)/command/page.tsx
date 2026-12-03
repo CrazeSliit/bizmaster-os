@@ -13,7 +13,15 @@ import type { CommandParams } from "@/components/command/filter-bar";
 import { FinanceTab } from "@/components/command/finance-tab";
 import { PartnersTab } from "@/components/command/partners-tab";
 import { TodayTab } from "@/components/command/today-tab";
-import { BusinessTab, ClientsTab, ExpensesTab, HrTab, OperationTab, PipelineTab, RenewalsTab } from "@/components/command/tabs";
+import {
+  BusinessTab,
+  ClientsTab,
+  ExpensesTab,
+  HrTab,
+  OperationTab,
+  PipelineTab,
+  RenewalsTab,
+} from "@/components/command/tabs";
 import { PageHeader } from "@/components/shared/page-header";
 import { LinkTabs } from "@/components/shared/link-tabs";
 import { KpiTile } from "@/components/shared/kpi-tile";
@@ -45,20 +53,29 @@ export default async function CommandPage({ searchParams }: { searchParams: Prom
   const actor = await requirePage("app", "command.home");
   const raw = await searchParams;
   // A repeated parameter arrives as a list; only single values mean anything here.
-  const sp = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string")) as CommandParams;
+  const sp = Object.fromEntries(
+    Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string"),
+  ) as CommandParams;
   const tabs = await visibleTabs(actor);
   const tabBar =
     tabs.length > 0 ? (
       <LinkTabs
         label="Command Centre tabs"
         current={isCommandTab(sp.tab) ? sp.tab : "home"}
-        items={[{ key: "home", label: actor.isOwner ? "Today" : "My Day", href: "/command" }, ...tabs.map((t) => ({ key: t, label: TAB_LABELS[t], href: `/command?tab=${t}` }))]}
+        items={[
+          { key: "home", label: actor.isOwner ? "Today" : "My Day", href: "/command" },
+          ...tabs.map((t) => ({ key: t, label: TAB_LABELS[t], href: `/command?tab=${t}` })),
+        ]}
       />
     ) : null;
   if (isCommandTab(sp.tab)) return <TabPage actor={actor} tab={sp.tab} params={sp} tabBar={tabBar} />;
   const view: View = VIEWS.some((v) => v.key === sp.view) ? (sp.view as View) : "today";
   // MGT-S8: only the Owner sees the CEO dashboard; everyone else lands on their own My Day. The tabs open by role (E-61).
-  return actor.isOwner ? <CeoDashboard actor={actor} view={view} tabBar={tabBar} /> : <MyDayView actor={actor} view={view === "month" ? "today" : view} tabBar={tabBar} />;
+  return actor.isOwner ? (
+    <CeoDashboard actor={actor} view={view} tabBar={tabBar} />
+  ) : (
+    <MyDayView actor={actor} view={view === "month" ? "today" : view} tabBar={tabBar} />
+  );
 }
 
 const TAB_HINTS: Record<CommandTab, string> = {
@@ -74,13 +91,49 @@ const TAB_HINTS: Record<CommandTab, string> = {
   expenses: "One-off and recurring expenses with their approval status.",
 };
 
-const TABS: Record<CommandTab, typeof BusinessTab> = { today: TodayTab, partners: PartnersTab, pipeline: PipelineTab, business: BusinessTab, operation: OperationTab, clients: ClientsTab, hr: HrTab, finance: FinanceTab, renewals: RenewalsTab, expenses: ExpensesTab };
+const TABS: Record<CommandTab, typeof BusinessTab> = {
+  today: TodayTab,
+  partners: PartnersTab,
+  pipeline: PipelineTab,
+  business: BusinessTab,
+  operation: OperationTab,
+  clients: ClientsTab,
+  hr: HrTab,
+  finance: FinanceTab,
+  renewals: RenewalsTab,
+  expenses: ExpensesTab,
+};
 
 /** One Command Centre tab (v1.1 16A). The service decides who may read it; a refusal is the 403 page. */
-async function TabPage({ actor, tab, params, tabBar }: { actor: UserActor; tab: CommandTab; params: CommandParams; tabBar: React.ReactNode }) {
+async function TabPage({
+  actor,
+  tab,
+  params,
+  tabBar,
+}: {
+  actor: UserActor;
+  tab: CommandTab;
+  params: CommandParams;
+  tabBar: React.ReactNode;
+}) {
   const now = new Date();
   const { financialYearStartMonth: startMonth } = await getSetting(prisma, "command.dashboard");
-  const props = { actor, params, startMonth, now, filters: { period: params.period, from: params.from, to: params.to, teamId: params.team, memberId: params.member, productId: params.product, partnerId: params.partner, state: params.state } };
+  const props = {
+    actor,
+    params,
+    startMonth,
+    now,
+    filters: {
+      period: params.period,
+      from: params.from,
+      to: params.to,
+      teamId: params.team,
+      memberId: params.member,
+      productId: params.product,
+      partnerId: params.partner,
+      state: params.state,
+    },
+  };
   let body: React.ReactNode;
   try {
     // Awaited here, not rendered as components, so a refusal or a bad filter is caught by this page.
@@ -98,7 +151,13 @@ async function TabPage({ actor, tab, params, tabBar }: { actor: UserActor; tab: 
   }
   return (
     <>
-      <PageHeader eyebrow="Command Centre · Ch.02" title={TAB_LABELS[tab]} description={TAB_HINTS[tab]} icon="gauge" accent="management" />
+      <PageHeader
+        eyebrow="Command Centre · Ch.02"
+        title={TAB_LABELS[tab]}
+        description={TAB_HINTS[tab]}
+        icon="gauge"
+        accent="management"
+      />
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {tabBar}
         {body}
@@ -113,11 +172,21 @@ async function CeoDashboard({ actor, view, tabBar }: { actor: UserActor; view: V
   const { route } = getRoute("command.home");
   return (
     <>
-      <PageHeader eyebrow="Command Centre · Ch.02" title={`${greeting(now)}, ${actor.name.split(" ")[0]}`} description={`${formatDate(now)} — today's priorities, the pipeline and what needs you.`} icon="gauge" accent="management" />
+      <PageHeader
+        eyebrow="Command Centre · Ch.02"
+        title={`${greeting(now)}, ${actor.name.split(" ")[0]}`}
+        description={`${formatDate(now)} — today's priorities, the pipeline and what needs you.`}
+        icon="gauge"
+        accent="management"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {tabBar}
         {d.lapsed.length > 0 && (
-          <Callout tone="danger" role="alert" title={`${d.lapsed.length} renewal${d.lapsed.length === 1 ? "" : "s"} lapsed — renew today`}>
+          <Callout
+            tone="danger"
+            role="alert"
+            title={`${d.lapsed.length} renewal${d.lapsed.length === 1 ? "" : "s"} lapsed — renew today`}
+          >
             {d.lapsed.map((r, i) => (
               <span key={r.id}>
                 {i > 0 && ", "}
@@ -131,30 +200,84 @@ async function CeoDashboard({ actor, view, tabBar }: { actor: UserActor; view: V
         )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <KpiTile label="Revenue this month" value={monthMoney(d, "finance.revenue")} hint={`Collected ${monthMoney(d, "finance.revenue_collected")}`} href="/finance/invoices" accent="finance" />
-          <KpiTile label="Receivables" value={monthMoney(d, "finance.outstanding")} href="/finance/invoices?view=outstanding" accent="finance" />
-          <KpiTile label="Open pipeline" value={monthMoney(d, "sales.pipeline_value")} hint={`Weighted ${monthMoney(d, "sales.pipeline_weighted")}`} href="/command?tab=pipeline" accent="crm" />
-          <KpiTile label="Partner payable" value={formatMoneyCompact(d.partnerPayable)} href="/command?tab=partners" accent="finance" />
+          <KpiTile
+            label="Revenue this month"
+            value={monthMoney(d, "finance.revenue")}
+            hint={`Collected ${monthMoney(d, "finance.revenue_collected")}`}
+            href="/finance/invoices"
+            accent="finance"
+          />
+          <KpiTile
+            label="Receivables"
+            value={monthMoney(d, "finance.outstanding")}
+            href="/finance/invoices?view=outstanding"
+            accent="finance"
+          />
+          <KpiTile
+            label="Open pipeline"
+            value={monthMoney(d, "sales.pipeline_value")}
+            hint={`Weighted ${monthMoney(d, "sales.pipeline_weighted")}`}
+            href="/command?tab=pipeline"
+            accent="crm"
+          />
+          <KpiTile
+            label="Partner payable"
+            value={formatMoneyCompact(d.partnerPayable)}
+            href="/command?tab=partners"
+            accent="finance"
+          />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiTile label="Overdue tasks" value={d.tiles.overdueTasks} href="/tasks?view=team" accent="management" alert={d.tiles.overdueTasks > 0} />
-          <KpiTile label="Meetings today" value={d.tiles.meetingsToday} href="/crm/activities?view=all&type=meeting" accent="crm" />
-          <KpiTile label="Pending approvals" value={d.tiles.pendingApprovals} href="/approvals" accent="management" alert={d.tiles.pendingApprovals > 0} />
+          <KpiTile
+            label="Overdue tasks"
+            value={d.tiles.overdueTasks}
+            href="/tasks?view=team"
+            accent="management"
+            alert={d.tiles.overdueTasks > 0}
+          />
+          <KpiTile
+            label="Meetings today"
+            value={d.tiles.meetingsToday}
+            href="/crm/activities?view=all&type=meeting"
+            accent="crm"
+          />
+          <KpiTile
+            label="Pending approvals"
+            value={d.tiles.pendingApprovals}
+            href="/approvals"
+            accent="management"
+            alert={d.tiles.pendingApprovals > 0}
+          />
           <KpiTile label="Renewals ≤ 30 days" value={d.tiles.renewals30} href="/renewals?view=30" accent="renewals" />
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
           <Card className="lg:col-span-3">
             <CardHeader title="Pipeline by stage" description="Open projects now; Won and Lost closed this month" />
-            <PipelineChart bars={d.pipeline} caption="Number of projects per stage — hover or focus a bar for its LKR value." />
+            <PipelineChart
+              bars={d.pipeline}
+              caption="Number of projects per stage — hover or focus a bar for its LKR value."
+            />
           </Card>
           <Card className="lg:col-span-2">
             <CardHeader title="Needs your attention" description="Overdue first, then by due date" />
-            <AttentionList items={d.attention} now={now} empty={route.emptyState.title + " " + route.emptyState.nextAction} />
+            <AttentionList
+              items={d.attention}
+              now={now}
+              empty={route.emptyState.title + " " + route.emptyState.nextAction}
+            />
           </Card>
         </div>
 
-        <LinkTabs label="Dashboard period" current={view} items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: v.key === "today" ? "/command" : `/command?view=${v.key}` }))} />
+        <LinkTabs
+          label="Dashboard period"
+          current={view}
+          items={VIEWS.map((v) => ({
+            key: v.key,
+            label: v.label,
+            href: v.key === "today" ? "/command" : `/command?view=${v.key}`,
+          }))}
+        />
 
         {view === "today" && <TodayView d={d} now={now} />}
         {view === "week" && <WeekView d={d} now={now} />}
@@ -235,7 +358,9 @@ function TodayView({ d, now }: { d: Ceo; now: Date }) {
               <li key={i.id} className="flex items-start justify-between gap-3">
                 <Link href={`/finance/invoices/${i.id}`} className="hover:underline">
                   Collect {i.number} — {i.company.name}
-                  <span className="block text-xs text-muted-foreground">{formatMoney(i.total.minus(i.amountPaid).minus(i.creditApplied), i.currency)} outstanding</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {formatMoney(i.total.minus(i.amountPaid).minus(i.creditApplied), i.currency)} outstanding
+                  </span>
                 </Link>
                 <StatusBadge tone="danger">Due {formatDate(i.dueDate, "UTC")}</StatusBadge>
               </li>
@@ -248,7 +373,9 @@ function TodayView({ d, now }: { d: Ceo; now: Date }) {
                     {r.provider} · {formatMoney(r.cost, r.currency)}
                   </span>
                 </Link>
-                <StatusBadge tone={r.status === "lapsed" ? "danger" : "warning"}>{r.status === "lapsed" ? "Lapsed" : "Due today"}</StatusBadge>
+                <StatusBadge tone={r.status === "lapsed" ? "danger" : "warning"}>
+                  {r.status === "lapsed" ? "Lapsed" : "Due today"}
+                </StatusBadge>
               </li>
             ))}
           </ul>
@@ -292,9 +419,13 @@ function WeekView({ d, now }: { d: Ceo; now: Date }) {
                   <span className="block text-xs text-muted-foreground">{formatMoney(p.amount, p.currency)}</span>
                 </Link>
                 {p.followUpDueAt && (p.status === "sent" || p.status === "viewed") ? (
-                  <StatusBadge tone={dueTone(p.followUpDueAt, now)}>Follow up {relativeDue(p.followUpDueAt, now)}</StatusBadge>
+                  <StatusBadge tone={dueTone(p.followUpDueAt, now)}>
+                    Follow up {relativeDue(p.followUpDueAt, now)}
+                  </StatusBadge>
                 ) : (
-                  <StatusBadge tone="neutral">{p.status === "internal_review" ? "Discount approval" : "Draft"}</StatusBadge>
+                  <StatusBadge tone="neutral">
+                    {p.status === "internal_review" ? "Discount approval" : "Draft"}
+                  </StatusBadge>
                 )}
               </li>
             ))}
@@ -355,17 +486,51 @@ function MonthView({ d }: { d: Ceo }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiTile label="Revenue (invoiced)" value={money("finance.revenue")} hint={`Collected ${money("finance.revenue_collected")}`} href="/finance/invoices" accent="finance" />
+        <KpiTile
+          label="Revenue (invoiced)"
+          value={money("finance.revenue")}
+          hint={`Collected ${money("finance.revenue_collected")}`}
+          href="/finance/invoices"
+          accent="finance"
+        />
         <KpiTile label="Expenses" value={money("finance.expenses")} href="/finance/expenses" accent="finance" />
-        <KpiTile label="Net position" value={money("finance.net_position")} hint="Revenue − all expenses incl. payroll" accent="finance" />
-        <KpiTile label="Outstanding invoices" value={money("finance.outstanding")} href="/finance/invoices?view=outstanding" accent="finance" />
-        <KpiTile label="New leads" value={v("sales.new_leads")?.value?.toString() ?? "—"} href="/crm/leads" accent="crm" />
+        <KpiTile
+          label="Net position"
+          value={money("finance.net_position")}
+          hint="Revenue − all expenses incl. payroll"
+          accent="finance"
+        />
+        <KpiTile
+          label="Outstanding invoices"
+          value={money("finance.outstanding")}
+          href="/finance/invoices?view=outstanding"
+          accent="finance"
+        />
+        <KpiTile
+          label="New leads"
+          value={v("sales.new_leads")?.value?.toString() ?? "—"}
+          href="/crm/leads"
+          accent="crm"
+        />
         <KpiTile label="Closed revenue" value={money("sales.closed_revenue")} accent="crm" />
-        <KpiTile label="Win rate" value={pctOf("sales.win_rate")} hint="Won ÷ (won + lost) closed this month" accent="crm" />
-        <KpiTile label="Weighted pipeline" value={money("sales.pipeline_weighted")} href="/crm/opportunities" accent="crm" />
+        <KpiTile
+          label="Win rate"
+          value={pctOf("sales.win_rate")}
+          hint="Won ÷ (won + lost) closed this month"
+          accent="crm"
+        />
+        <KpiTile
+          label="Weighted pipeline"
+          value={money("sales.pipeline_weighted")}
+          href="/crm/opportunities"
+          accent="crm"
+        />
       </div>
       <Card>
-        <CardHeader title={`Renewals in ${d.periods.month.label}`} description={`Next 90 days: ${money("renewals.value_90")}`} />
+        <CardHeader
+          title={`Renewals in ${d.periods.month.label}`}
+          description={`Next 90 days: ${money("renewals.value_90")}`}
+        />
         {d.month.renewals.length === 0 ? (
           <p className="text-sm text-muted-foreground">No renewals fall in this month.</p>
         ) : (
@@ -378,7 +543,9 @@ function MonthView({ d }: { d: Ceo }) {
                     {r.provider} · {formatMoney(r.cost, r.currency)}
                   </span>
                 </Link>
-                <StatusBadge tone={r.status === "lapsed" ? "danger" : "neutral"}>{formatDate(r.renewalDate, "UTC")}</StatusBadge>
+                <StatusBadge tone={r.status === "lapsed" ? "danger" : "neutral"}>
+                  {formatDate(r.renewalDate, "UTC")}
+                </StatusBadge>
               </li>
             ))}
           </ul>
@@ -394,20 +561,46 @@ function MonthView({ d }: { d: Ceo }) {
   );
 }
 
-async function MyDayView({ actor, view, tabBar }: { actor: UserActor; view: "today" | "week"; tabBar: React.ReactNode }) {
+async function MyDayView({
+  actor,
+  view,
+  tabBar,
+}: {
+  actor: UserActor;
+  view: "today" | "week";
+  tabBar: React.ReactNode;
+}) {
   const now = new Date();
   const d = await myDay(actor, now);
   const list = view === "today" ? d.today : d.thisWeek;
   return (
     <>
-      <PageHeader eyebrow="My Day · MGT-11" title={`${greeting(now)}, ${actor.name.split(" ")[0]}`} description={`${formatDate(now)} — your own tasks, follow-ups and approvals.`} icon="gauge" accent="management" />
+      <PageHeader
+        eyebrow="My Day · MGT-11"
+        title={`${greeting(now)}, ${actor.name.split(" ")[0]}`}
+        description={`${formatDate(now)} — your own tasks, follow-ups and approvals.`}
+        icon="gauge"
+        accent="management"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {tabBar}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiTile label="Overdue" value={d.counts.overdue} href="/tasks" accent="management" alert={d.counts.overdue > 0} />
+          <KpiTile
+            label="Overdue"
+            value={d.counts.overdue}
+            href="/tasks"
+            accent="management"
+            alert={d.counts.overdue > 0}
+          />
           <KpiTile label="Due today" value={d.counts.today} href="/tasks" accent="management" />
           <KpiTile label="Later this week" value={d.counts.thisWeek} href="/tasks" accent="management" />
-          <KpiTile label="Approvals for me" value={d.counts.approvals} href="/approvals" accent="management" alert={d.counts.approvals > 0} />
+          <KpiTile
+            label="Approvals for me"
+            value={d.counts.approvals}
+            href="/approvals"
+            accent="management"
+            alert={d.counts.approvals > 0}
+          />
         </div>
         <LinkTabs
           label="My Day period"
@@ -421,23 +614,37 @@ async function MyDayView({ actor, view, tabBar }: { actor: UserActor; view: "tod
           <Card>
             <CardHeader title={view === "today" ? "My tasks — overdue and today" : "My tasks — later this week"} />
             {list.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{view === "today" ? "Nothing due today. " : "Nothing else due this week. "}<Link href="/tasks" className="underline">Plan your next task</Link>.</p>
+              <p className="text-sm text-muted-foreground">
+                {view === "today" ? "Nothing due today. " : "Nothing else due this week. "}
+                <Link href="/tasks" className="underline">
+                  Plan your next task
+                </Link>
+                .
+              </p>
             ) : (
               <ul className="flex flex-col gap-2 text-sm">
                 {list.map((t) => (
                   <li key={t.id} className="flex items-start justify-between gap-3">
                     <Link href={`/tasks?focus=${t.id}`} className="hover:underline">
                       {t.title}
-                      <span className="block text-xs text-muted-foreground capitalize">{t.type.replace("_", " ")}{t.priority !== "normal" ? ` · ${t.priority}` : ""}</span>
+                      <span className="block text-xs text-muted-foreground capitalize">
+                        {t.type.replace("_", " ")}
+                        {t.priority !== "normal" ? ` · ${t.priority}` : ""}
+                      </span>
                     </Link>
-                    <StatusBadge tone={dueTone(t.dueAt, now)}>{view === "today" ? relativeDue(t.dueAt!, now) : formatDateTime(t.dueAt!)}</StatusBadge>
+                    <StatusBadge tone={dueTone(t.dueAt, now)}>
+                      {view === "today" ? relativeDue(t.dueAt!, now) : formatDateTime(t.dueAt!)}
+                    </StatusBadge>
                   </li>
                 ))}
               </ul>
             )}
           </Card>
           <Card>
-            <CardHeader title="Needs your attention" description="Follow-ups, first contacts, approvals, renewals and tickets that are yours" />
+            <CardHeader
+              title="Needs your attention"
+              description="Follow-ups, first contacts, approvals, renewals and tickets that are yours"
+            />
             <AttentionList items={d.attention} now={now} empty="Nothing else is waiting on you this week." />
           </Card>
         </div>

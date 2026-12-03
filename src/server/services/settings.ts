@@ -107,7 +107,10 @@ export const SETTING_SCHEMAS = {
     verifiedWithAccountant: z.boolean(),
   }),
   /** HR-07: the day of the month salaries are paid (moved to the previous working day). */
-  "hr.payroll": z.object({ payDay: z.number().int().min(1).max(28), lateAfterMinutes: z.number().int().min(0).max(240) }),
+  "hr.payroll": z.object({
+    payDay: z.number().int().min(1).max(28),
+    lateAfterMinutes: z.number().int().min(0).max(240),
+  }),
   /** ADP-04: the date week 1 of the 16-week rollout started. */
   "adoption.rollout": z.object({ startDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/) }),
   /** Ch.10 system-health targets — calibrate after the first 90 days. */
@@ -121,7 +124,12 @@ export const SETTING_SCHEMAS = {
   /** AUT-E5: the global automation kill switch (Owner). */
   "automation.global": z.object({ enabled: z.boolean() }),
   /** OPS-08 support SLAs in working hours by priority. */
-  "ops.slaHours": z.object({ urgent: z.number().min(1), high: z.number().min(1), normal: z.number().min(1), low: z.number().min(1) }),
+  "ops.slaHours": z.object({
+    urgent: z.number().min(1),
+    high: z.number().min(1),
+    normal: z.number().min(1),
+    low: z.number().min(1),
+  }),
   /**
    * E-67: suggested commission as a share of sales value, and the LKR amount above which the CEO approves too (0 = every entry).
    * E-77: the management team's overriding (OR) commission, suggested as a share of all sales; stored values from before it read as 0.
@@ -146,10 +154,19 @@ export const SETTING_SCHEMAS = {
     })
     .superRefine((v, ctx) => {
       const groups = [
-        { first: "companyPct", parts: [v.companyPct, v.salesPct, v.expensesPct], message: "Company, Sales and Expenses must add up to 100 % (or all be 0)." },
-        { first: "salesTeamPct", parts: [v.salesTeamPct, v.managementPct, v.operationPct, v.partnerPct], message: "The four teams must add up to 100 % (or all be 0)." },
+        {
+          first: "companyPct",
+          parts: [v.companyPct, v.salesPct, v.expensesPct],
+          message: "Company, Sales and Expenses must add up to 100 % (or all be 0).",
+        },
+        {
+          first: "salesTeamPct",
+          parts: [v.salesTeamPct, v.managementPct, v.operationPct, v.partnerPct],
+          message: "The four teams must add up to 100 % (or all be 0).",
+        },
       ];
-      for (const g of groups) if (!splitAddsUp(g.parts)) ctx.addIssue({ code: "custom", path: [g.first], message: g.message });
+      for (const g of groups)
+        if (!splitAddsUp(g.parts)) ctx.addIssue({ code: "custom", path: [g.first], message: g.message });
     }),
   /** v1.1 16D: the month the financial year starts — year to date and the running total reset there. */
   "command.dashboard": z.object({ financialYearStartMonth: z.number().int().min(1).max(12) }),
@@ -185,7 +202,13 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "finance.collection": { notDue: 90, late1to30: 70, late31to60: 50, late61to90: 30, lateOver90: 10 },
   "automation.global": { enabled: true },
   "adoption.rollout": { startDate: "" },
-  "health.targets": { openOppsComplete: 100, leadsContacted: 90, renewalsOnTime: 100, expensesComplete: 100, overdueTasks7d: 0 },
+  "health.targets": {
+    openOppsComplete: 100,
+    leadsContacted: 90,
+    renewalsOnTime: 100,
+    expensesComplete: 100,
+    overdueTasks7d: 0,
+  },
   "hr.statutory": { epfEmployeePct: 8, epfEmployerPct: 12, etfPct: 3, verifiedWithAccountant: false },
   "hr.payroll": { payDay: 25, lateAfterMinutes: 15 },
   // urgent 4 working hours · high 1 working day · normal 3 · low 5 (9-hour days).
@@ -193,7 +216,15 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "command.dashboard": { financialYearStartMonth: 1 },
   "finance.staffPay": { commissionPct: 0, managementOrPct: 0, operationPct: 0, approvalLimit: 0 },
   // None preset (E-77): the owner sets the split; until then the Finance tab shows actual figures only.
-  "finance.salesSplit": { companyPct: 0, salesPct: 0, expensesPct: 0, salesTeamPct: 0, managementPct: 0, operationPct: 0, partnerPct: 0 },
+  "finance.salesSplit": {
+    companyPct: 0,
+    salesPct: 0,
+    expensesPct: 0,
+    salesTeamPct: 0,
+    managementPct: 0,
+    operationPct: 0,
+    partnerPct: 0,
+  },
 };
 
 /** Who may change each key. Owner-only keys affect money routing or document numbers. */
@@ -303,8 +334,13 @@ export async function updateSetting<K extends SettingKey>(
   if (key === "crm.assignment") {
     // CRM-10: a source can only be routed to an active Sales person (or an Owner).
     const ids = [...new Set(Object.values((value as SettingValue<"crm.assignment">).bySource))];
-    const ok = await prisma.user.count({ where: { id: { in: ids }, status: "active", roles: { some: { role: { key: { in: ["sales", "owner"] } } } } } });
-    if (ok !== ids.length) throw new ValidationError("Leads can only be assigned to active Sales users or an Owner.", { bySource: "Invalid user" });
+    const ok = await prisma.user.count({
+      where: { id: { in: ids }, status: "active", roles: { some: { role: { key: { in: ["sales", "owner"] } } } } },
+    });
+    if (ok !== ids.length)
+      throw new ValidationError("Leads can only be assigned to active Sales users or an Owner.", {
+        bySource: "Invalid user",
+      });
   }
   const json = value as unknown as Prisma.InputJsonValue;
   const userId = actor.kind === "user" ? actor.userId : null;

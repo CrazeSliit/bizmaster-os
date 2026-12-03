@@ -31,7 +31,9 @@ export async function createGoalAction(_: ActionState | null, fd: FormData): Pro
           parentGoalId: opt(fd, "parentGoalId"),
           notes: opt(fd, "notes"),
         });
-        return g.metricKey ? `Goal set — it follows its KPI (now ${g.actual?.toString() ?? "0"}).` : "Goal set — update its actual as you go.";
+        return g.metricKey
+          ? `Goal set — it follows its KPI (now ${g.actual?.toString() ?? "0"}).`
+          : "Goal set — update its actual as you go.";
       },
       ROUTE,
     ),

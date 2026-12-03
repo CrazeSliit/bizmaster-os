@@ -12,7 +12,18 @@ import { addDaysToKey, atLocalTime, toDateKey } from "@/lib/workdays";
 // ─── Tabs ────────────────────────────────────────────────────────────────────
 
 /** In the guide's order. Partners and Finance wait for the owner's commission terms and approval limit (E-65). */
-export const COMMAND_TABS = ["today", "pipeline", "business", "operation", "clients", "partners", "hr", "finance", "renewals", "expenses"] as const;
+export const COMMAND_TABS = [
+  "today",
+  "pipeline",
+  "business",
+  "operation",
+  "clients",
+  "partners",
+  "hr",
+  "finance",
+  "renewals",
+  "expenses",
+] as const;
 export type CommandTab = (typeof COMMAND_TABS)[number];
 
 export const TAB_LABELS: Record<CommandTab, string> = {
@@ -28,7 +39,8 @@ export const TAB_LABELS: Record<CommandTab, string> = {
   expenses: "Expenses",
 };
 
-export const isCommandTab = (v: string | undefined): v is CommandTab => (COMMAND_TABS as readonly string[]).includes(v ?? "");
+export const isCommandTab = (v: string | undefined): v is CommandTab =>
+  (COMMAND_TABS as readonly string[]).includes(v ?? "");
 
 // ─── Date ranges (16A: month, quarter, year to date, custom) ─────────────────
 
@@ -65,10 +77,24 @@ export function addMonths(monthKey: string, n: number): string {
 }
 
 function range(key: string, label: string, fromKey: string, toKey: string): DashboardRange {
-  return { key, label, fromKey, toKey, from: atLocalTime(fromKey, "00:00", TIME_ZONE), to: atLocalTime(toKey, "00:00", TIME_ZONE) };
+  return {
+    key,
+    label,
+    fromKey,
+    toKey,
+    from: atLocalTime(fromKey, "00:00", TIME_ZONE),
+    to: atLocalTime(toKey, "00:00", TIME_ZONE),
+  };
 }
 
-const fromPeriod = (p: Period): DashboardRange => ({ key: p.key, label: p.label, fromKey: p.fromKey, toKey: p.toKey, from: p.from, to: p.to });
+const fromPeriod = (p: Period): DashboardRange => ({
+  key: p.key,
+  label: p.label,
+  fromKey: p.fromKey,
+  toKey: p.toKey,
+  from: p.from,
+  to: p.to,
+});
 
 /** First month of the financial year that contains `monthKey`. */
 export function financialYearStart(monthKey: string, startMonth: number): string {
@@ -192,7 +218,8 @@ export function funnelStep(f: FunnelFacts): FunnelStep {
   return f.activityAt.some((a) => a > sent) ? "followed_up" : "quoted";
 }
 
-export const reached = (furthest: FunnelStep, step: FunnelStep) => FUNNEL_STEPS.indexOf(furthest) >= FUNNEL_STEPS.indexOf(step);
+export const reached = (furthest: FunnelStep, step: FunnelStep) =>
+  FUNNEL_STEPS.indexOf(furthest) >= FUNNEL_STEPS.indexOf(step);
 
 /** "5.8%", or a dash when there is nothing to divide by. */
 export function percent(part: number, whole: number, places = 1): string {
@@ -202,7 +229,18 @@ export function percent(part: number, whole: number, places = 1): string {
 
 // ─── Pipeline: ten stages (guide p.14, 16A) ──────────────────────────────────
 
-export const TEN_STAGES = ["new_lead", "contacted", "qualified", "visit_done", "proposal_sent", "quotation_sent", "accepted", "payment_done", "provisioned", "sale_closed"] as const;
+export const TEN_STAGES = [
+  "new_lead",
+  "contacted",
+  "qualified",
+  "visit_done",
+  "proposal_sent",
+  "quotation_sent",
+  "accepted",
+  "payment_done",
+  "provisioned",
+  "sale_closed",
+] as const;
 export type TenStage = (typeof TEN_STAGES)[number];
 
 export const TEN_STAGE_LABELS: Record<TenStage, string> = {
@@ -270,7 +308,15 @@ export function tenStage(e: StageEvents): TenStage {
  * follow-up off Qualified lead and off Sale confirmed. Each of the ten stages falls in exactly one step,
  * so the steps add up to the same list and still move only when the event is recorded.
  */
-export const PIPELINE_STEPS = ["lead", "qualified_lead", "follow_up", "sale_confirmed", "payment_follow_up", "advance_paid", "full_payment"] as const;
+export const PIPELINE_STEPS = [
+  "lead",
+  "qualified_lead",
+  "follow_up",
+  "sale_confirmed",
+  "payment_follow_up",
+  "advance_paid",
+  "full_payment",
+] as const;
 export type PipelineStep = (typeof PIPELINE_STEPS)[number];
 
 export const PIPELINE_STEP_LABELS: Record<PipelineStep, string> = {
@@ -355,7 +401,12 @@ export const ALERT_DAYS = { notStarted: 3, noUpdate: 5, renewalNear: 30 } as con
 
 export const HR_TEAMS = ["management", "sales", "back_office", "admin"] as const;
 export type HrTeam = (typeof HR_TEAMS)[number];
-export const HR_TEAM_LABELS: Record<HrTeam, string> = { management: "Management team", sales: "Sales team", back_office: "Back office team", admin: "Admin team" };
+export const HR_TEAM_LABELS: Record<HrTeam, string> = {
+  management: "Management team",
+  sales: "Sales team",
+  back_office: "Back office team",
+  admin: "Admin team",
+};
 /** Who lands in each team, for the empty state (rule 9: name the next action). */
 export const HR_TEAM_EMPTY: Record<HrTeam, string> = {
   management: "Nobody in this team yet. Set an employee's department to Management.",
@@ -379,7 +430,14 @@ export function hrTeam(inSalesTeam: boolean, department: string): HrTeam {
 
 export const RENEWAL_WINDOWS = ["overdue", "d7", "d30", "d60", "d90", "later"] as const;
 export type RenewalWindow = (typeof RENEWAL_WINDOWS)[number];
-export const RENEWAL_WINDOW_LABELS: Record<RenewalWindow, string> = { overdue: "Overdue", d7: "7 days", d30: "30 days", d60: "60 days", d90: "90 days", later: "Later" };
+export const RENEWAL_WINDOW_LABELS: Record<RenewalWindow, string> = {
+  overdue: "Overdue",
+  d7: "7 days",
+  d30: "30 days",
+  d60: "60 days",
+  d90: "90 days",
+  later: "Later",
+};
 export const RENEWAL_WINDOW_HINTS: Record<RenewalWindow, string> = {
   overdue: "Past the renewal date",
   d7: "Due in 0 to 7 days",
@@ -399,13 +457,19 @@ export function renewalWindow(daysLeft: number): RenewalWindow {
 }
 
 /** Whole days from one date key to another (negative when it has passed). */
-export const daysBetween = (fromKey: string, toKey: string) => Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / 86400_000);
+export const daysBetween = (fromKey: string, toKey: string) =>
+  Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / 86400_000);
 
 // ─── Expenses (16I) ──────────────────────────────────────────────────────────
 
 export const EXPENSE_STATES = ["pending", "approved", "paid", "rejected"] as const;
 export type ExpenseState = (typeof EXPENSE_STATES)[number];
-export const EXPENSE_STATE_LABELS: Record<ExpenseState, string> = { pending: "Waiting for approval", approved: "Approved, to pay", paid: "Paid", rejected: "Rejected or void" };
+export const EXPENSE_STATE_LABELS: Record<ExpenseState, string> = {
+  pending: "Waiting for approval",
+  approved: "Approved, to pay",
+  paid: "Paid",
+  rejected: "Rejected or void",
+};
 
 export function expenseState(status: string): ExpenseState {
   if (status === "paid" || status === "approved") return status;
@@ -417,11 +481,20 @@ export function expenseState(status: string): ExpenseState {
 /** The month's sales split three ways; the Sales share then goes to the pay teams of the Finance tab. */
 export const SPLIT_SHARES = ["company", "sales", "expenses"] as const;
 export type SplitShare = (typeof SPLIT_SHARES)[number];
-export const SPLIT_SHARE_LABELS: Record<SplitShare, string> = { company: "Company", sales: "Sales", expenses: "Expenses" };
+export const SPLIT_SHARE_LABELS: Record<SplitShare, string> = {
+  company: "Company",
+  sales: "Sales",
+  expenses: "Expenses",
+};
 
 export const PAY_TEAM_KEYS = ["sales", "management", "operation", "partner"] as const;
 export type PayTeam = (typeof PAY_TEAM_KEYS)[number];
-export const PAY_TEAM_LABELS: Record<PayTeam, string> = { sales: "Sales team", management: "Management team", operation: "Operation team", partner: "Partner team" };
+export const PAY_TEAM_LABELS: Record<PayTeam, string> = {
+  sales: "Sales team",
+  management: "Management team",
+  operation: "Operation team",
+  partner: "Partner team",
+};
 /** What each team is paid from the Sales share. */
 export const SPLIT_TEAM_LABELS: Record<PayTeam, string> = {
   sales: "Salesperson commission + incentive",
@@ -467,12 +540,21 @@ export function allocate(amount: Decimal, pcts: number[]): Decimal[] {
  * Actual against plan, in words. A spending share has money left or is over; the Company share keeps
  * more or less than planned. No plan (the split isn't set) → "—".
  */
-export function splitStatus(planned: Decimal | null, actual: Decimal, kind: "spend" | "keep" = "spend"): { text: string; bad: boolean } {
+export function splitStatus(
+  planned: Decimal | null,
+  actual: Decimal,
+  kind: "spend" | "keep" = "spend",
+): { text: string; bad: boolean } {
   if (!planned) return { text: "—", bad: false };
   const diff = kind === "spend" ? planned.minus(actual) : actual.minus(planned);
   if (diff.isZero()) return { text: "On plan", bad: false };
-  if (kind === "spend") return diff.gt(0) ? { text: `LKR ${rupees(diff)} left`, bad: false } : { text: `LKR ${rupees(diff.negated())} over`, bad: true };
-  return diff.gt(0) ? { text: `LKR ${rupees(diff)} more than planned`, bad: false } : { text: `LKR ${rupees(diff.negated())} less than planned`, bad: true };
+  if (kind === "spend")
+    return diff.gt(0)
+      ? { text: `LKR ${rupees(diff)} left`, bad: false }
+      : { text: `LKR ${rupees(diff.negated())} over`, bad: true };
+  return diff.gt(0)
+    ? { text: `LKR ${rupees(diff)} more than planned`, bad: false }
+    : { text: `LKR ${rupees(diff.negated())} less than planned`, bad: true };
 }
 
 // ─── The one table shape ─────────────────────────────────────────────────────

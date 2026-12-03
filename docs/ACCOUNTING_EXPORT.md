@@ -17,15 +17,15 @@ Cells that start with `=`, `+`, `-` or `@` (and are not numbers) are prefixed wi
 
 ## invoices — one row per invoice line
 
-| Column | Meaning |
-|---|---|
-| invoice_number | `INV-YYYY-NNNN` (gap-free) |
-| issue_date, due_date | Issue date (set on approval) and due date |
-| customer | Company name |
-| currency, fx_rate | Invoice currency and its LKR rate on the issue date |
-| line_description, quantity, unit_price, line_tax, line_amount | The line (amount before tax, after nothing) |
-| invoice_subtotal, invoice_discount, invoice_tax, invoice_total | Repeated on every line of the invoice |
-| status | approved · sent · partly_paid · paid · overdue · void · written_off |
+| Column                                                         | Meaning                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| invoice_number                                                 | `INV-YYYY-NNNN` (gap-free)                                          |
+| issue_date, due_date                                           | Issue date (set on approval) and due date                           |
+| customer                                                       | Company name                                                        |
+| currency, fx_rate                                              | Invoice currency and its LKR rate on the issue date                 |
+| line_description, quantity, unit_price, line_tax, line_amount  | The line (amount before tax, after nothing)                         |
+| invoice_subtotal, invoice_discount, invoice_tax, invoice_total | Repeated on every line of the invoice                               |
+| status                                                         | approved · sent · partly_paid · paid · overdue · void · written_off |
 
 Credit notes (`CN-YYYY-NNNN`) reduce the invoice's balance; their PDFs are on the
 invoice page. Revenue in the management P&L = subtotal − discount, excluding tax,
@@ -33,26 +33,26 @@ less credit notes.
 
 ## payments — one row per allocation (a payment with no allocation has one row)
 
-| Column | Meaning |
-|---|---|
-| payment_number | `RCPT-YYYY-NNNN` |
-| received_on, customer, method, reference | method: bank · cheque · cash · card · online |
-| currency, fx_rate, payment_amount | As received |
-| status | recorded (cheque not yet realised) · realised · bounced |
-| invoice_number, allocated_amount | Amount applied to that invoice, in the **invoice** currency |
-| fx_gain_loss_lkr | Realised FX gain (+) / loss (−) on that allocation (FIN-S12) |
-| unallocated_credit | What remains as the customer's credit (FIN-S4) |
+| Column                                   | Meaning                                                      |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| payment_number                           | `RCPT-YYYY-NNNN`                                             |
+| received_on, customer, method, reference | method: bank · cheque · cash · card · online                 |
+| currency, fx_rate, payment_amount        | As received                                                  |
+| status                                   | recorded (cheque not yet realised) · realised · bounced      |
+| invoice_number, allocated_amount         | Amount applied to that invoice, in the **invoice** currency  |
+| fx_gain_loss_lkr                         | Realised FX gain (+) / loss (−) on that allocation (FIN-S12) |
+| unallocated_credit                       | What remains as the customer's credit (FIN-S4)               |
 
 ## expenses and payroll — one row per expense
 
-| Column | Meaning |
-|---|---|
-| expense_number | `EXP-YYYY-NNNN` |
-| date, category, payee, description | |
-| currency, fx_rate, amount, amount_lkr | amount_lkr = amount × fx_rate |
-| payment_method, status | status: approved · paid |
-| type | one_off · monthly_recurring · annual_recurring (expenses file) · payroll (payroll file) |
-| receipt_attached | yes / no |
+| Column                                | Meaning                                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| expense_number                        | `EXP-YYYY-NNNN`                                                                         |
+| date, category, payee, description    |                                                                                         |
+| currency, fx_rate, amount, amount_lkr | amount_lkr = amount × fx_rate                                                           |
+| payment_method, status                | status: approved · paid                                                                 |
+| type                                  | one_off · monthly_recurring · annual_recurring (expenses file) · payroll (payroll file) |
+| receipt_attached                      | yes / no                                                                                |
 
 ## API adapters
 

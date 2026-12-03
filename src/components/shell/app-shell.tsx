@@ -133,7 +133,12 @@ export function AppShell({
                 <X aria-hidden="true" />
               </Button>
             </div>
-            <AppSidebar collapsed={false} allowedHrefs={allowedHrefs} badges={badges} onNavigate={() => setMobileOpen(false)} />
+            <AppSidebar
+              collapsed={false}
+              allowedHrefs={allowedHrefs}
+              badges={badges}
+              onNavigate={() => setMobileOpen(false)}
+            />
           </aside>
         </div>
       )}

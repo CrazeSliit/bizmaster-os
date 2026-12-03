@@ -28,15 +28,20 @@ function freePort(): Promise<number> {
 /** The tests truncate every table and `db push` rewrites the schema, so this must never be a shared database. */
 function assertLocal(url: string) {
   const { hostname } = new URL(url);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname)) throw new Error("TEST_DATABASE_URL must be a local, empty database.");
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname))
+    throw new Error("TEST_DATABASE_URL must be a local, empty database.");
 }
 
 async function prepare(url: string) {
   assertLocal(url);
-  execFileSync(process.execPath, [join("node_modules", "prisma", "build", "index.js"), "db", "push", "--skip-generate"], {
-    env: { ...process.env, DATABASE_URL: url },
-    stdio: "pipe",
-  });
+  execFileSync(
+    process.execPath,
+    [join("node_modules", "prisma", "build", "index.js"), "db", "push", "--skip-generate"],
+    {
+      env: { ...process.env, DATABASE_URL: url },
+      stdio: "pipe",
+    },
+  );
   const client = new Client({ connectionString: url });
   await client.connect();
   try {

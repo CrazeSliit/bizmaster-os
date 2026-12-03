@@ -2,7 +2,18 @@
 
 import { ActionForm, SubmitButton, fieldError } from "@/components/shared/action-form";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
-import { addTermAction, adjustLedgerAction, approvePayoutAction, createOrderAction, createPayoutAction, holdEntryAction, orderStatusAction, payPayoutAction, rejectPayoutAction, savePartnerAction } from "@/app/(app)/(command)/command/partner-actions";
+import {
+  addTermAction,
+  adjustLedgerAction,
+  approvePayoutAction,
+  createOrderAction,
+  createPayoutAction,
+  holdEntryAction,
+  orderStatusAction,
+  payPayoutAction,
+  rejectPayoutAction,
+  savePartnerAction,
+} from "@/app/(app)/(command)/command/partner-actions";
 
 interface Option {
   id: string;
@@ -22,10 +33,26 @@ function Options({ items, empty }: { items: Option[]; empty: string }) {
   );
 }
 
-export function PartnerForm({ partner }: { partner?: { id: string; version: number; name: string; services: string; apiStatus: string; slaDays: number | null; active: boolean } }) {
+export function PartnerForm({
+  partner,
+}: {
+  partner?: {
+    id: string;
+    version: number;
+    name: string;
+    services: string;
+    apiStatus: string;
+    slaDays: number | null;
+    active: boolean;
+  };
+}) {
   const id = partner?.id ?? "new";
   return (
-    <ActionForm action={savePartnerAction} resetOnSuccess={!partner} aria-label={partner ? `Edit ${partner.name}` : "Add a partner"}>
+    <ActionForm
+      action={savePartnerAction}
+      resetOnSuccess={!partner}
+      aria-label={partner ? `Edit ${partner.name}` : "Add a partner"}
+    >
       {(state) => (
         <>
           {partner && <input type="hidden" name="id" value={partner.id} />}
@@ -35,7 +62,13 @@ export function PartnerForm({ partner }: { partner?: { id: string; version: numb
               <Input id={`${id}-pname`} name="name" required maxLength={120} defaultValue={partner?.name ?? ""} />
             </Field>
             <Field label="Services" htmlFor={`${id}-pserv`} error={fieldError(state, "services")}>
-              <Input id={`${id}-pserv`} name="services" required maxLength={300} defaultValue={partner?.services ?? ""} />
+              <Input
+                id={`${id}-pserv`}
+                name="services"
+                required
+                maxLength={300}
+                defaultValue={partner?.services ?? ""}
+              />
             </Field>
             <Field label="API" htmlFor={`${id}-papi`}>
               <Select id={`${id}-papi`} name="apiStatus" defaultValue={partner?.apiStatus ?? "none"}>
@@ -45,7 +78,14 @@ export function PartnerForm({ partner }: { partner?: { id: string; version: numb
               </Select>
             </Field>
             <Field label="Delivery SLA (days)" htmlFor={`${id}-psla`} error={fieldError(state, "slaDays")}>
-              <Input id={`${id}-psla`} name="slaDays" type="number" min={1} max={365} defaultValue={partner?.slaDays ?? ""} />
+              <Input
+                id={`${id}-psla`}
+                name="slaDays"
+                type="number"
+                min={1}
+                max={365}
+                defaultValue={partner?.slaDays ?? ""}
+              />
             </Field>
           </div>
           {partner && (
@@ -55,7 +95,9 @@ export function PartnerForm({ partner }: { partner?: { id: string; version: numb
             </label>
           )}
           <div>
-            <SubmitButton variant={partner ? "outline" : undefined}>{partner ? "Save partner" : "Add partner"}</SubmitButton>
+            <SubmitButton variant={partner ? "outline" : undefined}>
+              {partner ? "Save partner" : "Add partner"}
+            </SubmitButton>
           </div>
         </>
       )}
@@ -84,19 +126,44 @@ export function TermForm({ partnerId, services, today }: { partnerId: string; se
                 <option value="profit_share">Base cost + profit share</option>
               </Select>
             </Field>
-            <Field label="Percentage" htmlFor={`${id}-p`} hint="For % of sale and profit share" error={fieldError(state, "pct")}>
+            <Field
+              label="Percentage"
+              htmlFor={`${id}-p`}
+              hint="For % of sale and profit share"
+              error={fieldError(state, "pct")}
+            >
               <Input id={`${id}-p`} name="pct" inputMode="decimal" maxLength={6} />
             </Field>
-            <Field label="Fixed amount (LKR)" htmlFor={`${id}-f`} hint="For a fixed amount" error={fieldError(state, "fixedAmount")}>
+            <Field
+              label="Fixed amount (LKR)"
+              htmlFor={`${id}-f`}
+              hint="For a fixed amount"
+              error={fieldError(state, "fixedAmount")}
+            >
               <Input id={`${id}-f`} name="fixedAmount" inputMode="decimal" maxLength={14} />
             </Field>
-            <Field label="Base cost (LKR)" htmlFor={`${id}-b`} hint="For profit share" error={fieldError(state, "baseCost")}>
+            <Field
+              label="Base cost (LKR)"
+              htmlFor={`${id}-b`}
+              hint="For profit share"
+              error={fieldError(state, "baseCost")}
+            >
               <Input id={`${id}-b`} name="baseCost" inputMode="decimal" maxLength={14} />
             </Field>
-            <Field label="Direct costs (LKR)" htmlFor={`${id}-d`} hint="For profit share, e.g. gateway fees" error={fieldError(state, "directCost")}>
+            <Field
+              label="Direct costs (LKR)"
+              htmlFor={`${id}-d`}
+              hint="For profit share, e.g. gateway fees"
+              error={fieldError(state, "directCost")}
+            >
               <Input id={`${id}-d`} name="directCost" inputMode="decimal" maxLength={14} />
             </Field>
-            <Field label="From" htmlFor={`${id}-e`} hint="Deals won from this day on" error={fieldError(state, "effectiveFrom")}>
+            <Field
+              label="From"
+              htmlFor={`${id}-e`}
+              hint="Deals won from this day on"
+              error={fieldError(state, "effectiveFrom")}
+            >
               <Input id={`${id}-e`} name="effectiveFrom" type="date" required defaultValue={today} />
             </Field>
             <Field label="Note" htmlFor={`${id}-n`}>
@@ -155,7 +222,11 @@ const NEXT: Record<string, { value: string; label: string }[]> = {
 
 export function OrderStatusForm({ order }: { order: { id: string; version: number; status: string; label: string } }) {
   return (
-    <ActionForm action={orderStatusAction} aria-label={`Update ${order.label}`} className="flex-row flex-wrap items-end gap-2">
+    <ActionForm
+      action={orderStatusAction}
+      aria-label={`Update ${order.label}`}
+      className="flex-row flex-wrap items-end gap-2"
+    >
       <input type="hidden" name="id" value={order.id} />
       <input type="hidden" name="version" value={order.version} />
       <Field label="Now" htmlFor={`os-${order.id}`}>
@@ -174,14 +245,25 @@ export function OrderStatusForm({ order }: { order: { id: string; version: numbe
   );
 }
 
-export function LedgerForms({ partnerId, lines }: { partnerId: string; lines: { id: string; label: string; held: boolean }[] }) {
+export function LedgerForms({
+  partnerId,
+  lines,
+}: {
+  partnerId: string;
+  lines: { id: string; label: string; held: boolean }[];
+}) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <ActionForm action={adjustLedgerAction} resetOnSuccess aria-label="Add an adjustment">
         {(state) => (
           <>
             <input type="hidden" name="partnerId" value={partnerId} />
-            <Field label="Adjustment (LKR)" htmlFor={`ad-${partnerId}`} hint="Negative takes away" error={fieldError(state, "amount")}>
+            <Field
+              label="Adjustment (LKR)"
+              htmlFor={`ad-${partnerId}`}
+              hint="Negative takes away"
+              error={fieldError(state, "amount")}
+            >
               <Input id={`ad-${partnerId}`} name="amount" required maxLength={15} />
             </Field>
             <Field label="Reason" htmlFor={`ar-${partnerId}`} error={fieldError(state, "reason")}>
@@ -239,7 +321,13 @@ export function PreparePayoutForm({ partnerId }: { partnerId: string }) {
   );
 }
 
-export function PayoutForms({ payout, today }: { payout: { id: string; version: number; canApprove: boolean; canReject: boolean; canPay: boolean }; today: string }) {
+export function PayoutForms({
+  payout,
+  today,
+}: {
+  payout: { id: string; version: number; canApprove: boolean; canReject: boolean; canPay: boolean };
+  today: string;
+}) {
   const hidden = (
     <>
       <input type="hidden" name="id" value={payout.id} />
@@ -259,7 +347,11 @@ export function PayoutForms({ payout, today }: { payout: { id: string; version: 
         </ActionForm>
       )}
       {payout.canReject && (
-        <ActionForm action={rejectPayoutAction} aria-label="Reject the payout" className="flex-row flex-wrap items-end gap-2">
+        <ActionForm
+          action={rejectPayoutAction}
+          aria-label="Reject the payout"
+          className="flex-row flex-wrap items-end gap-2"
+        >
           {(state) => (
             <>
               {hidden}
@@ -274,7 +366,11 @@ export function PayoutForms({ payout, today }: { payout: { id: string; version: 
         </ActionForm>
       )}
       {payout.canPay && (
-        <ActionForm action={payPayoutAction} aria-label="Record the payout as paid" className="flex-row flex-wrap items-end gap-2">
+        <ActionForm
+          action={payPayoutAction}
+          aria-label="Record the payout as paid"
+          className="flex-row flex-wrap items-end gap-2"
+        >
           {(state) => (
             <>
               {hidden}

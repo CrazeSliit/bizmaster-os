@@ -26,7 +26,8 @@ export async function signIn(page: Page, u: E2EUser) {
  * drill-down needs a KPI every role can see (system health, area Adoption).
  */
 export function sampleUrl(route: RouteDef): { url: string; missing: boolean } {
-  if (route.href === "/dashboards/drill") return { url: "/dashboards/drill?kpi=health.overdue_tasks_7d", missing: false };
+  if (route.href === "/dashboards/drill")
+    return { url: "/dashboards/drill?kpi=health.overdue_tasks_7d", missing: false };
   if (route.href.includes("[")) return { url: route.href.replace(/\[[^\]]+\]/g, "e2e-missing"), missing: true };
   return { url: route.href, missing: false };
 }

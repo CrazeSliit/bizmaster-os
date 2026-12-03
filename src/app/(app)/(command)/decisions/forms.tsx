@@ -12,14 +12,24 @@ export function DecisionForm({ users, me, defaultReview }: { users: Option[]; me
     <ActionForm action={recordDecisionAction} resetOnSuccess aria-label="Record a decision">
       {(state) => (
         <>
-          <Field label="Decision to make" htmlFor="d-title" hint="e.g. “Hire a second developer”, “Approve vendor X”, “Raise website prices 10%”" error={fieldError(state, "title")}>
+          <Field
+            label="Decision to make"
+            htmlFor="d-title"
+            hint="e.g. “Hire a second developer”, “Approve vendor X”, “Raise website prices 10%”"
+            error={fieldError(state, "title")}
+          >
             <Input id="d-title" name="title" required maxLength={200} />
           </Field>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Field label="Context" htmlFor="d-context" error={fieldError(state, "context")}>
               <Textarea id="d-context" name="context" required />
             </Field>
-            <Field label="Options considered" htmlFor="d-options" hint="One per line" error={fieldError(state, "options")}>
+            <Field
+              label="Options considered"
+              htmlFor="d-options"
+              hint="One per line"
+              error={fieldError(state, "options")}
+            >
               <Textarea id="d-options" name="options" required />
             </Field>
           </div>
@@ -49,7 +59,17 @@ export function DecisionForm({ users, me, defaultReview }: { users: Option[]; me
   );
 }
 
-export function DecideForm({ id, version, defaultReview, allowDefer }: { id: string; version: number; defaultReview: string; allowDefer: boolean }) {
+export function DecideForm({
+  id,
+  version,
+  defaultReview,
+  allowDefer,
+}: {
+  id: string;
+  version: number;
+  defaultReview: string;
+  allowDefer: boolean;
+}) {
   const [outcome, setOutcome] = useState<"decided" | "deferred">("decided");
   const p = `dd-${id}`;
   return (
@@ -62,10 +82,26 @@ export function DecideForm({ id, version, defaultReview, allowDefer }: { id: str
             <fieldset className="flex flex-wrap gap-4 text-sm">
               <legend className="sr-only">Outcome</legend>
               <label className="flex items-center gap-2">
-                <input type="radio" name="outcome" value="decided" checked={outcome === "decided"} onChange={() => setOutcome("decided")} className="accent-primary" /> Decided
+                <input
+                  type="radio"
+                  name="outcome"
+                  value="decided"
+                  checked={outcome === "decided"}
+                  onChange={() => setOutcome("decided")}
+                  className="accent-primary"
+                />{" "}
+                Decided
               </label>
               <label className="flex items-center gap-2">
-                <input type="radio" name="outcome" value="deferred" checked={outcome === "deferred"} onChange={() => setOutcome("deferred")} className="accent-primary" /> Defer
+                <input
+                  type="radio"
+                  name="outcome"
+                  value="deferred"
+                  checked={outcome === "deferred"}
+                  onChange={() => setOutcome("deferred")}
+                  className="accent-primary"
+                />{" "}
+                Defer
               </label>
             </fieldset>
           )}
@@ -76,10 +112,19 @@ export function DecideForm({ id, version, defaultReview, allowDefer }: { id: str
             </Field>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Rationale" htmlFor={`${p}-why`} error={fieldError(state, "rationale")} className="sm:col-span-2">
+            <Field
+              label="Rationale"
+              htmlFor={`${p}-why`}
+              error={fieldError(state, "rationale")}
+              className="sm:col-span-2"
+            >
               <Textarea id={`${p}-why`} name="rationale" required className="min-h-16" />
             </Field>
-            <Field label={outcome === "decided" ? "Review the outcome on" : "Decide by"} htmlFor={`${p}-review`} error={fieldError(state, "reviewDate")}>
+            <Field
+              label={outcome === "decided" ? "Review the outcome on" : "Decide by"}
+              htmlFor={`${p}-review`}
+              error={fieldError(state, "reviewDate")}
+            >
               <Input id={`${p}-review`} name="reviewDate" type="date" defaultValue={defaultReview} required />
             </Field>
           </div>

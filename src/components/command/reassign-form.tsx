@@ -4,9 +4,19 @@ import { ActionForm, SubmitButton, fieldError } from "@/components/shared/action
 import { Field, Select } from "@/components/ui/form";
 import { reassignLeadAction } from "@/app/(app)/(command)/command/actions";
 
-export function ReassignForm({ leads, people }: { leads: { value: string; label: string }[]; people: { id: string; name: string }[] }) {
+export function ReassignForm({
+  leads,
+  people,
+}: {
+  leads: { value: string; label: string }[];
+  people: { id: string; name: string }[];
+}) {
   return (
-    <ActionForm action={reassignLeadAction} aria-label="Reassign a lead" className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[2fr_1fr_auto]">
+    <ActionForm
+      action={reassignLeadAction}
+      aria-label="Reassign a lead"
+      className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[2fr_1fr_auto]"
+    >
       {(state) => (
         <>
           <Field label="Lead" htmlFor="reassign-lead" error={fieldError(state, "lead")}>

@@ -20,7 +20,10 @@ import { addDaysToKey, addWorkingDays, seekWorkingDay, toDateKey } from "@/lib/w
 const SYSTEM = { kind: "system", job: "automation" } as const;
 
 async function usersWithRole(roleKeys: string[]) {
-  return prisma.user.findMany({ where: { status: "active", roles: { some: { role: { key: { in: roleKeys } } } } }, select: { id: true } });
+  return prisma.user.findMany({
+    where: { status: "active", roles: { some: { role: { key: { in: roleKeys } } } } },
+    select: { id: true },
+  });
 }
 
 /** AUT-2 */
@@ -54,12 +57,35 @@ export async function runMeetingPrompts(now: Date = new Date()): Promise<{ promp
         prompts++;
         return;
       }
-      const open = await tx.task.findFirst({ where: { sourceKey: `activity:${m.id}:log-outcome`, status: { in: ["open", "in_progress"] } } });
+      const open = await tx.task.findFirst({
+        where: { sourceKey: `activity:${m.id}:log-outcome`, status: { in: ["open", "in_progress"] } },
+      });
       if (!open || now < addWorkingDays(endsAt, remindAfterWorkingDays, cal)) return;
       const key = `activity:${m.id}:log-reminder`;
       if (await tx.reminder.findUnique({ where: { sourceKey: key } })) return;
-      await tx.reminder.create({ data: { userId: m.ownerId, title: `Still not logged: ${m.subject}`.slice(0, 200), remindAt: now, sentAt: now, sourceKey: key, link: `/tasks?focus=${open.id}`, relatedEntityType: "Activity", relatedEntityId: m.id } });
-      await notify(tx, { userId: m.ownerId, type: "reminder", title: "Meeting outcome not logged", body: `${m.subject} with ${m.company.name} — log the notes and the next action.`, link: `/tasks?focus=${open.id}` }, now);
+      await tx.reminder.create({
+        data: {
+          userId: m.ownerId,
+          title: `Still not logged: ${m.subject}`.slice(0, 200),
+          remindAt: now,
+          sentAt: now,
+          sourceKey: key,
+          link: `/tasks?focus=${open.id}`,
+          relatedEntityType: "Activity",
+          relatedEntityId: m.id,
+        },
+      });
+      await notify(
+        tx,
+        {
+          userId: m.ownerId,
+          type: "reminder",
+          title: "Meeting outcome not logged",
+          body: `${m.subject} with ${m.company.name} — log the notes and the next action.`,
+          link: `/tasks?focus=${open.id}`,
+        },
+        now,
+      );
       reminders++;
     });
   }
@@ -79,13 +105,52 @@ export async function runQuarterStart(now: Date = new Date()): Promise<{ tasks: 
   let tasks = 0;
   await prisma.$transaction(async (tx) => {
     for (const o of owners) {
-      if (await createSystemTask(tx, { sourceKey: `quarter:${q.key}:access-review:${o.id}`, source: "automation", title: `${q.label}: review who has access to what (SEC-S6)`, ownerId: o.id, dueAt, type: "strategic", link: "/admin/users" })) tasks++;
-      if (await createSystemTask(tx, { sourceKey: `quarter:${q.key}:management-review:${o.id}`, source: "automation", title: `${q.label}: prepare the quarterly management review (strategy, targets, pricing, staff)`, ownerId: o.id, dueAt, type: "strategic", link: "/reviews" })) tasks++;
+      if (
+        await createSystemTask(tx, {
+          sourceKey: `quarter:${q.key}:access-review:${o.id}`,
+          source: "automation",
+          title: `${q.label}: review who has access to what (SEC-S6)`,
+          ownerId: o.id,
+          dueAt,
+          type: "strategic",
+          link: "/admin/users",
+        })
+      )
+        tasks++;
+      if (
+        await createSystemTask(tx, {
+          sourceKey: `quarter:${q.key}:management-review:${o.id}`,
+          source: "automation",
+          title: `${q.label}: prepare the quarterly management review (strategy, targets, pricing, staff)`,
+          ownerId: o.id,
+          dueAt,
+          type: "strategic",
+          link: "/reviews",
+        })
+      )
+        tasks++;
     }
     for (const a of admins.length ? admins : owners) {
-      if (await createSystemTask(tx, { sourceKey: `quarter:${q.key}:drive-cleanup:${a.id}`, source: "automation", title: `${q.label}: Drive clean-up — misnamed files, orphan folders, ex-staff sharing`, ownerId: a.id, dueAt, link: "/docs" })) tasks++;
+      if (
+        await createSystemTask(tx, {
+          sourceKey: `quarter:${q.key}:drive-cleanup:${a.id}`,
+          source: "automation",
+          title: `${q.label}: Drive clean-up — misnamed files, orphan folders, ex-staff sharing`,
+          ownerId: a.id,
+          dueAt,
+          link: "/docs",
+        })
+      )
+        tasks++;
     }
-    if (tasks) await writeAudit(tx, { actor: SYSTEM, action: "automation.quarter_start", entityType: "AutomationRule", entityId: "AUT-13", meta: { quarter: q.key, tasks } });
+    if (tasks)
+      await writeAudit(tx, {
+        actor: SYSTEM,
+        action: "automation.quarter_start",
+        entityType: "AutomationRule",
+        entityId: "AUT-13",
+        meta: { quarter: q.key, tasks },
+      });
   });
   return { tasks };
 }
@@ -105,12 +170,41 @@ export async function runMonthEnd(now: Date = new Date()): Promise<{ tasks: numb
   let tasks = 0;
   await prisma.$transaction(async (tx) => {
     for (const f of finance.length ? finance : owners) {
-      if (await createSystemTask(tx, { sourceKey: `month:${last.key}:close:${f.id}`, source: "automation", title: `Close ${last.label}: receipts, reconciliation, collections`, ownerId: f.id, dueAt, priority: "high", link: `/finance/month-close?period=${last.key}` })) tasks++;
+      if (
+        await createSystemTask(tx, {
+          sourceKey: `month:${last.key}:close:${f.id}`,
+          source: "automation",
+          title: `Close ${last.label}: receipts, reconciliation, collections`,
+          ownerId: f.id,
+          dueAt,
+          priority: "high",
+          link: `/finance/month-close?period=${last.key}`,
+        })
+      )
+        tasks++;
     }
     for (const o of owners) {
-      if (await createSystemTask(tx, { sourceKey: `month:${last.key}:review:${o.id}`, source: "automation", title: `Review ${last.label}: P&L, cash flow and the monthly pack`, ownerId: o.id, dueAt, type: "monthly", link: "/reviews" })) tasks++;
+      if (
+        await createSystemTask(tx, {
+          sourceKey: `month:${last.key}:review:${o.id}`,
+          source: "automation",
+          title: `Review ${last.label}: P&L, cash flow and the monthly pack`,
+          ownerId: o.id,
+          dueAt,
+          type: "monthly",
+          link: "/reviews",
+        })
+      )
+        tasks++;
     }
-    if (tasks) await writeAudit(tx, { actor: SYSTEM, action: "automation.month_end", entityType: "AutomationRule", entityId: "AUT-14", meta: { month: last.key, tasks } });
+    if (tasks)
+      await writeAudit(tx, {
+        actor: SYSTEM,
+        action: "automation.month_end",
+        entityType: "AutomationRule",
+        entityId: "AUT-14",
+        meta: { month: last.key, tasks },
+      });
   });
   return { tasks };
 }
@@ -128,7 +222,18 @@ export async function runRestoreTestReminder(now: Date = new Date()): Promise<{ 
   let tasks = 0;
   await prisma.$transaction(async (tx) => {
     for (const a of admins) {
-      if (await createSystemTask(tx, { sourceKey: `restore-test:${dueKey}:${a.id}`, source: "automation", title: `Restore test due — restore last night's backup to a scratch database and record the result (every ${months} months)`, ownerId: a.id, dueAt: addWorkingDays(now, 5, cal), priority: "high", link: "/adoption/health" })) tasks++;
+      if (
+        await createSystemTask(tx, {
+          sourceKey: `restore-test:${dueKey}:${a.id}`,
+          source: "automation",
+          title: `Restore test due — restore last night's backup to a scratch database and record the result (every ${months} months)`,
+          ownerId: a.id,
+          dueAt: addWorkingDays(now, 5, cal),
+          priority: "high",
+          link: "/adoption/health",
+        })
+      )
+        tasks++;
     }
   });
   return { tasks };

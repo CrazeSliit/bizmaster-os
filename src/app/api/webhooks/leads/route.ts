@@ -4,7 +4,12 @@ import { prisma } from "@/server/db";
 import { systemActor } from "@/server/policies/actor";
 import { createLead } from "@/server/services/crm/pipeline";
 import { ValidationError } from "@/server/errors";
-import { DELIVERY_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, verifySignature } from "@/server/integrations/webhooks/hmac";
+import {
+  DELIVERY_HEADER,
+  SIGNATURE_HEADER,
+  TIMESTAMP_HEADER,
+  verifySignature,
+} from "@/server/integrations/webhooks/hmac";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +40,12 @@ export async function POST(req: Request) {
   const body = await req.text();
   if (Buffer.byteLength(body) > MAX_BODY_BYTES) return NextResponse.json({ error: "too_large" }, { status: 413 });
 
-  const check = verifySignature({ secret, timestamp: req.headers.get(TIMESTAMP_HEADER), signature: req.headers.get(SIGNATURE_HEADER), body });
+  const check = verifySignature({
+    secret,
+    timestamp: req.headers.get(TIMESTAMP_HEADER),
+    signature: req.headers.get(SIGNATURE_HEADER),
+    body,
+  });
   if (check !== "ok") return NextResponse.json({ error: `signature_${check}` }, { status: 401 });
 
   let json: unknown;
@@ -46,13 +56,22 @@ export async function POST(req: Request) {
   }
   const parsed = payload.safeParse(json);
   if (!parsed.success) {
-    return NextResponse.json({ error: "invalid_payload", issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, { status: 422 });
+    return NextResponse.json(
+      {
+        error: "invalid_payload",
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      },
+      { status: 422 },
+    );
   }
 
   // A retried delivery creates nothing new.
   const deliveryId = req.headers.get(DELIVERY_HEADER)?.trim().slice(0, 120) || null;
   if (deliveryId) {
-    const seen = await prisma.lead.findFirst({ where: { rawPayload: { path: ["deliveryId"], equals: deliveryId } }, select: { number: true } });
+    const seen = await prisma.lead.findFirst({
+      where: { rawPayload: { path: ["deliveryId"], equals: deliveryId } },
+      select: { number: true },
+    });
     if (seen) return NextResponse.json({ status: "duplicate_delivery", lead: seen.number }, { status: 200 });
   }
 
@@ -76,7 +95,8 @@ export async function POST(req: Request) {
     const lead = await prisma.lead.findUniqueOrThrow({ where: { id: res.leadId }, select: { number: true } });
     return NextResponse.json({ status: "created", lead: lead.number, linkedToExisting: res.linked }, { status: 201 });
   } catch (e) {
-    if (e instanceof ValidationError) return NextResponse.json({ error: "invalid_payload", message: e.message }, { status: 422 });
+    if (e instanceof ValidationError)
+      return NextResponse.json({ error: "invalid_payload", message: e.message }, { status: 422 });
     throw e;
   }
 }

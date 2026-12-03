@@ -35,9 +35,24 @@ export const ACTION_LABELS: Record<AutomationAction, string> = {
  * implementation for these names; `assertWhitelisted` refuses any rule that
  * declares an action outside the whitelist.
  */
-export const FORBIDDEN_CALLS = ["recordPayment", "markExpensePaid", "markRenewalPaid", "markRefundPaid", "decideApproval", "approveInvoice", "changeSalary", "acceptContract", "applyDiscountException", "issueRefund", "applyCredit"] as const;
+export const FORBIDDEN_CALLS = [
+  "recordPayment",
+  "markExpensePaid",
+  "markRenewalPaid",
+  "markRefundPaid",
+  "decideApproval",
+  "approveInvoice",
+  "changeSalary",
+  "acceptContract",
+  "applyDiscountException",
+  "issueRefund",
+  "applyCredit",
+] as const;
 /** Any `approve…(` call is forbidden too. */
-export const FORBIDDEN_PATTERNS: RegExp[] = [/\bapprove[A-Z]\w*\s*\(/, ...FORBIDDEN_CALLS.map((n) => new RegExp(`\\b${n}\\s*\\(`))];
+export const FORBIDDEN_PATTERNS: RegExp[] = [
+  /\bapprove[A-Z]\w*\s*\(/,
+  ...FORBIDDEN_CALLS.map((n) => new RegExp(`\\b${n}\\s*\\(`)),
+];
 
 export class ForbiddenAutomationActionError extends Error {
   constructor(rule: string, action: string) {
@@ -46,5 +61,6 @@ export class ForbiddenAutomationActionError extends Error {
 }
 
 export function assertWhitelisted(rule: string, actions: readonly string[]): void {
-  for (const a of actions) if (!(ALLOWED_ACTIONS as readonly string[]).includes(a)) throw new ForbiddenAutomationActionError(rule, a);
+  for (const a of actions)
+    if (!(ALLOWED_ACTIONS as readonly string[]).includes(a)) throw new ForbiddenAutomationActionError(rule, a);
 }

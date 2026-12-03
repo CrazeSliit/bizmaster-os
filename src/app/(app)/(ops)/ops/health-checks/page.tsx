@@ -14,7 +14,11 @@ import { HealthCheckForm, UpsellButton } from "../forms";
 
 export const metadata: Metadata = { title: getRoute("ops.health").route.label };
 
-export default async function HealthChecksPage({ searchParams }: { searchParams: Promise<{ view?: string; focus?: string }> }) {
+export default async function HealthChecksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; focus?: string }>;
+}) {
   const actor = await requirePage("app", "ops.health");
   const sp = await searchParams;
   const view = sp.view === "done" ? "done" : "due";
@@ -23,7 +27,13 @@ export default async function HealthChecksPage({ searchParams }: { searchParams:
   const canEdit = (ownerId: string) => actor.access.projects === "full" || ownerId === actor.userId;
   return (
     <>
-      <PageHeader eyebrow="Operations · Ch.04" title={route.label} description={route.purpose} icon="heart-pulse" accent="operations" />
+      <PageHeader
+        eyebrow="Operations · Ch.04"
+        title={route.label}
+        description={route.purpose}
+        icon="heart-pulse"
+        accent="operations"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <LinkTabs
           label="Health check views"
@@ -34,7 +44,11 @@ export default async function HealthChecksPage({ searchParams }: { searchParams:
           ]}
         />
         {rows.length === 0 ? (
-          <EmptyState icon="heart-pulse" title={view === "due" ? route.emptyState.title : "No completed health checks yet."} nextAction={route.emptyState.nextAction} />
+          <EmptyState
+            icon="heart-pulse"
+            title={view === "due" ? route.emptyState.title : "No completed health checks yet."}
+            nextAction={route.emptyState.nextAction}
+          />
         ) : (
           <div className="flex flex-col gap-3">
             {rows.map((h) => (
@@ -58,7 +72,8 @@ export default async function HealthChecksPage({ searchParams }: { searchParams:
                 </div>
                 {h.completedAt ? (
                   <div className="mt-2 text-sm">
-                    value {h.valueScore} · satisfaction {h.satisfactionScore} · usage {h.usageScore} · payment {h.paymentScore}
+                    value {h.valueScore} · satisfaction {h.satisfactionScore} · usage {h.usageScore} · payment{" "}
+                    {h.paymentScore}
                     {h.notes && <p className="text-muted-foreground">{h.notes}</p>}
                     {h.upsellNotes && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -75,7 +90,12 @@ export default async function HealthChecksPage({ searchParams }: { searchParams:
                   </div>
                 ) : (
                   canEdit(h.ownerId) && (
-                    <Disclosure title="Do the health check" icon="chevron" className="mt-3" defaultOpen={sp.focus === h.id}>
+                    <Disclosure
+                      title="Do the health check"
+                      icon="chevron"
+                      className="mt-3"
+                      defaultOpen={sp.focus === h.id}
+                    >
                       <HealthCheckForm id={h.id} />
                     </Disclosure>
                   )

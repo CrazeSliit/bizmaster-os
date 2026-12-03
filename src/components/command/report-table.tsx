@@ -3,7 +3,15 @@ import type { ReportTable } from "@/lib/command";
 import { cn } from "@/lib/utils";
 
 /** One Command Centre table, rendered from the same data as its CSV and PDF (16A). */
-export function ReportTableView({ table, empty, hrefs }: { table: ReportTable; empty: string; hrefs?: (string | undefined)[] }) {
+export function ReportTableView({
+  table,
+  empty,
+  hrefs,
+}: {
+  table: ReportTable;
+  empty: string;
+  hrefs?: (string | undefined)[];
+}) {
   if (table.rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
   const align = (i: number) => (table.columns[i].align === "right" ? "text-right tabular-nums" : "");
   return (

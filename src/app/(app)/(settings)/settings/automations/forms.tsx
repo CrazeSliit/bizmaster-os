@@ -36,7 +36,19 @@ export function GlobalSwitchForm({ enabled }: { enabled: boolean }) {
   );
 }
 
-export function ThresholdForm({ ruleKey, threshold, label, value, canEdit }: { ruleKey: string; threshold: string; label: string; value: number; canEdit: boolean }) {
+export function ThresholdForm({
+  ruleKey,
+  threshold,
+  label,
+  value,
+  canEdit,
+}: {
+  ruleKey: string;
+  threshold: string;
+  label: string;
+  value: number;
+  canEdit: boolean;
+}) {
   const id = `th-${ruleKey}-${threshold}`;
   return (
     <ActionForm action={automationAction} aria-label={label}>
@@ -47,7 +59,14 @@ export function ThresholdForm({ ruleKey, threshold, label, value, canEdit }: { r
           <input type="hidden" name="threshold" value={threshold} />
           <div className="flex flex-wrap items-end gap-2">
             <Field label={label} htmlFor={id} error={fieldError(state, "value")}>
-              <Input id={id} name="value" inputMode="decimal" defaultValue={value} disabled={!canEdit} className="w-28" />
+              <Input
+                id={id}
+                name="value"
+                inputMode="decimal"
+                defaultValue={value}
+                disabled={!canEdit}
+                className="w-28"
+              />
             </Field>
             {canEdit && (
               <SubmitButton variant="ghost" size="sm">
@@ -66,7 +85,10 @@ export function PreviewForm({ ruleKey }: { ruleKey: string }) {
   return (
     <ActionForm action={automationAction} aria-label={`Test ${ruleKey}`}>
       {(state) => {
-        const items = ((state?.ok && (state.data as { items?: { label: string; href?: string }[] })?.items) || []) as { label: string; href?: string }[];
+        const items = ((state?.ok && (state.data as { items?: { label: string; href?: string }[] })?.items) || []) as {
+          label: string;
+          href?: string;
+        }[];
         return (
           <>
             <input type="hidden" name="step" value="preview" />
@@ -79,7 +101,15 @@ export function PreviewForm({ ruleKey }: { ruleKey: string }) {
             {items.length > 0 && (
               <ul className="flex flex-col gap-1 text-sm">
                 {items.map((i, n) => (
-                  <li key={n}>{i.href ? <Link href={i.href} className="underline">{i.label}</Link> : i.label}</li>
+                  <li key={n}>
+                    {i.href ? (
+                      <Link href={i.href} className="underline">
+                        {i.label}
+                      </Link>
+                    ) : (
+                      i.label
+                    )}
+                  </li>
                 ))}
               </ul>
             )}

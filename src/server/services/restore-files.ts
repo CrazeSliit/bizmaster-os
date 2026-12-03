@@ -40,7 +40,13 @@ export async function restoreDiskFiles(opts: { apply: boolean; dir?: string }): 
     } else {
       await prisma.$transaction(async (tx) => {
         await tx.storedFileContent.create({ data: { fileId: r.id, bytes: new Uint8Array(bytes) } });
-        await writeAudit(tx, { actor: systemActor("files.restore"), action: "file.restore", entityType: "StoredFile", entityId: r.id, meta: { name: r.fileName } });
+        await writeAudit(tx, {
+          actor: systemActor("files.restore"),
+          action: "file.restore",
+          entityType: "StoredFile",
+          entityId: r.id,
+          meta: { name: r.fileName },
+        });
       });
       out.push({ ...file, state: "restored" });
     }

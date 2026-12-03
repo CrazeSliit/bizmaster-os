@@ -38,8 +38,16 @@ export async function decideAction(_: ActionState | null, fd: FormData): Promise
       fd,
       async (actor) => {
         const outcome = str(fd, "outcome") as "decided" | "deferred";
-        await decide(actor, str(fd, "id"), { outcome, decision: opt(fd, "decision"), rationale: str(fd, "rationale"), reviewDate: str(fd, "reviewDate"), version: int(fd, "version") });
-        return outcome === "decided" ? "Decision recorded with its rationale and review date." : "Deferred — it comes back on the new review date.";
+        await decide(actor, str(fd, "id"), {
+          outcome,
+          decision: opt(fd, "decision"),
+          rationale: str(fd, "rationale"),
+          reviewDate: str(fd, "reviewDate"),
+          version: int(fd, "version"),
+        });
+        return outcome === "decided"
+          ? "Decision recorded with its rationale and review date."
+          : "Deferred — it comes back on the new review date.";
       },
       ROUTE,
     ),

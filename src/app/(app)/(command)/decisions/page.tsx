@@ -29,7 +29,11 @@ const VIEWS = [
 
 const TONE: Record<string, Tone> = { pending: "warning", decided: "success", deferred: "neutral" };
 
-export default async function DecisionsPage({ searchParams }: { searchParams: Promise<{ view?: string; focus?: string }> }) {
+export default async function DecisionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; focus?: string }>;
+}) {
   const actor = await requirePage("app", "command.decisions");
   const sp = await searchParams;
   const view = VIEWS.find((v) => v.key === sp.view)?.key ?? "pending";
@@ -45,10 +49,19 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader eyebrow="Command Centre · Ch.02" title={route.label} description={route.purpose} icon="scale" accent="management" />
+      <PageHeader
+        eyebrow="Command Centre · Ch.02"
+        title={route.label}
+        description={route.purpose}
+        icon="scale"
+        accent="management"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Card>
-          <CardHeader title="Pending approvals" description="Part of the register — decided in the approvals inbox (P-4: always a person, never automation)" />
+          <CardHeader
+            title="Pending approvals"
+            description="Part of the register — decided in the approvals inbox (P-4: always a person, never automation)"
+          />
           {approvals.length === 0 ? (
             <p className="text-sm text-muted-foreground">No approvals pending.</p>
           ) : (
@@ -82,10 +95,22 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
           </Disclosure>
         )}
 
-        <LinkTabs label="Decision views" current={view} items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: v.key === "pending" ? "/decisions" : `/decisions?view=${v.key}` }))} />
+        <LinkTabs
+          label="Decision views"
+          current={view}
+          items={VIEWS.map((v) => ({
+            key: v.key,
+            label: v.label,
+            href: v.key === "pending" ? "/decisions" : `/decisions?view=${v.key}`,
+          }))}
+        />
 
         {decisions.length === 0 ? (
-          <EmptyState icon="scale" title={view === "pending" ? route.emptyState.title : `No ${view === "all" ? "" : view + " "}decisions.`} nextAction={full ? route.emptyState.nextAction : "Decisions the Owner records appear here."} />
+          <EmptyState
+            icon="scale"
+            title={view === "pending" ? route.emptyState.title : `No ${view === "all" ? "" : view + " "}decisions.`}
+            nextAction={full ? route.emptyState.nextAction : "Decisions the Owner records appear here."}
+          />
         ) : (
           <div className="flex flex-col gap-4">
             {decisions.map((d) => {
@@ -105,7 +130,11 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <StatusBadge tone={TONE[d.status] ?? "neutral"}>{d.status}</StatusBadge>
-                      {review && <StatusBadge tone={overdue ? "danger" : "neutral"}>{d.status === "decided" ? "Review" : "Decide by"} {formatDate(d.reviewDate!, "UTC")}</StatusBadge>}
+                      {review && (
+                        <StatusBadge tone={overdue ? "danger" : "neutral"}>
+                          {d.status === "decided" ? "Review" : "Decide by"} {formatDate(d.reviewDate!, "UTC")}
+                        </StatusBadge>
+                      )}
                     </div>
                   </div>
                   <dl className="mt-3 grid grid-cols-1 gap-3 text-sm lg:grid-cols-2">
@@ -120,7 +149,7 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
                     {d.decision && (
                       <div>
                         <dt className="text-xs text-muted-foreground">Decision</dt>
-                        <dd className="whitespace-pre-line font-medium">{d.decision}</dd>
+                        <dd className="font-medium whitespace-pre-line">{d.decision}</dd>
                       </div>
                     )}
                     {d.rationale && (
@@ -131,7 +160,12 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
                     )}
                   </dl>
                   {full && d.status !== "decided" && (
-                    <Disclosure title={d.status === "deferred" ? "Decide now" : "Decide or defer"} icon="chevron" className="mt-3" defaultOpen={sp.focus === d.id}>
+                    <Disclosure
+                      title={d.status === "deferred" ? "Decide now" : "Decide or defer"}
+                      icon="chevron"
+                      className="mt-3"
+                      defaultOpen={sp.focus === d.id}
+                    >
                       <DecideForm id={d.id} version={d.version} defaultReview={addDaysToKey(today, 90)} allowDefer />
                     </Disclosure>
                   )}

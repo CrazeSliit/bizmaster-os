@@ -126,7 +126,11 @@ export function planNextAction(
   if (reachedIdx === -1) {
     const first = offsets[0];
     const fires = reminderDate(dueKey, first, cal);
-    return { nextAction: stageAction(stageForOffset(first), item, dueKey), nextActionDueAt: endOfDay(fires, cal), stage: null };
+    return {
+      nextAction: stageAction(stageForOffset(first), item, dueKey),
+      nextActionDueAt: endOfDay(fires, cal),
+      stage: null,
+    };
   }
   const stage = stageForOffset(offsets[reachedIdx]);
   const nextOffset = offsets[reachedIdx + 1];
@@ -161,7 +165,10 @@ export const renewalInput = z
     clientCompanyId: z.string().optional(),
     cost: money,
     currency: z.string().default(BASE_CURRENCY),
-    fxRate: z.string().regex(/^\d+(\.\d{1,6})?$/).optional(),
+    fxRate: z
+      .string()
+      .regex(/^\d+(\.\d{1,6})?$/)
+      .optional(),
     billingCycle: z.enum(CYCLES),
     cycleMonths: z.number().int().min(12).max(120).optional(),
     seats: z.number().int().min(1).max(100_000).optional(),
@@ -174,8 +181,14 @@ export const renewalInput = z
     notes: z.string().trim().max(2000).optional(),
   })
   .refine((v) => isCurrencyCode(v.currency), { message: "Use a 3-letter currency code", path: ["currency"] })
-  .refine((v) => v.currency === BASE_CURRENCY || !!v.fxRate, { message: "A foreign currency needs an exchange rate", path: ["fxRate"] })
-  .refine((v) => v.billingCycle !== "multi_year" || !!v.cycleMonths, { message: "Multi-year needs the number of months", path: ["cycleMonths"] })
+  .refine((v) => v.currency === BASE_CURRENCY || !!v.fxRate, {
+    message: "A foreign currency needs an exchange rate",
+    path: ["fxRate"],
+  })
+  .refine((v) => v.billingCycle !== "multi_year" || !!v.cycleMonths, {
+    message: "Multi-year needs the number of months",
+    path: ["cycleMonths"],
+  })
   .refine((v) => !v.vaultReference || !/(pass(word)?|pwd)\s*[:=]/i.test(v.vaultReference), {
     message: "Store the vault entry name or URL, never the password itself (C-6)",
     path: ["vaultReference"],
@@ -271,12 +284,24 @@ export async function createRenewal(actor: Actor, raw: RenewalInput, now: Date =
     });
     await transferTaskIfPersonal(tx, item, cal, todayKey);
     await writeAudit(tx, { actor, action: "renewal.create", entityType: ENTITY, entityId: item.id, after: item });
-    await emitEvent(tx, { type: "renewal.created", entityType: ENTITY, entityId: item.id, actor, payload: { name: item.name } });
+    await emitEvent(tx, {
+      type: "renewal.created",
+      entityType: ENTITY,
+      entityId: item.id,
+      actor,
+      payload: { name: item.name },
+    });
     return item;
   });
 }
 
-export async function updateRenewal(actor: Actor, id: string, raw: RenewalInput, version: number, now: Date = new Date()) {
+export async function updateRenewal(
+  actor: Actor,
+  id: string,
+  raw: RenewalInput,
+  version: number,
+  now: Date = new Date(),
+) {
   const ctx = { action: "renewal.update", entityType: ENTITY, entityId: id };
   await requireHuman(actor, ctx);
   await requireArea(actor, "renewals", "full", ctx);
@@ -334,7 +359,10 @@ export async function bulkAddDomains(
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "renewals", "full", ctx);
   if (defaults.ownerId) await assertActiveUsers([defaults.ownerId]);
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
   if (!lines.length) throw new ValidationError("Paste at least one domain, one per line.");
   if (lines.length > 200) throw new ValidationError("Add at most 200 domains at a time.");
   const errors: { line: number; message: string }[] = [];
@@ -403,7 +431,14 @@ export async function bulkAddDomains(
 }
 
 /** Make a draft live — needs owner + confirmed renewal date (P-2). */
-export async function activateRenewal(actor: Actor, id: string, ownerId: string, renewalDateKey: string, version: number, now: Date = new Date()) {
+export async function activateRenewal(
+  actor: Actor,
+  id: string,
+  ownerId: string,
+  renewalDateKey: string,
+  version: number,
+  now: Date = new Date(),
+) {
   const ctx = { action: "renewal.activate", entityType: ENTITY, entityId: id };
   await requireHuman(actor, ctx);
   await requireArea(actor, "renewals", "full", ctx);
@@ -411,7 +446,8 @@ export async function activateRenewal(actor: Actor, id: string, ownerId: string,
   if (!item) throw new NotFoundError("Renewal not found.");
   if (item.status !== "draft") throw new ValidationError("Only drafts need activating.");
   if (!ownerId) throw new ValidationError("Choose an owner (P-2).", { ownerId: "Required" });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(renewalDateKey)) throw new ValidationError("Confirm the renewal date.", { renewalDate: "Use YYYY-MM-DD" });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(renewalDateKey))
+    throw new ValidationError("Confirm the renewal date.", { renewalDate: "Use YYYY-MM-DD" });
   await assertActiveUsers([ownerId]);
   const cal = await loadCalendar();
   const plan = planNextAction({ ...item, renewalDate: asDate(renewalDateKey) }, toDateKey(now, TIME_ZONE), cal);
@@ -428,7 +464,13 @@ export async function activateRenewal(actor: Actor, id: string, ownerId: string,
       },
     });
     if (res.count === 0) throw new ConflictError();
-    await writeAudit(tx, { actor, action: "renewal.activate", entityType: ENTITY, entityId: id, after: { ownerId, renewalDateKey } });
+    await writeAudit(tx, {
+      actor,
+      action: "renewal.activate",
+      entityType: ENTITY,
+      entityId: id,
+      after: { ownerId, renewalDateKey },
+    });
     return tx.renewalItem.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -459,9 +501,22 @@ export async function reviewRenewal(
     });
     if (res.count === 0) throw new ConflictError();
     await tx.renewalEvent.create({
-      data: { renewalId: id, cycleDueDate: item.renewalDate, stage: "review", decision: "keep", note: input.reason, actorId: actor.kind === "user" ? actor.userId : null },
+      data: {
+        renewalId: id,
+        cycleDueDate: item.renewalDate,
+        stage: "review",
+        decision: "keep",
+        note: input.reason,
+        actorId: actor.kind === "user" ? actor.userId : null,
+      },
     });
-    await writeAudit(tx, { actor, action: "renewal.review", entityType: ENTITY, entityId: id, after: { decision: "keep" } });
+    await writeAudit(tx, {
+      actor,
+      action: "renewal.review",
+      entityType: ENTITY,
+      entityId: id,
+      after: { decision: "keep" },
+    });
     return tx.renewalItem.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -485,7 +540,14 @@ export async function cancelRenewal(actor: Actor, id: string, reason: string, ve
     if (res.count === 0) throw new ConflictError();
     await closeTasksFor(tx, ENTITY, id, "cancelled", now);
     await tx.renewalEvent.create({
-      data: { renewalId: id, cycleDueDate: item.renewalDate, stage: "cancelled", decision: "cancel", note: reason.trim(), actorId: user.userId },
+      data: {
+        renewalId: id,
+        cycleDueDate: item.renewalDate,
+        stage: "cancelled",
+        decision: "cancel",
+        note: reason.trim(),
+        actorId: user.userId,
+      },
     });
     await createSystemTask(tx, {
       sourceKey: `renewal:${id}:${keyOf(item.renewalDate)}:cancel`,
@@ -499,7 +561,13 @@ export async function cancelRenewal(actor: Actor, id: string, reason: string, ve
       link: `/renewals/${id}`,
     });
     await writeAudit(tx, { actor, action: "renewal.cancel", entityType: ENTITY, entityId: id, after: { reason } });
-    await emitEvent(tx, { type: "renewal.cancelled", entityType: ENTITY, entityId: id, actor, payload: { name: item.name } });
+    await emitEvent(tx, {
+      type: "renewal.cancelled",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { name: item.name },
+    });
     return tx.renewalItem.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -585,7 +653,14 @@ export async function applyApprovedPrice(tx: Tx, renewalId: string, approvalId: 
     data: { cost: approval.amount, status: "budget_confirmed", version: { increment: 1 } },
   });
   await tx.renewalEvent.create({
-    data: { renewalId, cycleDueDate: item.renewalDate, stage: "budget", decision: "price_approved", amount: approval.amount, currency: item.currency },
+    data: {
+      renewalId,
+      cycleDueDate: item.renewalDate,
+      stage: "budget",
+      decision: "price_approved",
+      amount: approval.amount,
+      currency: item.currency,
+    },
   });
 }
 
@@ -596,9 +671,20 @@ export async function preparePayment(actor: Actor, id: string, version: number) 
   await requireArea(actor, "renewals", "limited", ctx);
   const item = await liveItem(id);
   return prisma.$transaction(async (tx) => {
-    const res = await tx.renewalItem.updateMany({ where: { id, version }, data: { status: "payment_prepared", version: { increment: 1 } } });
+    const res = await tx.renewalItem.updateMany({
+      where: { id, version },
+      data: { status: "payment_prepared", version: { increment: 1 } },
+    });
     if (res.count === 0) throw new ConflictError();
-    await tx.renewalEvent.create({ data: { renewalId: id, cycleDueDate: item.renewalDate, stage: "prepare", decision: "prepared", actorId: user.userId } });
+    await tx.renewalEvent.create({
+      data: {
+        renewalId: id,
+        cycleDueDate: item.renewalDate,
+        stage: "prepare",
+        decision: "prepared",
+        actorId: user.userId,
+      },
+    });
     await writeAudit(tx, { actor, action: "renewal.prepare", entityType: ENTITY, entityId: id });
     return tx.renewalItem.findUniqueOrThrow({ where: { id } });
   });
@@ -611,7 +697,13 @@ export async function preparePayment(actor: Actor, id: string, version: number) 
 export async function markRenewalPaid(
   actor: Actor,
   id: string,
-  input: { amount: string; paidOn: string; receipt: { name: string; bytes: Buffer } | null; version: number; note?: string },
+  input: {
+    amount: string;
+    paidOn: string;
+    receipt: { name: string; bytes: Buffer } | null;
+    version: number;
+    note?: string;
+  },
   now: Date = new Date(),
 ) {
   const ctx = { action: "renewal.mark_paid", entityType: ENTITY, entityId: id };
@@ -623,10 +715,16 @@ export async function markRenewalPaid(
   }
   requireStepUp(user, now);
   const item = await liveItem(id);
-  if (!input.receipt) throw new ValidationError("Upload the receipt — a renewal can't be marked paid without it.", { receipt: "Required" });
-  if (!/^\d+(\.\d{1,2})?$/.test(input.amount)) throw new ValidationError("Enter the amount paid.", { amount: "Invalid" });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn)) throw new ValidationError("Enter the payment date.", { paidOn: "Use YYYY-MM-DD" });
-  if (input.paidOn > toDateKey(now, TIME_ZONE)) throw new ValidationError("The payment date can't be in the future.", { paidOn: "Future date" });
+  if (!input.receipt)
+    throw new ValidationError("Upload the receipt — a renewal can't be marked paid without it.", {
+      receipt: "Required",
+    });
+  if (!/^\d+(\.\d{1,2})?$/.test(input.amount))
+    throw new ValidationError("Enter the amount paid.", { amount: "Invalid" });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn))
+    throw new ValidationError("Enter the payment date.", { paidOn: "Use YYYY-MM-DD" });
+  if (input.paidOn > toDateKey(now, TIME_ZONE))
+    throw new ValidationError("The payment date can't be in the future.", { paidOn: "Future date" });
 
   const cal = await loadCalendar();
   const todayKey = toDateKey(now, TIME_ZONE);
@@ -685,7 +783,8 @@ export async function markRenewalPaid(
 
 // ─── Queries ─────────────────────────────────────────────────────────────────
 
-export type RenewalView = "all" | "due30" | "due60" | "due90" | "unpaid" | "no_owner" | "personal" | "drafts" | "cancelled";
+export type RenewalView =
+  "all" | "due30" | "due60" | "due90" | "unpaid" | "no_owner" | "personal" | "drafts" | "cancelled";
 
 export const VIEW_LABELS: Record<RenewalView, string> = {
   all: "All live",
@@ -700,7 +799,10 @@ export const VIEW_LABELS: Record<RenewalView, string> = {
 };
 
 export function viewWhere(view: RenewalView, todayKey: string): Prisma.RenewalItemWhereInput {
-  const within = (days: number) => ({ status: { in: LIVE }, renewalDate: { lte: asDate(addDaysToKey(todayKey, days)) } });
+  const within = (days: number) => ({
+    status: { in: LIVE },
+    renewalDate: { lte: asDate(addDaysToKey(todayKey, days)) },
+  });
   switch (view) {
     case "due30":
       return within(30);
@@ -712,7 +814,12 @@ export function viewWhere(view: RenewalView, todayKey: string): Prisma.RenewalIt
       return { status: { in: ["due", "lapsed"] } };
     case "no_owner":
       // P-2: drafts without an owner, and live items whose owner has left (REN-S7, REN-S9).
-      return { OR: [{ ownerId: null, status: { not: "cancelled" } }, { status: { in: LIVE }, owner: { status: "deactivated" } }] };
+      return {
+        OR: [
+          { ownerId: null, status: { not: "cancelled" } },
+          { status: { in: LIVE }, owner: { status: "deactivated" } },
+        ],
+      };
     case "personal":
       return { status: { in: LIVE }, registeredToCompanyAccount: false };
     case "drafts":
@@ -738,7 +845,15 @@ export async function listRenewals(
       ...viewWhere(filter.view ?? "all", todayKey),
       ...(filter.kind ? { kind: filter.kind } : {}),
       ...(filter.businessUnitId ? { businessUnitId: filter.businessUnitId } : {}),
-      ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { provider: { contains: q, mode: "insensitive" } }, { number: q }] } : {}),
+      ...(q
+        ? {
+            OR: [
+              { name: { contains: q, mode: "insensitive" } },
+              { provider: { contains: q, mode: "insensitive" } },
+              { number: q },
+            ],
+          }
+        : {}),
     },
     include: { owner: { select: { id: true, name: true, status: true } } },
     orderBy: [{ renewalDate: "asc" }, { name: "asc" }],
@@ -750,9 +865,17 @@ export async function renewalCounts(actor: Actor, now: Date = new Date()) {
   await requireArea(actor, "renewals", "limited", { action: "renewal.counts", entityType: ENTITY });
   const todayKey = toDateKey(now, TIME_ZONE);
   const views: RenewalView[] = ["all", "due30", "due60", "due90", "unpaid", "no_owner", "personal", "drafts"];
-  const counts = await Promise.all(views.map((v) => prisma.renewalItem.count({ where: { deletedAt: null, ...viewWhere(v, todayKey) } })));
-  const value30 = await prisma.renewalItem.findMany({ where: { deletedAt: null, ...viewWhere("due30", todayKey) }, select: { cost: true, currency: true, fxRate: true } });
-  const totalValue30 = value30.reduce((sum, r) => sum.plus(toBase(r.cost, r.currency, r.currency === BASE_CURRENCY ? 1 : r.fxRate)), dec(0));
+  const counts = await Promise.all(
+    views.map((v) => prisma.renewalItem.count({ where: { deletedAt: null, ...viewWhere(v, todayKey) } })),
+  );
+  const value30 = await prisma.renewalItem.findMany({
+    where: { deletedAt: null, ...viewWhere("due30", todayKey) },
+    select: { cost: true, currency: true, fxRate: true },
+  });
+  const totalValue30 = value30.reduce(
+    (sum, r) => sum.plus(toBase(r.cost, r.currency, r.currency === BASE_CURRENCY ? 1 : r.fxRate)),
+    dec(0),
+  );
   return { ...(Object.fromEntries(views.map((v, i) => [v, counts[i]])) as Record<RenewalView, number>), totalValue30 };
 }
 
@@ -827,13 +950,37 @@ export async function runRenewalReminders(now: Date = new Date()): Promise<Remin
         if (item.status !== "lapsed") {
           await tx.renewalItem.update({
             where: { id: item.id },
-            data: { status: "lapsed", nextAction: `Lapsed — pay now or cancel: ${item.name}`, nextActionDueAt: endOfDay(seekWorkingDay(todayKey, cal, 1), cal), version: { increment: 1 } },
+            data: {
+              status: "lapsed",
+              nextAction: `Lapsed — pay now or cancel: ${item.name}`,
+              nextActionDueAt: endOfDay(seekWorkingDay(todayKey, cal, 1), cal),
+              version: { increment: 1 },
+            },
           });
-          await tx.renewalEvent.create({ data: { renewalId: item.id, cycleDueDate: item.renewalDate, stage: "lapsed" } });
+          await tx.renewalEvent.create({
+            data: { renewalId: item.id, cycleDueDate: item.renewalDate, stage: "lapsed" },
+          });
           for (const userId of new Set([...(ownerId ? [ownerId] : []), ...(await activeOwners(tx))])) {
-            await notify(tx, { userId, type: "renewal.alert", title: `Lapsed: ${item.name}`, body: `${KIND_LABELS[item.kind]} at ${item.provider} passed its renewal date (${dueKey}) unpaid.`, link: `/renewals/${item.id}`, priority: "urgent" }, now);
+            await notify(
+              tx,
+              {
+                userId,
+                type: "renewal.alert",
+                title: `Lapsed: ${item.name}`,
+                body: `${KIND_LABELS[item.kind]} at ${item.provider} passed its renewal date (${dueKey}) unpaid.`,
+                link: `/renewals/${item.id}`,
+                priority: "urgent",
+              },
+              now,
+            );
           }
-          await emitEvent(tx, { type: "renewal.lapsed", entityType: ENTITY, entityId: item.id, actor: sys, payload: { name: item.name, dueKey } });
+          await emitEvent(tx, {
+            type: "renewal.lapsed",
+            entityType: ENTITY,
+            entityId: item.id,
+            actor: sys,
+            payload: { name: item.name, dueKey },
+          });
           report.lapsed++;
         }
         return;
@@ -843,7 +990,12 @@ export async function runRenewalReminders(now: Date = new Date()): Promise<Remin
         if (item.status !== "due") {
           await tx.renewalItem.update({
             where: { id: item.id },
-            data: { status: "due", nextAction: `Due today — pay or escalate: ${item.name}`, nextActionDueAt: endOfDay(todayKey, cal), version: { increment: 1 } },
+            data: {
+              status: "due",
+              nextAction: `Due today — pay or escalate: ${item.name}`,
+              nextActionDueAt: endOfDay(todayKey, cal),
+              version: { increment: 1 },
+            },
           });
           await tx.renewalEvent.create({ data: { renewalId: item.id, cycleDueDate: item.renewalDate, stage: "due" } });
           const owners = await activeOwners(tx);
@@ -862,7 +1014,18 @@ export async function runRenewalReminders(now: Date = new Date()): Promise<Remin
             });
           }
           if (ownerId) {
-            await notify(tx, { userId: ownerId, type: "renewal.alert", title: `Due today: ${item.name}`, body: "Pay it today or record the decision.", link: `/renewals/${item.id}`, priority: "urgent" }, now);
+            await notify(
+              tx,
+              {
+                userId: ownerId,
+                type: "renewal.alert",
+                title: `Due today: ${item.name}`,
+                body: "Pay it today or record the decision.",
+                link: `/renewals/${item.id}`,
+                priority: "urgent",
+              },
+              now,
+            );
           }
           report.due++;
         }
@@ -877,7 +1040,10 @@ export async function runRenewalReminders(now: Date = new Date()): Promise<Remin
         sourceKey: `renewal:${item.id}:${dueKey}:${offset}`,
         source: "renewal",
         title: plan.nextAction,
-        notes: item.autoRenew && plan.stage === "urgent" ? "Auto-renew is on — reminders stay on as a backup (REN-03)." : undefined,
+        notes:
+          item.autoRenew && plan.stage === "urgent"
+            ? "Auto-renew is on — reminders stay on as a backup (REN-03)."
+            : undefined,
         ownerId,
         dueAt: plan.nextActionDueAt,
         priority: plan.stage === "urgent" ? "urgent" : plan.stage === "prepare" ? "high" : "normal",
@@ -895,8 +1061,16 @@ export async function runRenewalReminders(now: Date = new Date()): Promise<Remin
           version: { increment: 1 },
         },
       });
-      await tx.renewalEvent.create({ data: { renewalId: item.id, cycleDueDate: item.renewalDate, stage: plan.stage, note: `${offset}-day reminder` } });
-      await emitEvent(tx, { type: "renewal.stage_reached", entityType: ENTITY, entityId: item.id, actor: sys, payload: { stage: plan.stage, offset, name: item.name } });
+      await tx.renewalEvent.create({
+        data: { renewalId: item.id, cycleDueDate: item.renewalDate, stage: plan.stage, note: `${offset}-day reminder` },
+      });
+      await emitEvent(tx, {
+        type: "renewal.stage_reached",
+        entityType: ENTITY,
+        entityId: item.id,
+        actor: sys,
+        payload: { stage: plan.stage, offset, name: item.name },
+      });
       report.stageTasks++;
     });
   }
@@ -934,7 +1108,10 @@ async function openAudit(period: string, todayKey: string, cal: WorkCalendar): P
       orderBy: { createdAt: "asc" },
     });
     const ownerId = adminOps[0]?.id ?? (await activeOwners(tx))[0];
-    const subs = await tx.renewalItem.findMany({ where: { deletedAt: null, status: { in: LIVE }, kind: { in: SUBSCRIPTION_KINDS } }, select: { id: true } });
+    const subs = await tx.renewalItem.findMany({
+      where: { deletedAt: null, status: { in: LIVE }, kind: { in: SUBSCRIPTION_KINDS } },
+      select: { id: true },
+    });
     const audit = await tx.subscriptionAudit.create({
       data: { period, ownerId: ownerId ?? null, items: { create: subs.map((s) => ({ renewalId: s.id })) } },
     });
@@ -943,7 +1120,8 @@ async function openAudit(period: string, todayKey: string, cal: WorkCalendar): P
         sourceKey: `subscription-audit:${period}`,
         source: "audit",
         title: `Quarterly subscription audit ${period} (${subs.length} subscriptions)`,
-        notes: "For each: still used? seats used vs paid? cost vs value (1–5)? owner confirmed? → keep / reduce seats / cancel.",
+        notes:
+          "For each: still used? seats used vs paid? cost vs value (1–5)? owner confirmed? → keep / reduce seats / cancel.",
         ownerId,
         dueAt: endOfDay(seekWorkingDay(addDaysToKey(todayKey, 10), cal, 1), cal),
         priority: "high",
@@ -952,7 +1130,13 @@ async function openAudit(period: string, todayKey: string, cal: WorkCalendar): P
         link: `/renewals?tab=audit`,
       });
     }
-    await writeAudit(tx, { actor: systemActor("renewals.audit"), action: "subscription_audit.open", entityType: "SubscriptionAudit", entityId: audit.id, meta: { period, items: subs.length } });
+    await writeAudit(tx, {
+      actor: systemActor("renewals.audit"),
+      action: "subscription_audit.open",
+      entityType: "SubscriptionAudit",
+      entityId: audit.id,
+      meta: { period, items: subs.length },
+    });
     return audit.id;
   });
 }
@@ -979,27 +1163,42 @@ export const auditItemInput = z.object({
   notes: z.string().trim().max(1000).optional(),
 });
 
-export async function reviewAuditItem(actor: Actor, itemId: string, raw: z.input<typeof auditItemInput>, now: Date = new Date()) {
+export async function reviewAuditItem(
+  actor: Actor,
+  itemId: string,
+  raw: z.input<typeof auditItemInput>,
+  now: Date = new Date(),
+) {
   const ctx = { action: "subscription_audit.review", entityType: "SubscriptionAuditItem", entityId: itemId };
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "renewals", "full", ctx);
   const parsed = auditItemInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? "Answer every question");
   const input = parsed.data;
-  if (!input.stillUsed && input.outcome === "keep") throw new ValidationError("A subscription that is not used can't be kept — reduce or cancel it.");
-  const row = await prisma.subscriptionAuditItem.findUnique({ where: { id: itemId }, include: { audit: true, renewal: true } });
+  if (!input.stillUsed && input.outcome === "keep")
+    throw new ValidationError("A subscription that is not used can't be kept — reduce or cancel it.");
+  const row = await prisma.subscriptionAuditItem.findUnique({
+    where: { id: itemId },
+    include: { audit: true, renewal: true },
+  });
   if (!row) throw new NotFoundError("Audit item not found.");
   if (row.audit.status !== "open") throw new ValidationError("This audit is already completed.");
   const cal = await loadCalendar();
   const todayKey = toDateKey(now, TIME_ZONE);
   return prisma.$transaction(async (tx) => {
-    await tx.subscriptionAuditItem.update({ where: { id: itemId }, data: { ...input, reviewedById: user.userId, reviewedAt: now } });
+    await tx.subscriptionAuditItem.update({
+      where: { id: itemId },
+      data: { ...input, reviewedById: user.userId, reviewedAt: now },
+    });
     await tx.renewalItem.update({ where: { id: row.renewalId }, data: { lastAuditAt: now } });
     if (input.outcome !== "keep") {
       await createSystemTask(tx, {
         sourceKey: `subscription-audit:${row.auditId}:${row.renewalId}:${input.outcome}`,
         source: "audit",
-        title: input.outcome === "cancel" ? `Cancel subscription: ${row.renewal.name}` : `Reduce seats: ${row.renewal.name}${input.seatsUsed !== undefined ? ` (to ${input.seatsUsed})` : ""}`,
+        title:
+          input.outcome === "cancel"
+            ? `Cancel subscription: ${row.renewal.name}`
+            : `Reduce seats: ${row.renewal.name}${input.seatsUsed !== undefined ? ` (to ${input.seatsUsed})` : ""}`,
         ownerId: row.renewal.ownerId ?? user.userId,
         dueAt: endOfDay(seekWorkingDay(addDaysToKey(todayKey, 5), cal, 1), cal),
         priority: "high",
@@ -1008,7 +1207,13 @@ export async function reviewAuditItem(actor: Actor, itemId: string, raw: z.input
         link: `/renewals/${row.renewalId}`,
       });
     }
-    await writeAudit(tx, { actor, action: "subscription_audit.review", entityType: "SubscriptionAuditItem", entityId: itemId, after: input });
+    await writeAudit(tx, {
+      actor,
+      action: "subscription_audit.review",
+      entityType: "SubscriptionAuditItem",
+      entityId: itemId,
+      after: input,
+    });
   });
 }
 
@@ -1021,18 +1226,38 @@ export async function completeAudit(actor: Actor, auditId: string, now: Date = n
   const open = audit.items.filter((i) => !i.outcome).length;
   if (open) throw new ValidationError(`${open} subscription${open === 1 ? " is" : "s are"} not reviewed yet.`);
   await prisma.$transaction(async (tx) => {
-    await tx.subscriptionAudit.update({ where: { id: auditId }, data: { status: "completed", completedAt: now, completedById: user.userId } });
+    await tx.subscriptionAudit.update({
+      where: { id: auditId },
+      data: { status: "completed", completedAt: now, completedById: user.userId },
+    });
     await closeTasksFor(tx, "SubscriptionAudit", auditId, "done", now);
-    await writeAudit(tx, { actor, action: "subscription_audit.complete", entityType: "SubscriptionAudit", entityId: auditId });
+    await writeAudit(tx, {
+      actor,
+      action: "subscription_audit.complete",
+      entityType: "SubscriptionAudit",
+      entityId: auditId,
+    });
   });
 }
 
 export async function listAudits(actor: Actor) {
-  await requireArea(actor, "renewals", "limited", { action: "subscription_audit.list", entityType: "SubscriptionAudit" });
+  await requireArea(actor, "renewals", "limited", {
+    action: "subscription_audit.list",
+    entityType: "SubscriptionAudit",
+  });
   return prisma.subscriptionAudit.findMany({
     orderBy: { period: "desc" },
     take: 8,
-    include: { items: { include: { renewal: { select: { id: true, name: true, kind: true, cost: true, currency: true, seats: true, billingCycle: true } } }, orderBy: { renewal: { name: "asc" } } } },
+    include: {
+      items: {
+        include: {
+          renewal: {
+            select: { id: true, name: true, kind: true, cost: true, currency: true, seats: true, billingCycle: true },
+          },
+        },
+        orderBy: { renewal: { name: "asc" } },
+      },
+    },
   });
 }
 

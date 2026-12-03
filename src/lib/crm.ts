@@ -106,12 +106,14 @@ export function entryRequirements(stage: OpportunityStage, f: StageFacts): Missi
   const m: MissingItem[] = [];
   switch (stage) {
     case "CONTACTED":
-      if (!f.hasTwoWayActivity) m.push({ key: "twoWay", message: "Log a two-way conversation (outcome other than no answer / no reply)." });
+      if (!f.hasTwoWayActivity)
+        m.push({ key: "twoWay", message: "Log a two-way conversation (outcome other than no answer / no reply)." });
       break;
     case "QUALIFIED":
       if (!f.needKnown || !f.needText?.trim()) m.push({ key: "need", message: "Need known — describe it." });
       if (!f.budgetKnown || !f.budgetText?.trim()) m.push({ key: "budget", message: "Budget known — describe it." });
-      if (!f.decisionMakerKnown || !f.decisionMakerText?.trim()) m.push({ key: "decisionMaker", message: "Decision-maker known — who is it?" });
+      if (!f.decisionMakerKnown || !f.decisionMakerText?.trim())
+        m.push({ key: "decisionMaker", message: "Decision-maker known — who is it?" });
       if (!f.timelineKnown || !f.timelineText?.trim()) m.push({ key: "timeline", message: "Timeline known — when?" });
       break;
     case "MEETING_VISIT":
@@ -123,7 +125,8 @@ export function entryRequirements(stage: OpportunityStage, f: StageFacts): Missi
       if (!f.expectedCloseDate) m.push({ key: "expectedCloseDate", message: "Enter the expected close date." });
       break;
     case "PROPOSAL_QUOTATION":
-      if (!f.hasSentProposal) m.push({ key: "proposal", message: "Send a proposal with version, amount and validity." });
+      if (!f.hasSentProposal)
+        m.push({ key: "proposal", message: "Send a proposal with version, amount and validity." });
       break;
     case "WON":
       // E-82: the signed contract is optional (owner's choice); attach it when there is one.
@@ -153,19 +156,36 @@ const reach = (to: OpportunityStage) => stageIndex(to === "QUALIFIED" ? "REQUIRE
  * decision-maker, timeline, potential value and expected close (the written requirement is optional, E-84);
  * a record already past one of those has met it.
  */
-export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: StageFacts): { allowed: boolean; missing: MissingItem[]; backward: boolean } {
-  if (from === to) return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
+export function checkStageMove(
+  from: OpportunityStage,
+  to: OpportunityStage,
+  f: StageFacts,
+): { allowed: boolean; missing: MissingItem[]; backward: boolean } {
+  if (from === to)
+    return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
   if (from === "WON" || from === "LOST") {
-    return { allowed: false, missing: [{ key: "closed", message: "Closed projects can't move — reopen it as a new project." }], backward: false };
+    return {
+      allowed: false,
+      missing: [{ key: "closed", message: "Closed projects can't move — reopen it as a new project." }],
+      backward: false,
+    };
   }
   if (to === "LOST") {
     const missing = entryRequirements("LOST", f);
     return { allowed: missing.length === 0, missing, backward: false };
   }
-  if (to !== "WON" && !BOARD_STAGES.includes(to)) return { allowed: false, missing: [{ key: "stage", message: `${STAGE_LABELS[to]} is no longer a stage — use ${STAGE_LABELS[boardStage(to)]}.` }], backward: false };
+  if (to !== "WON" && !BOARD_STAGES.includes(to))
+    return {
+      allowed: false,
+      missing: [
+        { key: "stage", message: `${STAGE_LABELS[to]} is no longer a stage — use ${STAGE_LABELS[boardStage(to)]}.` },
+      ],
+      backward: false,
+    };
   const fi = boardIndex(from);
   const ti = boardIndex(to);
-  if (ti === fi) return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
+  if (ti === fi)
+    return { allowed: false, missing: [{ key: "same", message: "It is already in that stage." }], backward: false };
   if (ti < fi) return { allowed: true, missing: [], backward: true };
   const missing: MissingItem[] = [];
   const seen = new Set<string>();
@@ -185,10 +205,14 @@ export function checkStageMove(from: OpportunityStage, to: OpportunityStage, f: 
 export const proposalLabel = (seq: number) => `New proposal ${seq}`;
 
 /** E-92: each revision's place (1, 2, …) among the revisions of its proposal number. */
-export function proposalSeqs(revisions: { id: string; number: string; revisionMajor: number; revisionMinor: number }[]): Map<string, number> {
+export function proposalSeqs(
+  revisions: { id: string; number: string; revisionMajor: number; revisionMinor: number }[],
+): Map<string, number> {
   const out = new Map<string, number>();
   for (const list of Map.groupBy(revisions, (r) => r.number).values()) {
-    [...list].sort((a, b) => a.revisionMajor - b.revisionMajor || a.revisionMinor - b.revisionMinor).forEach((r, i) => out.set(r.id, i + 1));
+    [...list]
+      .sort((a, b) => a.revisionMajor - b.revisionMajor || a.revisionMinor - b.revisionMinor)
+      .forEach((r, i) => out.set(r.id, i + 1));
   }
   return out;
 }

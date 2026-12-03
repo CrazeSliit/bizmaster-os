@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { POST } from "@/app/api/webhooks/leads/route";
-import { DELIVERY_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, signPayload, verifySignature } from "@/server/integrations/webhooks/hmac";
+import {
+  DELIVERY_HEADER,
+  SIGNATURE_HEADER,
+  TIMESTAMP_HEADER,
+  signPayload,
+  verifySignature,
+} from "@/server/integrations/webhooks/hmac";
 import { badgeFor, paymentBadgeForDeal } from "@/server/services/finance/payment-badge";
 import { updateSetting } from "@/server/services/settings";
 import { resetDb, userWithActor } from "./helpers";
@@ -29,7 +35,13 @@ function signed(body: unknown, opts: { secret?: string; ts?: number; delivery?: 
   return new Request("http://localhost/api/webhooks/leads", { method: "POST", headers, body: raw });
 }
 
-const FORM = { companyName: "Galle Spice Exports", contactName: "Ruwan Silva", email: "ruwan@gallespice.lk", phone: "0711234567", message: "We need a new website." };
+const FORM = {
+  companyName: "Galle Spice Exports",
+  contactName: "Ruwan Silva",
+  email: "ruwan@gallespice.lk",
+  phone: "0711234567",
+  message: "We need a new website.",
+};
 
 describe("CRM-10 website lead webhook (HMAC-signed)", () => {
   it("creates an assigned lead with its first-contact clock from a valid signature", async () => {
@@ -67,7 +79,9 @@ describe("CRM-10 website lead webhook (HMAC-signed)", () => {
   it("links a lead from a known contact to the existing company (CRM-11)", async () => {
     await userWithActor(["sales"]);
     await POST(signed(FORM, { delivery: "first" }));
-    const res = await POST(signed({ ...FORM, companyName: "Galle Spice", message: "Also a mobile app" }, { delivery: "second" }));
+    const res = await POST(
+      signed({ ...FORM, companyName: "Galle Spice", message: "Also a mobile app" }, { delivery: "second" }),
+    );
     expect(res.status).toBe(201);
     expect(((await res.json()) as { linkedToExisting: boolean }).linkedToExisting).toBe(true);
     expect(await prisma.company.count()).toBe(1);
@@ -87,13 +101,21 @@ describe("CRM-10 website lead webhook (HMAC-signed)", () => {
     const ts = String(Math.floor(now.getTime() / 1000));
     const sig = signPayload(SECRET, ts, "{}");
     expect(verifySignature({ secret: SECRET, timestamp: ts, signature: sig, body: "{}", now })).toBe("ok");
-    expect(verifySignature({ secret: SECRET, timestamp: String(Number(ts) + 1), signature: sig, body: "{}", now })).toBe("invalid");
+    expect(
+      verifySignature({ secret: SECRET, timestamp: String(Number(ts) + 1), signature: sig, body: "{}", now }),
+    ).toBe("invalid");
     expect(verifySignature({ secret: SECRET, timestamp: null, signature: sig, body: "{}", now })).toBe("missing");
   });
 });
 
 describe("C-5 / FIN-S13 sales payment badge", () => {
-  const inv = (status: string, total: string, paid: string, due: string) => ({ status, total, amountPaid: paid, creditApplied: "0", dueDate: new Date(`${due}T00:00:00Z`) });
+  const inv = (status: string, total: string, paid: string, due: string) => ({
+    status,
+    total,
+    amountPaid: paid,
+    creditApplied: "0",
+    dueDate: new Date(`${due}T00:00:00Z`),
+  });
   const now = new Date("2026-11-27T10:00:00+05:30");
 
   it("derives one word from the deal's invoices", () => {
@@ -102,14 +124,37 @@ describe("C-5 / FIN-S13 sales payment badge", () => {
     expect(badgeFor([inv("sent", "100", "0", "2026-12-30")], now)).toBe("Invoiced");
     expect(badgeFor([inv("partly_paid", "100", "40", "2026-12-30")], now)).toBe("Partly paid");
     expect(badgeFor([inv("paid", "100", "100", "2026-11-01"), inv("void", "50", "0", "2026-11-01")], now)).toBe("Paid");
-    expect(badgeFor([inv("sent", "100", "0", "2026-11-26"), inv("paid", "100", "100", "2026-11-01")], now)).toBe("Overdue");
+    expect(badgeFor([inv("sent", "100", "0", "2026-11-26"), inv("paid", "100", "100", "2026-11-01")], now)).toBe(
+      "Overdue",
+    );
   });
 
   async function wonDeal(ownerId: string) {
     const company = await prisma.company.create({ data: { name: "Kandy Motors", normalizedName: "kandy motors" } });
-    const opp = await prisma.opportunity.create({ data: { number: "OPP-2026-0001", companyId: company.id, title: "Website", ownerId, stage: "WON" } });
-    const deal = await prisma.deal.create({ data: { number: "DEAL-2026-0001", opportunityId: opp.id, outcome: "won", finalValue: "500000", paymentTerms: "50_50" } });
-    await prisma.invoice.create({ data: { companyId: company.id, dealId: deal.id, dueDate: new Date("2026-12-15T00:00:00Z"), total: "250000", status: "sent", ownerId, nextAction: "Collect the advance", nextActionDueAt: new Date("2026-12-15T04:30:00Z") } });
+    const opp = await prisma.opportunity.create({
+      data: { number: "OPP-2026-0001", companyId: company.id, title: "Website", ownerId, stage: "WON" },
+    });
+    const deal = await prisma.deal.create({
+      data: {
+        number: "DEAL-2026-0001",
+        opportunityId: opp.id,
+        outcome: "won",
+        finalValue: "500000",
+        paymentTerms: "50_50",
+      },
+    });
+    await prisma.invoice.create({
+      data: {
+        companyId: company.id,
+        dealId: deal.id,
+        dueDate: new Date("2026-12-15T00:00:00Z"),
+        total: "250000",
+        status: "sent",
+        ownerId,
+        nextAction: "Collect the advance",
+        nextActionDueAt: new Date("2026-12-15T04:30:00Z"),
+      },
+    });
     return deal;
   }
 

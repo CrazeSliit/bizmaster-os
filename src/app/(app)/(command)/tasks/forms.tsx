@@ -2,7 +2,14 @@
 
 import { ActionForm, SubmitButton, fieldError } from "@/components/shared/action-form";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
-import { activateDraftAction, createReminderAction, createTaskAction, importAction, setStatusAction, toggleChecklistAction } from "./actions";
+import {
+  activateDraftAction,
+  createReminderAction,
+  createTaskAction,
+  importAction,
+  setStatusAction,
+  toggleChecklistAction,
+} from "./actions";
 
 type Option = { id: string; name: string };
 
@@ -23,7 +30,12 @@ export function NewTaskForm({ users, me, isOwner }: { users: Option[]; me: strin
     <ActionForm action={createTaskAction} resetOnSuccess aria-label="New task">
       {(state) => (
         <>
-          <Field label="Next action" htmlFor="task-title" hint="Write it as an action: “Call Nimal about the quote”" error={fieldError(state, "title")}>
+          <Field
+            label="Next action"
+            htmlFor="task-title"
+            hint="Write it as an action: “Call Nimal about the quote”"
+            error={fieldError(state, "title")}
+          >
             <Input id="task-title" name="title" required maxLength={200} />
           </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -116,7 +128,17 @@ export function StatusButtons({ id, version, status }: { id: string; version: nu
   );
 }
 
-export function ChecklistToggle({ id, version, items, disabled }: { id: string; version: number; items: { text: string; done: boolean }[]; disabled: boolean }) {
+export function ChecklistToggle({
+  id,
+  version,
+  items,
+  disabled,
+}: {
+  id: string;
+  version: number;
+  items: { text: string; done: boolean }[];
+  disabled: boolean;
+}) {
   return (
     <ul className="flex flex-col gap-1" aria-label="Checklist">
       {items.map((item, index) => (
@@ -125,7 +147,12 @@ export function ChecklistToggle({ id, version, items, disabled }: { id: string; 
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="version" value={version} />
             <input type="hidden" name="index" value={index} />
-            <button type="submit" disabled={disabled} className="flex min-h-9 items-center gap-2 text-left text-sm disabled:opacity-60" aria-pressed={item.done}>
+            <button
+              type="submit"
+              disabled={disabled}
+              className="flex min-h-9 items-center gap-2 text-left text-sm disabled:opacity-60"
+              aria-pressed={item.done}
+            >
               <span aria-hidden="true" className="flex size-5 items-center justify-center rounded border border-border">
                 {item.done ? "✓" : ""}
               </span>
@@ -138,7 +165,17 @@ export function ChecklistToggle({ id, version, items, disabled }: { id: string; 
   );
 }
 
-export function ActivateDraftForm({ id, version, users, ownerId }: { id: string; version: number; users: Option[]; ownerId: string | null }) {
+export function ActivateDraftForm({
+  id,
+  version,
+  users,
+  ownerId,
+}: {
+  id: string;
+  version: number;
+  users: Option[];
+  ownerId: string | null;
+}) {
   return (
     <ActionForm action={activateDraftAction} aria-label="Activate draft">
       <input type="hidden" name="id" value={id} />
@@ -184,7 +221,15 @@ export function ImportForm() {
   return (
     <ActionForm action={importAction} resetOnSuccess aria-label="Import from Takeout">
       <Field label="Takeout .json files" htmlFor="import-files">
-        <Input id="import-files" name="files" type="file" accept="application/json,.json" multiple required className="py-2" />
+        <Input
+          id="import-files"
+          name="files"
+          type="file"
+          accept="application/json,.json"
+          multiple
+          required
+          className="py-2"
+        />
       </Field>
       <div>
         <SubmitButton variant="outline" size="sm" pendingLabel="Importing…">

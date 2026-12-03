@@ -23,16 +23,33 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const view = sp.view === "closed" ? "closed" : sp.view === "all" ? "all" : "active";
   const full = actor.access.projects === "full";
-  const [rows, options] = await Promise.all([listProjects(actor, { view, q: sp.q }), full ? projectFormOptions(actor) : Promise.resolve(null)]);
+  const [rows, options] = await Promise.all([
+    listProjects(actor, { view, q: sp.q }),
+    full ? projectFormOptions(actor) : Promise.resolve(null),
+  ]);
   const { route } = getRoute("ops.projects");
   return (
     <>
-      <PageHeader eyebrow="Operations · Ch.04" title={route.label} description={route.purpose} icon="folder-kanban" accent="operations" />
+      <PageHeader
+        eyebrow="Operations · Ch.04"
+        title={route.label}
+        description={route.purpose}
+        icon="folder-kanban"
+        accent="operations"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {options && (
           <Disclosure title="New project" icon="plus">
-            <p className="mb-4 text-sm text-muted-foreground">Won deals start their project by themselves. Use this for extra work for an existing client.</p>
-            <NewProjectForm clients={options.clients} templates={options.templates.map((t) => ({ id: t.id, name: t.name }))} users={options.users} me={actor.userId} today={toDateKey(new Date(), TIME_ZONE)} />
+            <p className="mb-4 text-sm text-muted-foreground">
+              Won deals start their project by themselves. Use this for extra work for an existing client.
+            </p>
+            <NewProjectForm
+              clients={options.clients}
+              templates={options.templates.map((t) => ({ id: t.id, name: t.name }))}
+              users={options.users}
+              me={actor.userId}
+              today={toDateKey(new Date(), TIME_ZONE)}
+            />
           </Disclosure>
         )}
         <LinkTabs
@@ -84,7 +101,9 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                         <>
                           {p.milestones[0].name}
                           <span className="mt-1 block">
-                            <StatusBadge tone={dueTone(p.milestones[0].dueDate)}>{formatDate(p.milestones[0].dueDate, "UTC")}</StatusBadge>
+                            <StatusBadge tone={dueTone(p.milestones[0].dueDate)}>
+                              {formatDate(p.milestones[0].dueDate, "UTC")}
+                            </StatusBadge>
                           </span>
                         </>
                       ) : (

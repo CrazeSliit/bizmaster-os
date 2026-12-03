@@ -22,7 +22,13 @@ export default async function SopsPage({ searchParams }: { searchParams: Promise
   const { route } = getRoute("docs.sops");
   return (
     <>
-      <PageHeader eyebrow="Documents · Ch.08" title={route.label} description={route.purpose} icon="book-open" accent="brand" />
+      <PageHeader
+        eyebrow="Documents · Ch.08"
+        title={route.label}
+        description={route.purpose}
+        icon="book-open"
+        accent="brand"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {full && (
           <Disclosure title="Write an SOP" icon="plus">
@@ -56,8 +62,12 @@ export default async function SopsPage({ searchParams }: { searchParams: Promise
                 </a>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
-                {s.status === "published" && !s.readByMe && <SopStep step="ack" id={s.id} label="I have read this version" variant="primary" />}
-                {s.status === "published" && s.readByMe && <StatusBadge tone="success">You read v{s.revision}</StatusBadge>}
+                {s.status === "published" && !s.readByMe && (
+                  <SopStep step="ack" id={s.id} label="I have read this version" variant="primary" />
+                )}
+                {s.status === "published" && s.readByMe && (
+                  <StatusBadge tone="success">You read v{s.revision}</StatusBadge>
+                )}
                 {full && s.status === "draft" && <SopStep step="publish" id={s.id} label="Publish" />}
                 {full && s.status === "published" && <SopStep step="retire" id={s.id} label="Retire" variant="ghost" />}
               </div>
@@ -71,7 +81,12 @@ export default async function SopsPage({ searchParams }: { searchParams: Promise
                       </Select>
                     </Field>
                     <Field label="Steps" htmlFor={`content-${s.id}`}>
-                      <Textarea id={`content-${s.id}`} name="content" defaultValue={s.content ?? ""} className="min-h-32" />
+                      <Textarea
+                        id={`content-${s.id}`}
+                        name="content"
+                        defaultValue={s.content ?? ""}
+                        className="min-h-32"
+                      />
                     </Field>
                   </SopStep>
                 </Disclosure>

@@ -14,14 +14,29 @@ beforeEach(resetDb);
 
 const at = (local: string) => new Date(`${local}+05:30`);
 const NOW = at("2026-11-23T10:00:00");
-const BASE = { companyName: "Lanka Tiles (Pvt) Ltd", contactName: "Nimal Perera", position: "Director", phone: "077 123 4567", email: "nimal@lankatiles.lk", industry: "Manufacturing" };
+const BASE = {
+  companyName: "Lanka Tiles (Pvt) Ltd",
+  contactName: "Nimal Perera",
+  position: "Director",
+  phone: "077 123 4567",
+  email: "nimal@lankatiles.lk",
+  industry: "Manufacturing",
+};
 
 async function units() {
-  const [a, b, c] = await prisma.businessUnit.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, take: 3 });
+  const [a, b, c] = await prisma.businessUnit.findMany({
+    where: { active: true },
+    orderBy: { sortOrder: "asc" },
+    take: 3,
+  });
   return { a, b, c };
 }
 
-async function lead(actor: Parameters<typeof createLead>[0], over: Partial<Parameters<typeof createLead>[1]>, now = NOW) {
+async function lead(
+  actor: Parameters<typeof createLead>[0],
+  over: Partial<Parameters<typeof createLead>[1]>,
+  now = NOW,
+) {
   const res = await createLead(actor, { ...BASE, ...over }, { now });
   if (res.status !== "created") throw new Error("expected created");
   return res;
@@ -33,10 +48,21 @@ describe("E-54 several sources and business units on a new lead", () => {
     const { actor: sales, user: referralSeller } = await userWithActor(["sales"]);
     await userWithActor(["sales"]);
     const current = await readSetting(prisma, "crm.assignment");
-    await updateSetting(admin, "crm.assignment", { mode: "by_source", bySource: { referral: referralSeller.id } }, current.version);
+    await updateSetting(
+      admin,
+      "crm.assignment",
+      { mode: "by_source", bySource: { referral: referralSeller.id } },
+      current.version,
+    );
     const { a, b, c } = await units();
 
-    const res = await lead(sales, { ownerId: undefined, sourceKey: "referral", extraSourceKeys: ["website", "social"], businessUnitId: a.id, extraUnitIds: [b.id, c.id] });
+    const res = await lead(sales, {
+      ownerId: undefined,
+      sourceKey: "referral",
+      extraSourceKeys: ["website", "social"],
+      businessUnitId: a.id,
+      extraUnitIds: [b.id, c.id],
+    });
     const [l, opp, website, social, referral] = await Promise.all([
       prisma.lead.findUniqueOrThrow({ where: { id: res.leadId } }),
       prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } }),
@@ -54,7 +80,12 @@ describe("E-54 several sources and business units on a new lead", () => {
   it("drops repeats and the main one from the extras", async () => {
     const { actor: sales } = await userWithActor(["sales"]);
     const { a, b } = await units();
-    const res = await lead(sales, { sourceKey: "website", extraSourceKeys: ["website", "referral", "referral"], businessUnitId: a.id, extraUnitIds: [a.id, b.id, b.id] });
+    const res = await lead(sales, {
+      sourceKey: "website",
+      extraSourceKeys: ["website", "referral", "referral"],
+      businessUnitId: a.id,
+      extraUnitIds: [a.id, b.id, b.id],
+    });
     const [l, opp, referral] = await Promise.all([
       prisma.lead.findUniqueOrThrow({ where: { id: res.leadId } }),
       prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } }),
@@ -66,8 +97,12 @@ describe("E-54 several sources and business units on a new lead", () => {
 
   it("rejects a source or business unit that is not on the list (P-6)", async () => {
     const { actor: sales } = await userWithActor(["sales"]);
-    await expect(lead(sales, { sourceKey: "website", extraSourceKeys: ["carrier-pigeon"] })).rejects.toBeInstanceOf(ValidationError);
-    await expect(lead(sales, { sourceKey: "website", businessUnitId: "no-such-unit" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(lead(sales, { sourceKey: "website", extraSourceKeys: ["carrier-pigeon"] })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(lead(sales, { sourceKey: "website", businessUnitId: "no-such-unit" })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
     const { b } = await units();
     await prisma.businessUnit.update({ where: { id: b.id }, data: { active: false } });
     await expect(lead(sales, { sourceKey: "website", extraUnitIds: [b.id] })).rejects.toBeInstanceOf(ValidationError);
@@ -81,7 +116,11 @@ describe("E-54 business units on an existing opportunity", () => {
     const { a, b, c } = await units();
     const res = await lead(sales, { sourceKey: "website", businessUnitId: a.id });
     let opp = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
-    opp = await updateOpportunity(sales, opp.id, { businessUnitId: c.id, extraUnitIds: [a.id, b.id], version: opp.version });
+    opp = await updateOpportunity(sales, opp.id, {
+      businessUnitId: c.id,
+      extraUnitIds: [a.id, b.id],
+      version: opp.version,
+    });
     expect(opp.businessUnitId).toBe(c.id);
     expect(opp.extraUnitIds).toEqual([a.id, b.id]);
     opp = await updateOpportunity(sales, opp.id, { businessUnitId: "", extraUnitIds: [], version: opp.version });
@@ -100,11 +139,35 @@ describe("E-54 reports: the main source and the main unit carry the numbers", ()
     const { actor: owner, user } = await userWithActor(["owner"]);
     const { actor: sales } = await userWithActor(["sales"]);
     const { a, b } = await units();
-    await lead(sales, { sourceKey: "referral", extraSourceKeys: ["website"], businessUnitId: a.id, extraUnitIds: [b.id] }, at("2026-11-10T10:00:00"));
+    await lead(
+      sales,
+      { sourceKey: "referral", extraSourceKeys: ["website"], businessUnitId: a.id, extraUnitIds: [b.id] },
+      at("2026-11-10T10:00:00"),
+    );
     // A won deal whose main unit is A, also tagged B.
     const company = await prisma.company.create({ data: { name: "Galle Spice", normalizedName: "galle spice" } });
-    const won = await prisma.opportunity.create({ data: { number: "OPP-2026-0900", companyId: company.id, title: "ERP", ownerId: user.id, stage: "WON", closedAt: at("2026-11-12T10:00:00"), businessUnitId: a.id, extraUnitIds: [b.id] } });
-    await prisma.deal.create({ data: { number: "DEAL-2026-0900", opportunityId: won.id, outcome: "won", finalValue: "300000", paymentTerms: "100_advance", wonAt: at("2026-11-12T10:00:00") } });
+    const won = await prisma.opportunity.create({
+      data: {
+        number: "OPP-2026-0900",
+        companyId: company.id,
+        title: "ERP",
+        ownerId: user.id,
+        stage: "WON",
+        closedAt: at("2026-11-12T10:00:00"),
+        businessUnitId: a.id,
+        extraUnitIds: [b.id],
+      },
+    });
+    await prisma.deal.create({
+      data: {
+        number: "DEAL-2026-0900",
+        opportunityId: won.id,
+        outcome: "won",
+        finalValue: "300000",
+        paymentTerms: "100_advance",
+        wonAt: at("2026-11-12T10:00:00"),
+      },
+    });
 
     const now = at("2026-11-27T10:00:00");
     const all = await dashboard(owner, "sales", "2026-11", {}, now);

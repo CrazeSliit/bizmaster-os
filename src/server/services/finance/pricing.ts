@@ -27,11 +27,29 @@ export async function priceLines<L extends PriceLineInput>(db: Db, lines: L[], d
     const lineTotal = roundMoney(dec(l.quantity).mul(l.unitPrice));
     subtotal = subtotal.plus(lineTotal);
     const rate = taxes.find((t) => t.id === l.taxRateId);
-    const taxAmount = rate ? roundMoney(lineTotal.mul(dec(100).minus(discountPct)).div(100).mul(rate.ratePct).div(100)) : dec(0);
+    const taxAmount = rate
+      ? roundMoney(lineTotal.mul(dec(100).minus(discountPct)).div(100).mul(rate.ratePct).div(100))
+      : dec(0);
     taxTotal = taxTotal.plus(taxAmount);
-    return { ...l, quantity: dec(l.quantity), unitPrice: dec(l.unitPrice), lineTotal, taxAmount, taxRateId: l.taxRateId || null, catalogItemId: l.catalogItemId || null, sortOrder: i };
+    return {
+      ...l,
+      quantity: dec(l.quantity),
+      unitPrice: dec(l.unitPrice),
+      lineTotal,
+      taxAmount,
+      taxRateId: l.taxRateId || null,
+      catalogItemId: l.catalogItemId || null,
+      sortOrder: i,
+    };
   });
   const discountAmount = roundMoney(subtotal.mul(discountPct).div(100));
   const total = roundMoney(subtotal.minus(discountAmount).plus(taxTotal));
-  return { lines: priced, subtotal: roundMoney(subtotal), discountPct, discountAmount, taxTotal: roundMoney(taxTotal), total };
+  return {
+    lines: priced,
+    subtotal: roundMoney(subtotal),
+    discountPct,
+    discountAmount,
+    taxTotal: roundMoney(taxTotal),
+    total,
+  };
 }

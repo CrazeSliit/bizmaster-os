@@ -40,7 +40,8 @@ export function sortAttention(items: AttentionItem[], now: Date): AttentionItem[
 }
 
 /** MGT-S2: anything overdue is shown at least as "high" (red dot). */
-const escalate = (p: Priority, due: Date, now: Date): Priority => (due < now && (p === "normal" || p === "low") ? "high" : p);
+const escalate = (p: Priority, due: Date, now: Date): Priority =>
+  due < now && (p === "normal" || p === "low") ? "high" : p;
 
 export interface PipelineBar {
   label: string;
@@ -55,13 +56,29 @@ export interface PipelineBar {
 export async function pipelineByStage(now: Date, ownerIds: string[] | null = null): Promise<PipelineBar[]> {
   const month = periodContaining("month", now);
   const opps = await prisma.opportunity.findMany({
-    where: { deletedAt: null, ...(ownerIds ? { ownerId: { in: ownerIds } } : {}), OR: [{ stage: { in: OPEN_STAGES } }, { stage: { in: ["WON", "LOST"] }, closedAt: { gte: month.from, lt: month.to } }] },
+    where: {
+      deletedAt: null,
+      ...(ownerIds ? { ownerId: { in: ownerIds } } : {}),
+      OR: [
+        { stage: { in: OPEN_STAGES } },
+        { stage: { in: ["WON", "LOST"] }, closedAt: { gte: month.from, lt: month.to } },
+      ],
+    },
     select: { stage: true, potentialValue: true, fxRate: true, deal: { select: { finalValue: true, fxRate: true } } },
   });
   return CHART_GROUPS.map((g) => {
     const rows = opps.filter((o) => g.stages.includes(o.stage));
-    const value = rows.reduce((t, o) => t.plus(o.deal ? o.deal.finalValue.times(o.deal.fxRate) : (o.potentialValue ?? dec(0)).times(o.fxRate)), dec(0));
-    return { label: g.label, stages: g.stages, count: rows.length, value: value.toFixed(2), kind: g.stages.includes("WON") ? "won" : g.stages.includes("LOST") ? "lost" : "open" };
+    const value = rows.reduce(
+      (t, o) => t.plus(o.deal ? o.deal.finalValue.times(o.deal.fxRate) : (o.potentialValue ?? dec(0)).times(o.fxRate)),
+      dec(0),
+    );
+    return {
+      label: g.label,
+      stages: g.stages,
+      count: rows.length,
+      value: value.toFixed(2),
+      kind: g.stages.includes("WON") ? "won" : g.stages.includes("LOST") ? "lost" : "open",
+    };
   });
 }
 
@@ -83,47 +100,88 @@ async function attentionFor(user: UserActor, now: Date, scope: "all" | "mine"): 
       orderBy: { dueAt: "asc" },
       take: 40,
     }),
-    prisma.approvalRequest.findMany({ where: { status: "pending", ...(mine ? { ownerId: user.userId } : {}) }, orderBy: { createdAt: "asc" }, take: 20 }),
+    prisma.approvalRequest.findMany({
+      where: { status: "pending", ...(mine ? { ownerId: user.userId } : {}) },
+      orderBy: { createdAt: "asc" },
+      take: 20,
+    }),
     crm
       ? prisma.opportunity.findMany({
-          where: { deletedAt: null, stage: { in: OPEN_STAGES }, nextActionDueAt: { lt: horizon }, ...(mine ? { ownerId: user.userId } : {}) },
+          where: {
+            deletedAt: null,
+            stage: { in: OPEN_STAGES },
+            nextActionDueAt: { lt: horizon },
+            ...(mine ? { ownerId: user.userId } : {}),
+          },
           include: { company: { select: { name: true } } },
           orderBy: { nextActionDueAt: "asc" },
           take: 20,
         })
       : none,
-    crm ? prisma.lead.findMany({ where: { firstContactedAt: null, status: { not: "disqualified" }, firstContactDueAt: { lt: horizon }, ...(mine ? { ownerId: user.userId } : {}) }, orderBy: { firstContactDueAt: "asc" }, take: 20 }) : none,
+    crm
+      ? prisma.lead.findMany({
+          where: {
+            firstContactedAt: null,
+            status: { not: "disqualified" },
+            firstContactDueAt: { lt: horizon },
+            ...(mine ? { ownerId: user.userId } : {}),
+          },
+          orderBy: { firstContactDueAt: "asc" },
+          take: 20,
+        })
+      : none,
     crm
       ? prisma.proposal.findMany({
-          where: { status: { in: ["sent", "viewed"] }, followUpDueAt: { lt: horizon }, ...(mine ? { ownerId: user.userId } : {}) },
+          where: {
+            status: { in: ["sent", "viewed"] },
+            followUpDueAt: { lt: horizon },
+            ...(mine ? { ownerId: user.userId } : {}),
+          },
           include: { opportunity: { select: { company: { select: { name: true } } } } },
           take: 20,
         })
       : none,
     renewalsArea
       ? prisma.renewalItem.findMany({
-          where: { deletedAt: null, status: { in: [...LIVE_RENEWAL] }, nextActionDueAt: { lt: horizon }, ...(mine || user.access.renewals !== "full" ? { ownerId: user.userId } : {}) },
+          where: {
+            deletedAt: null,
+            status: { in: [...LIVE_RENEWAL] },
+            nextActionDueAt: { lt: horizon },
+            ...(mine || user.access.renewals !== "full" ? { ownerId: user.userId } : {}),
+          },
           orderBy: { nextActionDueAt: "asc" },
           take: 20,
         })
       : none,
     finance
       ? prisma.invoice.findMany({
-          where: { status: { in: ["sent", "partly_paid", "overdue"] }, dueDate: { lt: dateOnly(week.toKey) }, ...(mine ? { ownerId: user.userId } : {}) },
+          where: {
+            status: { in: ["sent", "partly_paid", "overdue"] },
+            dueDate: { lt: dateOnly(week.toKey) },
+            ...(mine ? { ownerId: user.userId } : {}),
+          },
           include: { company: { select: { name: true } } },
           take: 20,
         })
       : none,
     projects
       ? prisma.milestone.findMany({
-          where: { status: { in: ["planned", "in_progress"] }, dueDate: { lt: dateOnly(week.toKey) }, ...(mine || user.access.projects !== "full" ? { ownerId: user.userId } : {}) },
+          where: {
+            status: { in: ["planned", "in_progress"] },
+            dueDate: { lt: dateOnly(week.toKey) },
+            ...(mine || user.access.projects !== "full" ? { ownerId: user.userId } : {}),
+          },
           include: { project: { select: { id: true, name: true } } },
           take: 20,
         })
       : none,
     projects
       ? prisma.supportTicket.findMany({
-          where: { status: { in: ["open", "in_progress"] }, slaDueAt: { lt: horizon }, ...(mine || user.access.projects !== "full" ? { assigneeId: user.userId } : {}) },
+          where: {
+            status: { in: ["open", "in_progress"] },
+            slaDueAt: { lt: horizon },
+            ...(mine || user.access.projects !== "full" ? { assigneeId: user.userId } : {}),
+          },
           take: 20,
         })
       : none,
@@ -131,34 +189,99 @@ async function attentionFor(user: UserActor, now: Date, scope: "all" | "mine"): 
 
   const items: AttentionItem[] = [];
   for (const t of tasks) {
-    items.push({ id: t.id, kind: "task", title: t.title, detail: mine ? undefined : t.owner?.name, href: `/tasks?focus=${t.id}`, dueAt: t.dueAt!, priority: escalate(t.priority, t.dueAt!, now) });
+    items.push({
+      id: t.id,
+      kind: "task",
+      title: t.title,
+      detail: mine ? undefined : t.owner?.name,
+      href: `/tasks?focus=${t.id}`,
+      dueAt: t.dueAt!,
+      priority: escalate(t.priority, t.dueAt!, now),
+    });
   }
   for (const a of approvals) {
     const due = a.nextActionDueAt ?? a.createdAt;
-    items.push({ id: a.id, kind: "approval", title: `Approve: ${a.title}`, href: `/approvals?focus=${a.id}`, dueAt: due, priority: escalate(a.priority === "urgent" ? "urgent" : a.priority === "high" ? "high" : "normal", due, now) });
+    items.push({
+      id: a.id,
+      kind: "approval",
+      title: `Approve: ${a.title}`,
+      href: `/approvals?focus=${a.id}`,
+      dueAt: due,
+      priority: escalate(a.priority === "urgent" ? "urgent" : a.priority === "high" ? "high" : "normal", due, now),
+    });
   }
   for (const o of opps) {
-    items.push({ id: o.id, kind: "opportunity", title: `${o.company.name}: ${o.nextAction ?? "next action"}`, href: `/crm/opportunities/${o.id}`, dueAt: o.nextActionDueAt!, priority: escalate(o.priority, o.nextActionDueAt!, now) });
+    items.push({
+      id: o.id,
+      kind: "opportunity",
+      title: `${o.company.name}: ${o.nextAction ?? "next action"}`,
+      href: `/crm/opportunities/${o.id}`,
+      dueAt: o.nextActionDueAt!,
+      priority: escalate(o.priority, o.nextActionDueAt!, now),
+    });
   }
   for (const l of leads) {
-    items.push({ id: l.id, kind: "lead", title: `First contact: ${l.contactName}, ${l.companyName}`, href: l.opportunityId ? `/crm/opportunities/${l.opportunityId}` : "/crm/leads", dueAt: l.firstContactDueAt, priority: l.firstContactDueAt < now ? "urgent" : "high" });
+    items.push({
+      id: l.id,
+      kind: "lead",
+      title: `First contact: ${l.contactName}, ${l.companyName}`,
+      href: l.opportunityId ? `/crm/opportunities/${l.opportunityId}` : "/crm/leads",
+      dueAt: l.firstContactDueAt,
+      priority: l.firstContactDueAt < now ? "urgent" : "high",
+    });
   }
   for (const p of proposals) {
-    items.push({ id: p.id, kind: "proposal", title: `Follow up proposal ${p.number} v${p.revision} — ${p.opportunity.company.name}`, href: `/crm/proposals/${p.id}`, dueAt: p.followUpDueAt!, priority: escalate("normal", p.followUpDueAt!, now) });
+    items.push({
+      id: p.id,
+      kind: "proposal",
+      title: `Follow up proposal ${p.number} v${p.revision} — ${p.opportunity.company.name}`,
+      href: `/crm/proposals/${p.id}`,
+      dueAt: p.followUpDueAt!,
+      priority: escalate("normal", p.followUpDueAt!, now),
+    });
   }
   for (const r of renewals) {
-    items.push({ id: r.id, kind: "renewal", title: `${r.name}: ${r.nextAction ?? "renewal action"}`, href: `/renewals/${r.id}`, dueAt: r.nextActionDueAt!, priority: r.status === "lapsed" ? "urgent" : r.status === "due" ? "high" : escalate("normal", r.nextActionDueAt!, now) });
+    items.push({
+      id: r.id,
+      kind: "renewal",
+      title: `${r.name}: ${r.nextAction ?? "renewal action"}`,
+      href: `/renewals/${r.id}`,
+      dueAt: r.nextActionDueAt!,
+      priority:
+        r.status === "lapsed" ? "urgent" : r.status === "due" ? "high" : escalate("normal", r.nextActionDueAt!, now),
+    });
   }
   for (const i of invoices) {
     const due = i.nextActionDueAt ?? i.dueDate;
-    items.push({ id: i.id, kind: "invoice", title: `Collect ${i.number ?? "invoice"} — ${i.company.name}`, href: `/finance/invoices/${i.id}`, dueAt: due, priority: i.status === "overdue" ? "high" : "normal" });
+    items.push({
+      id: i.id,
+      kind: "invoice",
+      title: `Collect ${i.number ?? "invoice"} — ${i.company.name}`,
+      href: `/finance/invoices/${i.id}`,
+      dueAt: due,
+      priority: i.status === "overdue" ? "high" : "normal",
+    });
   }
   for (const m of milestones) {
     const due = m.nextActionDueAt ?? m.dueDate;
-    items.push({ id: m.id, kind: "milestone", title: `${m.project.name}: ${m.name}`, href: `/ops/projects/${m.project.id}`, dueAt: due, priority: escalate("normal", due, now) });
+    items.push({
+      id: m.id,
+      kind: "milestone",
+      title: `${m.project.name}: ${m.name}`,
+      href: `/ops/projects/${m.project.id}`,
+      dueAt: due,
+      priority: escalate("normal", due, now),
+    });
   }
   for (const t of tickets) {
-    items.push({ id: t.id, kind: "ticket", title: `Ticket ${t.number}: ${t.title}`, href: `/ops/support?focus=${t.id}`, dueAt: t.slaDueAt, priority: t.breachedAt ? "urgent" : t.priority });
+    items.push({
+      id: t.id,
+      kind: "ticket",
+      title: `Ticket ${t.number}: ${t.title}`,
+      href: `/ops/support?focus=${t.id}`,
+      dueAt: t.slaDueAt,
+      priority: t.breachedAt ? "urgent" : t.priority,
+    });
   }
   return sortAttention(items, now);
 }
@@ -192,59 +315,112 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
     payable,
   ] = await Promise.all([
     Promise.all([
-    prisma.task.count({ where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: now } } }),
-    prisma.activity.findMany({
-      where: { type: { in: ["meeting", "visit"] }, occurredAt: { gte: day.from, lt: day.to } },
-      include: { company: { select: { name: true } }, owner: { select: { name: true } } },
-      orderBy: { occurredAt: "asc" },
-    }),
-    prisma.approvalRequest.findMany({ where: { status: "pending" }, include: { requestedBy: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
-    kpiValue("renewals.due_30", day, now),
-    pipelineByStage(now),
-    attentionFor(user, now, "all"),
-    prisma.renewalItem.findMany({ where: { deletedAt: null, status: "lapsed" }, select: { id: true, name: true, renewalDate: true } }),
+      prisma.task.count({ where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: now } } }),
+      prisma.activity.findMany({
+        where: { type: { in: ["meeting", "visit"] }, occurredAt: { gte: day.from, lt: day.to } },
+        include: { company: { select: { name: true } }, owner: { select: { name: true } } },
+        orderBy: { occurredAt: "asc" },
+      }),
+      prisma.approvalRequest.findMany({
+        where: { status: "pending" },
+        include: { requestedBy: { select: { name: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
+      kpiValue("renewals.due_30", day, now),
+      pipelineByStage(now),
+      attentionFor(user, now, "all"),
+      prisma.renewalItem.findMany({
+        where: { deletedAt: null, status: "lapsed" },
+        select: { id: true, name: true, renewalDate: true },
+      }),
     ]),
     // Today
     Promise.all([
-    prisma.task.findMany({ where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: day.to } }, include: { owner: { select: { name: true } } }, orderBy: { dueAt: "asc" }, take: 15 }),
-    prisma.invoice.findMany({ where: { status: { in: ["sent", "partly_paid", "overdue"] }, dueDate: { lte: dateOnly(day.fromKey) } }, include: { company: { select: { name: true } } }, orderBy: { dueDate: "asc" }, take: 15 }),
-    prisma.renewalItem.findMany({ where: { deletedAt: null, status: { in: [...LIVE_RENEWAL] }, renewalDate: { lte: dateOnly(day.fromKey) } }, orderBy: { renewalDate: "asc" }, take: 15 }),
+      prisma.task.findMany({
+        where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: day.to } },
+        include: { owner: { select: { name: true } } },
+        orderBy: { dueAt: "asc" },
+        take: 15,
+      }),
+      prisma.invoice.findMany({
+        where: { status: { in: ["sent", "partly_paid", "overdue"] }, dueDate: { lte: dateOnly(day.fromKey) } },
+        include: { company: { select: { name: true } } },
+        orderBy: { dueDate: "asc" },
+        take: 15,
+      }),
+      prisma.renewalItem.findMany({
+        where: { deletedAt: null, status: { in: [...LIVE_RENEWAL] }, renewalDate: { lte: dateOnly(day.fromKey) } },
+        orderBy: { renewalDate: "asc" },
+        take: 15,
+      }),
     ]),
     // This week
     Promise.all([
-    prisma.opportunity.findMany({
-      where: { deletedAt: null, stage: { in: OPEN_STAGES }, nextActionDueAt: { gte: day.from, lt: week.to } },
-      include: { company: { select: { name: true } }, owner: { select: { name: true } } },
-      orderBy: { nextActionDueAt: "asc" },
-      take: 20,
-    }),
-    prisma.proposal.findMany({
-      where: { OR: [{ status: { in: ["sent", "viewed"] } }, { status: { in: ["draft", "internal_review"] }, nextActionDueAt: { lt: week.to } }] },
-      include: { opportunity: { select: { company: { select: { name: true } } } } },
-      orderBy: { updatedAt: "desc" },
-      take: 20,
-    }),
-    prisma.milestone.findMany({
-      where: { status: { in: ["planned", "in_progress"] }, dueDate: { gte: dateOnly(week.fromKey), lt: dateOnly(week.toKey) } },
-      include: { project: { select: { id: true, name: true } } },
-      orderBy: { dueDate: "asc" },
-      take: 20,
-    }),
-      prisma.task.groupBy({ by: ["ownerId"], where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: week.to }, ownerId: { not: null } }, _count: { _all: true } }),
+      prisma.opportunity.findMany({
+        where: { deletedAt: null, stage: { in: OPEN_STAGES }, nextActionDueAt: { gte: day.from, lt: week.to } },
+        include: { company: { select: { name: true } }, owner: { select: { name: true } } },
+        orderBy: { nextActionDueAt: "asc" },
+        take: 20,
+      }),
+      prisma.proposal.findMany({
+        where: {
+          OR: [
+            { status: { in: ["sent", "viewed"] } },
+            { status: { in: ["draft", "internal_review"] }, nextActionDueAt: { lt: week.to } },
+          ],
+        },
+        include: { opportunity: { select: { company: { select: { name: true } } } } },
+        orderBy: { updatedAt: "desc" },
+        take: 20,
+      }),
+      prisma.milestone.findMany({
+        where: {
+          status: { in: ["planned", "in_progress"] },
+          dueDate: { gte: dateOnly(week.fromKey), lt: dateOnly(week.toKey) },
+        },
+        include: { project: { select: { id: true, name: true } } },
+        orderBy: { dueDate: "asc" },
+        take: 20,
+      }),
+      prisma.task.groupBy({
+        by: ["ownerId"],
+        where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: week.to }, ownerId: { not: null } },
+        _count: { _all: true },
+      }),
       // Names for the staff table: the user list is small, so fetch it alongside instead of after the grouping.
       prisma.user.findMany({ select: { id: true, name: true } }),
-      prisma.task.groupBy({ by: ["ownerId"], where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: now }, ownerId: { not: null } }, _count: { _all: true } }),
+      prisma.task.groupBy({
+        by: ["ownerId"],
+        where: { deletedAt: null, status: OPEN_TASK, dueAt: { lt: now }, ownerId: { not: null } },
+        _count: { _all: true },
+      }),
     ]),
     // This month
     Promise.all([
       readKpis(
         user,
-        ["finance.revenue", "finance.revenue_collected", "finance.expenses", "finance.net_position", "finance.outstanding", "sales.new_leads", "sales.closed_revenue", "sales.win_rate", "sales.pipeline_value", "sales.pipeline_weighted", "renewals.value_90"],
+        [
+          "finance.revenue",
+          "finance.revenue_collected",
+          "finance.expenses",
+          "finance.net_position",
+          "finance.outstanding",
+          "sales.new_leads",
+          "sales.closed_revenue",
+          "sales.win_rate",
+          "sales.pipeline_value",
+          "sales.pipeline_weighted",
+          "renewals.value_90",
+        ],
         month,
         now,
       ),
       prisma.renewalItem.findMany({
-        where: { deletedAt: null, status: { in: [...LIVE_RENEWAL] }, renewalDate: { gte: dateOnly(month.fromKey), lt: dateOnly(month.toKey) } },
+        where: {
+          deletedAt: null,
+          status: { in: [...LIVE_RENEWAL] },
+          renewalDate: { gte: dateOnly(month.fromKey), lt: dateOnly(month.toKey) },
+        },
         orderBy: { renewalDate: "asc" },
         take: 30,
       }),
@@ -258,7 +434,12 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
 
   return {
     periods: { day, week, month },
-    tiles: { overdueTasks, meetingsToday: meetingsToday.length, pendingApprovals: pendingApprovals.length, renewals30: Number(renewals30 ?? 0) },
+    tiles: {
+      overdueTasks,
+      meetingsToday: meetingsToday.length,
+      pendingApprovals: pendingApprovals.length,
+      renewals30: Number(renewals30 ?? 0),
+    },
     pipeline,
     partnerPayable: payable,
     attention: attention.slice(0, 12),
@@ -268,7 +449,9 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
       meetings: meetingsToday,
       // Urgent first, then overdue, then oldest.
       urgentApprovals: [...pendingApprovals]
-        .sort((a, b) => approvalUrgency(a, now) - approvalUrgency(b, now) || a.createdAt.getTime() - b.createdAt.getTime())
+        .sort(
+          (a, b) => approvalUrgency(a, now) - approvalUrgency(b, now) || a.createdAt.getTime() - b.createdAt.getTime(),
+        )
         .slice(0, 10),
       invoicesDue: invoicesDueToday,
       renewalsDue: renewalsDueToday,
@@ -278,7 +461,12 @@ export async function ceoDashboard(actor: Actor, now: Date = new Date()) {
       proposals,
       milestones,
       staff: staffTasks
-        .map((s) => ({ ownerId: s.ownerId!, name: staffNames.get(s.ownerId!) ?? "—", dueThisWeek: s._count._all, overdue: overdueByOwner.get(s.ownerId) ?? 0 }))
+        .map((s) => ({
+          ownerId: s.ownerId!,
+          name: staffNames.get(s.ownerId!) ?? "—",
+          dueThisWeek: s._count._all,
+          overdue: overdueByOwner.get(s.ownerId) ?? 0,
+        }))
         .sort((a, b) => b.overdue - a.overdue || b.dueThisWeek - a.dueThisWeek),
     },
     month: { kpis: monthKpis, renewals: renewalsThisMonth },
@@ -291,7 +479,11 @@ export async function myDay(actor: Actor, now: Date = new Date()) {
   const day = periodContaining("day", now);
   const week = periodContaining("week", now);
   const [tasks, attention, approvals, delegated] = await Promise.all([
-    prisma.task.findMany({ where: { deletedAt: null, status: OPEN_TASK, ownerId: user.userId, dueAt: { lt: week.to } }, orderBy: [{ dueAt: "asc" }, { priority: "asc" }], take: 50 }),
+    prisma.task.findMany({
+      where: { deletedAt: null, status: OPEN_TASK, ownerId: user.userId, dueAt: { lt: week.to } },
+      orderBy: [{ dueAt: "asc" }, { priority: "asc" }],
+      take: 50,
+    }),
     attentionFor(user, now, "mine"),
     prisma.approvalRequest.count({ where: { status: "pending", ownerId: user.userId } }),
     prisma.task.count({ where: { deletedAt: null, status: OPEN_TASK, delegatedById: user.userId } }),
@@ -300,7 +492,13 @@ export async function myDay(actor: Actor, now: Date = new Date()) {
   const thisWeek = tasks.filter((t) => t.dueAt! >= day.to);
   return {
     periods: { day, week },
-    counts: { overdue: tasks.filter((t) => t.dueAt! < now).length, today: today.length, thisWeek: thisWeek.length, approvals, delegated },
+    counts: {
+      overdue: tasks.filter((t) => t.dueAt! < now).length,
+      today: today.length,
+      thisWeek: thisWeek.length,
+      approvals,
+      delegated,
+    },
     today,
     thisWeek,
     attention: attention.filter((a) => a.kind !== "task").slice(0, 15),

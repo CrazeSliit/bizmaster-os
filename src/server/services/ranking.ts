@@ -40,11 +40,17 @@ interface Instalment {
 /** The day the deal's advance was fully received, or null. Recurring and voided invoices must already be left out. */
 export function advanceReceivedOn(instalments: Instalment[]): string | null {
   const advances = instalments.filter((i) => i.kind === "advance");
-  const days = (advances.length ? advances : instalments).filter((i) => i.status === "paid" && i.receivedOn.length > 0).map((i) => [...i.receivedOn].sort().at(-1)!);
+  const days = (advances.length ? advances : instalments)
+    .filter((i) => i.status === "paid" && i.receivedOn.length > 0)
+    .map((i) => [...i.receivedOn].sort().at(-1)!);
   return days.sort()[0] ?? null;
 }
 
-export async function salesRanking(actor: Actor, view: RankingView, now: Date = new Date()): Promise<{ period: Period | null; rows: RankingRow[] }> {
+export async function salesRanking(
+  actor: Actor,
+  view: RankingView,
+  now: Date = new Date(),
+): Promise<{ period: Period | null; rows: RankingRow[] }> {
   const user = await requireHuman(actor, { action: "ranking.view", entityType: "Ranking" });
   const period = view === "all" ? null : periodContaining(view, now);
   const seller = { status: "active" as const, roles: { some: { role: { key: "sales" } } } };
@@ -56,26 +62,48 @@ export async function salesRanking(actor: Actor, view: RankingView, now: Date = 
     }),
     prisma.invoice.findMany({
       where: { dealId: { not: null }, kind: { not: "recurring" }, status: { not: "void" } },
-      select: { dealId: true, kind: true, status: true, allocations: { where: { payment: { status: { not: "bounced" } } }, select: { payment: { select: { receivedOn: true } } } } },
+      select: {
+        dealId: true,
+        kind: true,
+        status: true,
+        allocations: {
+          where: { payment: { status: { not: "bounced" } } },
+          select: { payment: { select: { receivedOn: true } } },
+        },
+      },
     }),
   ]);
 
   const byDeal = Map.groupBy(invoices, (i) => i.dealId!);
   const scores = new Map(people.map((p) => [p.id, { ...p, successes: 0, value: dec(0) }]));
   for (const d of deals) {
-    const on = advanceReceivedOn((byDeal.get(d.id) ?? []).map((i) => ({ kind: i.kind, status: i.status, receivedOn: i.allocations.map((a) => a.payment.receivedOn.toISOString().slice(0, 10)) })));
+    const on = advanceReceivedOn(
+      (byDeal.get(d.id) ?? []).map((i) => ({
+        kind: i.kind,
+        status: i.status,
+        receivedOn: i.allocations.map((a) => a.payment.receivedOn.toISOString().slice(0, 10)),
+      })),
+    );
     const score = scores.get(d.opportunity.ownerId);
     if (!on || !score || (period && (on < period.fromKey || on >= period.toKey))) continue;
     score.successes += 1;
     score.value = score.value.plus(roundMoney(d.finalValue.times(d.fxRate)));
   }
 
-  const sorted = [...scores.values()].sort((a, b) => b.successes - a.successes || b.value.comparedTo(a.value) || a.name.localeCompare(b.name));
+  const sorted = [...scores.values()].sort(
+    (a, b) => b.successes - a.successes || b.value.comparedTo(a.value) || a.name.localeCompare(b.name),
+  );
   let rank = 0;
   const rows = sorted.map((s, i): RankingRow => {
     const before = sorted[i - 1];
     if (!before || before.successes !== s.successes || !before.value.equals(s.value)) rank = i + 1;
-    return { rank: s.successes > 0 ? rank : null, name: s.name, isYou: s.id === user.userId, successes: s.successes, value: s.value.toFixed(2) };
+    return {
+      rank: s.successes > 0 ? rank : null,
+      name: s.name,
+      isYou: s.id === user.userId,
+      successes: s.successes,
+      value: s.value.toFixed(2),
+    };
   });
   return { period, rows };
 }

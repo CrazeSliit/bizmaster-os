@@ -13,7 +13,14 @@
 import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 import { DOCUMENT_FOOTER } from "@/config/brand";
-import { INTER_400, INTER_400_ITALIC, INTER_600, INTER_700, LETTERHEAD_PNG, WATERMARK_PNG } from "@/pdf/assets.generated";
+import {
+  INTER_400,
+  INTER_400_ITALIC,
+  INTER_600,
+  INTER_700,
+  LETTERHEAD_PNG,
+  WATERMARK_PNG,
+} from "@/pdf/assets.generated";
 
 // PDF colours are print values, not UI tokens (the no-hex lint rule covers components only).
 export const PDF = {
@@ -67,13 +74,24 @@ function png(name: keyof typeof ARTWORK): { data: Buffer; format: "png" } {
 /** "2026-10-02" → "October 2, 2026" (as on the approved bill); anything else is shown as given. */
 export function longDate(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 export const s = StyleSheet.create({
   page: { fontFamily: "Inter", fontSize: 9.5, color: PDF.ink, paddingTop: HEAD_H + 34, paddingBottom: 72 },
   letterhead: { position: "absolute", top: 0, left: 0, width: PAGE_W, height: HEAD_H },
-  watermark: { position: "absolute", top: (PAGE_H - MARK_H) / 2 + 20, left: (PAGE_W - MARK_W) / 2, width: MARK_W, height: MARK_H },
+  watermark: {
+    position: "absolute",
+    top: (PAGE_H - MARK_H) / 2 + 20,
+    left: (PAGE_W - MARK_W) / 2,
+    width: MARK_W,
+    height: MARK_H,
+  },
   body: { paddingHorizontal: SIDE },
   title: { fontSize: 24, fontWeight: 700, color: PDF.purple, letterSpacing: 0.5 },
   titleRule: { borderBottomWidth: 1, borderBottomColor: PDF.purple, marginTop: 14, marginBottom: 14 },
@@ -95,11 +113,29 @@ export const s = StyleSheet.create({
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 },
   totalLabel: { textAlign: "right", flex: 1, marginRight: 24 },
   totalRule: { borderTopWidth: 1, borderTopColor: PDF.ink, marginTop: 6, marginBottom: 6 },
-  grand: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2, color: PDF.purple, fontWeight: 700, fontSize: 11 },
+  grand: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 2,
+    color: PDF.purple,
+    fontWeight: 700,
+    fontSize: 11,
+  },
   box: { backgroundColor: PDF.soft, padding: 10, borderRadius: 4, marginTop: 14 },
   thanks: { fontStyle: "italic", marginTop: 26 },
   pageNo: { position: "absolute", bottom: 38, right: SIDE, fontSize: 7.5, color: PDF.muted },
-  footer: { position: "absolute", bottom: 14, left: 0, width: PAGE_W, borderTopWidth: 3, borderTopColor: PDF.purple, paddingTop: 6, paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between" },
+  footer: {
+    position: "absolute",
+    bottom: 14,
+    left: 0,
+    width: PAGE_W,
+    borderTopWidth: 3,
+    borderTopColor: PDF.purple,
+    paddingTop: 6,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
   footerItem: { fontSize: 7, fontWeight: 700, color: PDF.purple },
   footerSep: { fontSize: 7, fontWeight: 700, color: PDF.purple },
 });
@@ -138,10 +174,20 @@ export function BrandedDocument({
           ))}
           <View style={{ marginTop: 10 }}>{children}</View>
         </View>
-        <Text style={s.pageNo} fixed render={({ pageNumber, totalPages }) => `${number} · Page ${pageNumber} of ${totalPages}`} />
+        <Text
+          style={s.pageNo}
+          fixed
+          render={({ pageNumber, totalPages }) => `${number} · Page ${pageNumber} of ${totalPages}`}
+        />
         <View style={s.footer} fixed>
           {DOCUMENT_FOOTER.flatMap((unit, i) => [
-            ...(i > 0 ? [<Text key={`sep-${unit}`} style={s.footerSep}>|</Text>] : []),
+            ...(i > 0
+              ? [
+                  <Text key={`sep-${unit}`} style={s.footerSep}>
+                    |
+                  </Text>,
+                ]
+              : []),
             <Text key={unit} style={s.footerItem}>
               {unit}
             </Text>,
@@ -153,14 +199,24 @@ export function BrandedDocument({
 }
 
 /** "Bill To:" / "Prepared For:" block — purple label, bold name, plain lines. */
-export function Party({ label, name, lines = [] }: { label: string; name: string; lines?: (string | null | undefined)[] }) {
+export function Party({
+  label,
+  name,
+  lines = [],
+}: {
+  label: string;
+  name: string;
+  lines?: (string | null | undefined)[];
+}) {
   return (
     <View style={{ marginTop: 6 }} wrap={false}>
       <Text style={s.partyLabel}>{label}</Text>
       <Text style={s.partyName}>{name}</Text>
-      {lines.filter((l): l is string => !!l).map((l) => (
-        <Text key={l}>{l}</Text>
-      ))}
+      {lines
+        .filter((l): l is string => !!l)
+        .map((l) => (
+          <Text key={l}>{l}</Text>
+        ))}
     </View>
   );
 }
@@ -173,7 +229,10 @@ export interface Column {
 
 /** Line items with the purple header row and light cell borders. */
 export function ItemsTable({ columns, rows }: { columns: Column[]; rows: string[][] }) {
-  const cell = (c: Column, i: number) => [{ flex: c.flex, textAlign: c.align ?? "left" } as const, i < columns.length - 1 ? s.cellDivider : {}];
+  const cell = (c: Column, i: number) => [
+    { flex: c.flex, textAlign: c.align ?? "left" } as const,
+    i < columns.length - 1 ? s.cellDivider : {},
+  ];
   return (
     <View style={s.table}>
       <View style={s.thRow} fixed>
@@ -197,7 +256,13 @@ export function ItemsTable({ columns, rows }: { columns: Column[]; rows: string[
 }
 
 /** Right-aligned amounts, a rule, then the purple bold total (e.g. "Remaining Balance"). */
-export function Totals({ rows, total }: { rows: { label: string; value: string }[]; total: { label: string; value: string } }) {
+export function Totals({
+  rows,
+  total,
+}: {
+  rows: { label: string; value: string }[];
+  total: { label: string; value: string };
+}) {
   return (
     <View style={s.totals} wrap={false}>
       {rows.map((r) => (

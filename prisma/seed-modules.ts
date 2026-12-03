@@ -67,10 +67,34 @@ export const SERVICE_CATALOG: {
   { key: "web_mobile_apps", name: "Web & Mobile Apps", templateKey: "website" },
   { key: "website", name: "Business website", templateKey: "website" },
   { key: "branding_marketing", name: "Branding & Digital Marketing", templateKey: "branding" },
-  { key: "hosting_annual", name: "Website hosting (annual)", isRecurring: true, recurringKind: "hosting", billingCycle: "annual" },
-  { key: "domain_annual", name: "Domain registration (annual)", isRecurring: true, recurringKind: "domain", billingCycle: "annual" },
-  { key: "saas_subscription", name: "SaaS subscription (monthly)", isRecurring: true, recurringKind: "software_saas", billingCycle: "monthly" },
-  { key: "amc", name: "Annual maintenance contract (AMC)", isRecurring: true, recurringKind: "contract", billingCycle: "annual" },
+  {
+    key: "hosting_annual",
+    name: "Website hosting (annual)",
+    isRecurring: true,
+    recurringKind: "hosting",
+    billingCycle: "annual",
+  },
+  {
+    key: "domain_annual",
+    name: "Domain registration (annual)",
+    isRecurring: true,
+    recurringKind: "domain",
+    billingCycle: "annual",
+  },
+  {
+    key: "saas_subscription",
+    name: "SaaS subscription (monthly)",
+    isRecurring: true,
+    recurringKind: "software_saas",
+    billingCycle: "monthly",
+  },
+  {
+    key: "amc",
+    name: "Annual maintenance contract (AMC)",
+    isRecurring: true,
+    recurringKind: "contract",
+    billingCycle: "annual",
+  },
 ];
 
 /** D-02 placeholders — NOT authoritative; Finance must verify with the accountant. */
@@ -114,7 +138,14 @@ const STANDARD_TASKS: TemplateTask[] = [
 ];
 
 /** OPS-09 templates per service (website, ERP, chatbot, branding). Default = website. */
-export const PROJECT_TEMPLATES: { key: string; name: string; serviceKeys: string[]; isDefault?: boolean; tasks: TemplateTask[]; milestones: TemplateMilestone[] }[] = [
+export const PROJECT_TEMPLATES: {
+  key: string;
+  name: string;
+  serviceKeys: string[];
+  isDefault?: boolean;
+  tasks: TemplateTask[];
+  milestones: TemplateMilestone[];
+}[] = [
   {
     key: "website",
     name: "Website / e-commerce / app",
@@ -195,24 +226,111 @@ export const SOP_TEMPLATES = [
 
 /** ADP-05 — the six blueprint risks. */
 export const RISKS = [
-  { key: "low_adoption", title: "Low adoption", symptoms: "Team keeps using chats, Keep and spreadsheets; records go stale.", mitigation: "Train the team, make the dashboard the weekly meeting agenda, track usage per user." },
-  { key: "tool_sprawl", title: "Tool sprawl", symptoms: "New tools appear without an owner; data scattered across apps.", mitigation: "Tool inventory: every tool needs owner, reason and system-of-record category; new tools need owner approval." },
-  { key: "dirty_data", title: "Dirty data", symptoms: "Duplicates, missing owners and next actions, wrong stages.", mitigation: "Required fields, duplicate detection, import wizard validation, monthly system-health review." },
-  { key: "over_automation", title: "Over-automation", symptoms: "Too many alerts; automations doing things nobody checks.", mitigation: "Automate reminders, not approvals; test each workflow; kill switch per rule." },
-  { key: "access_creep", title: "Access creep", symptoms: "People keep access they no longer need.", mitigation: "Least-privilege roles, quarterly access review, same-day offboarding." },
-  { key: "key_person", title: "Key-person risk", symptoms: "Only one person knows a process or holds a login.", mitigation: "Two admins, SOPs with owners, credential holders recorded in the vault reference." },
+  {
+    key: "low_adoption",
+    title: "Low adoption",
+    symptoms: "Team keeps using chats, Keep and spreadsheets; records go stale.",
+    mitigation: "Train the team, make the dashboard the weekly meeting agenda, track usage per user.",
+  },
+  {
+    key: "tool_sprawl",
+    title: "Tool sprawl",
+    symptoms: "New tools appear without an owner; data scattered across apps.",
+    mitigation:
+      "Tool inventory: every tool needs owner, reason and system-of-record category; new tools need owner approval.",
+  },
+  {
+    key: "dirty_data",
+    title: "Dirty data",
+    symptoms: "Duplicates, missing owners and next actions, wrong stages.",
+    mitigation: "Required fields, duplicate detection, import wizard validation, monthly system-health review.",
+  },
+  {
+    key: "over_automation",
+    title: "Over-automation",
+    symptoms: "Too many alerts; automations doing things nobody checks.",
+    mitigation: "Automate reminders, not approvals; test each workflow; kill switch per rule.",
+  },
+  {
+    key: "access_creep",
+    title: "Access creep",
+    symptoms: "People keep access they no longer need.",
+    mitigation: "Least-privilege roles, quarterly access review, same-day offboarding.",
+  },
+  {
+    key: "key_person",
+    title: "Key-person risk",
+    symptoms: "Only one person knows a process or holds a login.",
+    mitigation: "Two admins, SOPs with owners, credential holders recorded in the vault reference.",
+  },
 ];
 
 /** Section 15 — the 16-week rollout plan (ADP-04). */
 export const ROLLOUT_PHASES = [
-  { key: "p1_blueprint", name: "1 Blueprint", weekStart: 1, weekEnd: 3, focus: "Data structure & processes", deliverables: ["Fields", "Statuses", "Owners", "Naming rules", "Approval rules", "SOP map"] },
-  { key: "p6_renewals", name: "6 Renewals (quick win)", weekStart: 2, weekEnd: 6, focus: "Domains, hosting, software, contracts", deliverables: ["Renewal database", "Reminders", "Payment workflows", "Receipts"] },
-  { key: "p2_core", name: "2 Core setup", weekStart: 3, weekEnd: 7, focus: "CRM + management + tasks", deliverables: ["Leads", "Pipeline", "Activities", "CEO dashboard", "Task/reminder framework"] },
-  { key: "p3_finance", name: "3 Finance", weekStart: 6, weekEnd: 10, focus: "Billing, expenses, payments", deliverables: ["Invoices", "Collections", "Recurring expenses", "Payment calendar", "Finance dashboards"] },
-  { key: "p4_operations", name: "4 Operations", weekStart: 8, weekEnd: 12, focus: "Projects & client lifecycle", deliverables: ["Onboarding", "Project templates", "Delivery stages", "After-sales"] },
-  { key: "p7_automation", name: "7 Automation", weekStart: 9, weekEnd: 15, focus: "Triggers, alerts, escalation", deliverables: ["Triggers", "Alerts", "Recurring records", "Escalations", "Integrations"] },
-  { key: "p5_hr_assets", name: "5 HR & assets", weekStart: 11, weekEnd: 14, focus: "People & company property", deliverables: ["Employee master", "Leave/payroll workflows", "Asset & warranty records"] },
-  { key: "p8_reporting", name: "8 Reporting", weekStart: 13, weekEnd: 16, focus: "KPI dashboards & review pack", deliverables: ["KPI dashboards", "Monthly review pack", "Quarterly management review"] },
+  {
+    key: "p1_blueprint",
+    name: "1 Blueprint",
+    weekStart: 1,
+    weekEnd: 3,
+    focus: "Data structure & processes",
+    deliverables: ["Fields", "Statuses", "Owners", "Naming rules", "Approval rules", "SOP map"],
+  },
+  {
+    key: "p6_renewals",
+    name: "6 Renewals (quick win)",
+    weekStart: 2,
+    weekEnd: 6,
+    focus: "Domains, hosting, software, contracts",
+    deliverables: ["Renewal database", "Reminders", "Payment workflows", "Receipts"],
+  },
+  {
+    key: "p2_core",
+    name: "2 Core setup",
+    weekStart: 3,
+    weekEnd: 7,
+    focus: "CRM + management + tasks",
+    deliverables: ["Leads", "Pipeline", "Activities", "CEO dashboard", "Task/reminder framework"],
+  },
+  {
+    key: "p3_finance",
+    name: "3 Finance",
+    weekStart: 6,
+    weekEnd: 10,
+    focus: "Billing, expenses, payments",
+    deliverables: ["Invoices", "Collections", "Recurring expenses", "Payment calendar", "Finance dashboards"],
+  },
+  {
+    key: "p4_operations",
+    name: "4 Operations",
+    weekStart: 8,
+    weekEnd: 12,
+    focus: "Projects & client lifecycle",
+    deliverables: ["Onboarding", "Project templates", "Delivery stages", "After-sales"],
+  },
+  {
+    key: "p7_automation",
+    name: "7 Automation",
+    weekStart: 9,
+    weekEnd: 15,
+    focus: "Triggers, alerts, escalation",
+    deliverables: ["Triggers", "Alerts", "Recurring records", "Escalations", "Integrations"],
+  },
+  {
+    key: "p5_hr_assets",
+    name: "5 HR & assets",
+    weekStart: 11,
+    weekEnd: 14,
+    focus: "People & company property",
+    deliverables: ["Employee master", "Leave/payroll workflows", "Asset & warranty records"],
+  },
+  {
+    key: "p8_reporting",
+    name: "8 Reporting",
+    weekStart: 13,
+    weekEnd: 16,
+    focus: "KPI dashboards & review pack",
+    deliverables: ["KPI dashboards", "Monthly review pack", "Quarterly management review"],
+  },
 ];
 
 /** ADP-02 first 30 days + ADP-03 decide now / start this week / review at day 90. */
@@ -246,66 +364,205 @@ export const ADOPTION_ITEMS: { key: string; group: string; label: string }[] = [
 ];
 
 /** 7.8 system rules AUT-1..16, and AUT-17 (E-81) — thresholds editable, cannot be deleted, Owner can disable. */
-export const AUTOMATION_RULES: { key: string; name: string; description: string; trigger: string; config: Record<string, number> }[] = [
-  { key: "AUT-1", name: "New lead", description: "Assign sales owner › first-contact task › follow-up reminder › track outcome.", trigger: "lead.created", config: { firstContactWorkingDays: 1, escalateAfterWorkingHours: 4 } },
-  { key: "AUT-2", name: "Meeting completed", description: "Prompt the organiser to log notes, next action and due date; remind if not logged in 1 working day.", trigger: "schedule:meetings", config: { promptAfterHours: 1, remindAfterWorkingDays: 1 } },
-  { key: "AUT-3", name: "Proposal sent", description: "Follow-up task after 3 working days › escalate after 2 more › notify owner when overdue.", trigger: "proposal.sent", config: { followUpWorkingDays: 3, escalateAfterWorkingDays: 2 } },
-  { key: "AUT-4", name: "Deal won", description: "Create client + onboarding project + invoice drafts + renewals + notifications (OPS-01).", trigger: "deal.won", config: {} },
-  { key: "AUT-5", name: "Invoice due", description: "Reminders −3, 0, +7, +14, +30 days › collection task › +30 escalates to the Owner.", trigger: "schedule:invoices", config: { escalateAfterDays: 30 } },
-  { key: "AUT-6", name: "Recurring expense due", description: "Generate the expense ahead of time › payment reminder › receipt capture › mark paid (human).", trigger: "schedule:recurring_expenses", config: { defaultLeadDays: 4 } },
-  { key: "AUT-7", name: "Renewal approaching", description: "90/60/30/7-day reminders › budget review › payment (human) › receipt › next renewal date.", trigger: "schedule:renewals", config: {} },
-  { key: "AUT-8", name: "Project milestone due", description: "Reminder › escalate if late › status update › management visibility.", trigger: "schedule:milestones", config: { escalateAfterWorkingDays: 3 } },
-  { key: "AUT-9", name: "Task overdue > 7 days", description: "Escalate to the manager or Owner.", trigger: "schedule:tasks", config: { overdueDays: 7 } },
-  { key: "AUT-10", name: "Approval pending", description: "Reminder after 2 working days, escalate after 5.", trigger: "schedule:approvals", config: { reminderWorkingDays: 2, escalateWorkingDays: 5 } },
-  { key: "AUT-11", name: "Health check due", description: "Task to the account manager at go-live + 30 days and quarterly.", trigger: "schedule:health_checks", config: { firstAfterDays: 30 } },
-  { key: "AUT-12", name: "Employee exit date set", description: "Start the offboarding checklist.", trigger: "employee.exit_set", config: {} },
-  { key: "AUT-13", name: "Quarter start", description: "Subscription audit, access review, Drive clean-up, management review prep.", trigger: "schedule:quarter", config: {} },
-  { key: "AUT-14", name: "Month end", description: "Month-close checklist and the monthly review pack.", trigger: "schedule:month_end", config: {} },
-  { key: "AUT-15", name: "Proposal validity expired", description: "Status Expired + task to the owner: renew or close.", trigger: "schedule:proposals", config: {} },
-  { key: "AUT-16", name: "Restore test due", description: "Every 6 months: task to admins to test a backup restore.", trigger: "schedule:restore_test", config: { everyMonths: 6 } },
-  { key: "AUT-17", name: "Payment confirmed: commission", description: "Advance paid, and whole sale paid: commission entries for the salesperson, management (OR) and operation, waiting for approval (E-81).", trigger: "payment.recorded", config: {} },
+export const AUTOMATION_RULES: {
+  key: string;
+  name: string;
+  description: string;
+  trigger: string;
+  config: Record<string, number>;
+}[] = [
+  {
+    key: "AUT-1",
+    name: "New lead",
+    description: "Assign sales owner › first-contact task › follow-up reminder › track outcome.",
+    trigger: "lead.created",
+    config: { firstContactWorkingDays: 1, escalateAfterWorkingHours: 4 },
+  },
+  {
+    key: "AUT-2",
+    name: "Meeting completed",
+    description: "Prompt the organiser to log notes, next action and due date; remind if not logged in 1 working day.",
+    trigger: "schedule:meetings",
+    config: { promptAfterHours: 1, remindAfterWorkingDays: 1 },
+  },
+  {
+    key: "AUT-3",
+    name: "Proposal sent",
+    description: "Follow-up task after 3 working days › escalate after 2 more › notify owner when overdue.",
+    trigger: "proposal.sent",
+    config: { followUpWorkingDays: 3, escalateAfterWorkingDays: 2 },
+  },
+  {
+    key: "AUT-4",
+    name: "Deal won",
+    description: "Create client + onboarding project + invoice drafts + renewals + notifications (OPS-01).",
+    trigger: "deal.won",
+    config: {},
+  },
+  {
+    key: "AUT-5",
+    name: "Invoice due",
+    description: "Reminders −3, 0, +7, +14, +30 days › collection task › +30 escalates to the Owner.",
+    trigger: "schedule:invoices",
+    config: { escalateAfterDays: 30 },
+  },
+  {
+    key: "AUT-6",
+    name: "Recurring expense due",
+    description: "Generate the expense ahead of time › payment reminder › receipt capture › mark paid (human).",
+    trigger: "schedule:recurring_expenses",
+    config: { defaultLeadDays: 4 },
+  },
+  {
+    key: "AUT-7",
+    name: "Renewal approaching",
+    description: "90/60/30/7-day reminders › budget review › payment (human) › receipt › next renewal date.",
+    trigger: "schedule:renewals",
+    config: {},
+  },
+  {
+    key: "AUT-8",
+    name: "Project milestone due",
+    description: "Reminder › escalate if late › status update › management visibility.",
+    trigger: "schedule:milestones",
+    config: { escalateAfterWorkingDays: 3 },
+  },
+  {
+    key: "AUT-9",
+    name: "Task overdue > 7 days",
+    description: "Escalate to the manager or Owner.",
+    trigger: "schedule:tasks",
+    config: { overdueDays: 7 },
+  },
+  {
+    key: "AUT-10",
+    name: "Approval pending",
+    description: "Reminder after 2 working days, escalate after 5.",
+    trigger: "schedule:approvals",
+    config: { reminderWorkingDays: 2, escalateWorkingDays: 5 },
+  },
+  {
+    key: "AUT-11",
+    name: "Health check due",
+    description: "Task to the account manager at go-live + 30 days and quarterly.",
+    trigger: "schedule:health_checks",
+    config: { firstAfterDays: 30 },
+  },
+  {
+    key: "AUT-12",
+    name: "Employee exit date set",
+    description: "Start the offboarding checklist.",
+    trigger: "employee.exit_set",
+    config: {},
+  },
+  {
+    key: "AUT-13",
+    name: "Quarter start",
+    description: "Subscription audit, access review, Drive clean-up, management review prep.",
+    trigger: "schedule:quarter",
+    config: {},
+  },
+  {
+    key: "AUT-14",
+    name: "Month end",
+    description: "Month-close checklist and the monthly review pack.",
+    trigger: "schedule:month_end",
+    config: {},
+  },
+  {
+    key: "AUT-15",
+    name: "Proposal validity expired",
+    description: "Status Expired + task to the owner: renew or close.",
+    trigger: "schedule:proposals",
+    config: {},
+  },
+  {
+    key: "AUT-16",
+    name: "Restore test due",
+    description: "Every 6 months: task to admins to test a backup restore.",
+    trigger: "schedule:restore_test",
+    config: { everyMonths: 6 },
+  },
+  {
+    key: "AUT-17",
+    name: "Payment confirmed: commission",
+    description:
+      "Advance paid, and whole sale paid: commission entries for the salesperson, management (OR) and operation, waiting for approval (E-81).",
+    trigger: "payment.recorded",
+    config: {},
+  },
 ];
 
 export async function seedModules(db: PrismaClient): Promise<void> {
   for (const [i, c] of EXPENSE_CATEGORIES.entries()) {
-    await db.expenseCategory.upsert({ where: { key: c.key }, create: { ...c, isDirect: c.isDirect ?? false, sortOrder: i }, update: {} });
+    await db.expenseCategory.upsert({
+      where: { key: c.key },
+      create: { ...c, isDirect: c.isDirect ?? false, sortOrder: i },
+      update: {},
+    });
   }
-  for (const [i, s] of LEAD_SOURCES.entries()) await db.leadSource.upsert({ where: { key: s.key }, create: { ...s, sortOrder: i }, update: { group: s.group } });
-  for (const [i, r] of LOST_REASONS.entries()) await db.lostReason.upsert({ where: { key: r.key }, create: { ...r, sortOrder: i }, update: {} });
-  for (const [i, s] of SERVICE_CATALOG.entries()) await db.serviceCatalogItem.upsert({ where: { key: s.key }, create: { ...s, sortOrder: i }, update: {} });
+  for (const [i, s] of LEAD_SOURCES.entries())
+    await db.leadSource.upsert({ where: { key: s.key }, create: { ...s, sortOrder: i }, update: { group: s.group } });
+  for (const [i, r] of LOST_REASONS.entries())
+    await db.lostReason.upsert({ where: { key: r.key }, create: { ...r, sortOrder: i }, update: {} });
+  for (const [i, s] of SERVICE_CATALOG.entries())
+    await db.serviceCatalogItem.upsert({ where: { key: s.key }, create: { ...s, sortOrder: i }, update: {} });
   for (const t of TAX_RATES) {
-    await db.taxRate.upsert({ where: { key: t.key }, create: { ...t, verified: false, effectiveFrom: new Date("2026-01-01T00:00:00Z") }, update: {} });
+    await db.taxRate.upsert({
+      where: { key: t.key },
+      create: { ...t, verified: false, effectiveFrom: new Date("2026-01-01T00:00:00Z") },
+      update: {},
+    });
   }
   if ((await db.apitBracket.count()) === 0) {
     await db.apitBracket.createMany({ data: APIT_BRACKETS.map((b, i) => ({ ...b, verified: false, sortOrder: i })) });
   }
   for (const l of LEAVE_TYPES) await db.leaveType.upsert({ where: { key: l.key }, create: l, update: {} });
   for (const t of PROJECT_TEMPLATES) {
-    await db.projectTemplate.upsert({ where: { key: t.key }, create: { ...t, isDefault: t.isDefault ?? false }, update: {} });
+    await db.projectTemplate.upsert({
+      where: { key: t.key },
+      create: { ...t, isDefault: t.isDefault ?? false },
+      update: {},
+    });
   }
   for (const r of RISKS) await db.risk.upsert({ where: { key: r.key }, create: r, update: {} });
   for (const [i, p] of ROLLOUT_PHASES.entries()) {
     const { deliverables, ...phase } = p;
     const existing = await db.rolloutPhase.findUnique({ where: { key: p.key } });
     if (!existing) {
-      await db.rolloutPhase.create({ data: { ...phase, sortOrder: i, deliverables: { create: deliverables.map((label) => ({ label })) } } });
+      await db.rolloutPhase.create({
+        data: { ...phase, sortOrder: i, deliverables: { create: deliverables.map((label) => ({ label })) } },
+      });
     }
   }
-  for (const [i, a] of ADOPTION_ITEMS.entries()) await db.adoptionChecklistItem.upsert({ where: { key: a.key }, create: { ...a, sortOrder: i }, update: {} });
+  for (const [i, a] of ADOPTION_ITEMS.entries())
+    await db.adoptionChecklistItem.upsert({ where: { key: a.key }, create: { ...a, sortOrder: i }, update: {} });
   for (const r of AUTOMATION_RULES) {
-    await db.automationRule.upsert({ where: { key: r.key }, create: { ...r, isSystem: true, enabled: true }, update: {} });
+    await db.automationRule.upsert({
+      where: { key: r.key },
+      create: { ...r, isSystem: true, enabled: true },
+      update: {},
+    });
   }
 }
 
 /** SOP templates need an owner — seeded with the first active Owner once one exists. */
 export async function seedSopTemplates(db: PrismaClient): Promise<number> {
   if ((await db.sop.count()) > 0) return 0;
-  const owner = await db.user.findFirst({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, orderBy: { createdAt: "asc" } });
+  const owner = await db.user.findFirst({
+    where: { status: "active", roles: { some: { role: { key: "owner" } } } },
+    orderBy: { createdAt: "asc" },
+  });
   if (!owner) return 0;
   const yearAhead = new Date();
   yearAhead.setUTCFullYear(yearAhead.getUTCFullYear() + 1);
   await db.sop.createMany({
-    data: SOP_TEMPLATES.map((s) => ({ ...s, ownerId: owner.id, reviewDueAt: new Date(yearAhead.toISOString().slice(0, 10) + "T00:00:00Z"), status: "draft" })),
+    data: SOP_TEMPLATES.map((s) => ({
+      ...s,
+      ownerId: owner.id,
+      reviewDueAt: new Date(yearAhead.toISOString().slice(0, 10) + "T00:00:00Z"),
+      status: "draft",
+    })),
   });
   return SOP_TEMPLATES.length;
 }

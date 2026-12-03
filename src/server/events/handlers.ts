@@ -196,10 +196,17 @@ export const HANDLERS: Record<string, EventHandler[]> = {
   "employee.exit_set": [forRule("AUT-12", (tx, e) => startOffboarding(tx, e))],
   // Page 21 (E-69): partner commission follows the client's cash, up and down.
   // AUT-17 (E-81): the advance and the full payment put the sale's commission up for approval.
-  "payment.recorded": [refreshGoalsFor(["finance.revenue_collected"]), (tx, e) => reconcileFromEvent(tx, e), forRule("AUT-17", (tx, e) => commissionsForPayment(tx, e))],
+  "payment.recorded": [
+    refreshGoalsFor(["finance.revenue_collected"]),
+    (tx, e) => reconcileFromEvent(tx, e),
+    forRule("AUT-17", (tx, e) => commissionsForPayment(tx, e)),
+  ],
   "payment.bounced": [(tx, e) => reconcileFromEvent(tx, e)],
   "deal.cancelled": [(tx, e) => reconcileFromEvent(tx, e)],
   "invoice.approved": [refreshGoalsFor(["finance.revenue", "finance.net_position"])],
   // OPS-01: onboard first (client, project, invoice drafts, renewals), then move the goals that depend on it.
-  "deal.won": [forRule("AUT-4", (tx, e) => onboardDeal(tx, e)), refreshGoalsFor(["sales.closed_revenue", "customers.new", "customers.active"])],
+  "deal.won": [
+    forRule("AUT-4", (tx, e) => onboardDeal(tx, e)),
+    refreshGoalsFor(["sales.closed_revenue", "customers.new", "customers.active"]),
+  ],
 };

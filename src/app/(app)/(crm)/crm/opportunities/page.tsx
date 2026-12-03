@@ -17,7 +17,11 @@ import { formatMoney } from "@/lib/money";
 
 export const metadata: Metadata = { title: getRoute("crm.opportunities").route.label };
 
-export default async function OpportunitiesPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
+export default async function OpportunitiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; view?: string }>;
+}) {
   const actor = await requirePage("app", "crm.opportunities");
   const sp = await searchParams;
   const includeClosed = sp.view === "all";
@@ -82,7 +86,9 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
                     <td className={td}>{stageLabel(o.stage)}</td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>
                       {o.potentialValue ? formatMoney(o.potentialValue, o.currency) : "—"}
-                      {o.currency !== "LKR" && o.baseValue && <span className="block text-xs text-muted-foreground">{formatMoney(o.baseValue)}</span>}
+                      {o.currency !== "LKR" && o.baseValue && (
+                        <span className="block text-xs text-muted-foreground">{formatMoney(o.baseValue)}</span>
+                      )}
                     </td>
                     <td className={td}>{o.owner.name}</td>
                     <td className={td}>

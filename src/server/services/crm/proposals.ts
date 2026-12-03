@@ -48,10 +48,16 @@ const lineInput = z.object({
 
 export const proposalInput = z.object({
   lines: z.array(lineInput).min(1, "Add at least one line").max(50),
-  discountPct: z.string().regex(/^\d+(\.\d{1,2})?$/).default("0"),
+  discountPct: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/)
+    .default("0"),
   validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
   currency: z.string().default(BASE_CURRENCY),
-  fxRate: z.string().regex(/^\d+(\.\d{1,6})?$/).optional(),
+  fxRate: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
   terms: z.string().trim().max(5000).optional(),
   notes: z.string().trim().max(5000).optional(),
   decisionMakerContactId: z.string().optional(),
@@ -61,7 +67,14 @@ export type ProposalInput = z.input<typeof proposalInput>;
 /** Line, discount and tax maths in Decimal (rule 17.3) — shared with invoices. */
 export async function computeTotals(db: Tx | typeof prisma, input: z.output<typeof proposalInput>) {
   const t = await priceLines(db, input.lines, input.discountPct);
-  return { lines: t.lines, subtotal: t.subtotal, discountPct: t.discountPct, discountAmount: t.discountAmount, taxTotal: t.taxTotal, amount: t.total };
+  return {
+    lines: t.lines,
+    subtotal: t.subtotal,
+    discountPct: t.discountPct,
+    discountAmount: t.discountAmount,
+    taxTotal: t.taxTotal,
+    amount: t.total,
+  };
 }
 
 function parseInput(raw: unknown) {
@@ -77,7 +90,10 @@ async function editableOpportunity(actor: Actor, opportunityId: string) {
   const ctx = { action: "proposal.edit", entityType: ENTITY };
   await requireHuman(actor, ctx);
   await requireArea(actor, "crm", "full", ctx);
-  const opp = await prisma.opportunity.findFirst({ where: { id: opportunityId, deletedAt: null, AND: opportunityScope(actor) }, include: { company: true } });
+  const opp = await prisma.opportunity.findFirst({
+    where: { id: opportunityId, deletedAt: null, AND: opportunityScope(actor) },
+    include: { company: true },
+  });
   if (!opp) throw new NotFoundError("Project not found.");
   if (opp.stage === "WON" || opp.stage === "LOST") throw new ValidationError("The project is closed.");
   return opp;
@@ -113,7 +129,13 @@ export async function createProposal(actor: Actor, opportunityId: string, raw: P
         lines: { create: t.lines },
       },
     });
-    await writeAudit(tx, { actor, action: "proposal.create", entityType: ENTITY, entityId: p.id, after: { number: p.number, amount: p.amount.toString() } });
+    await writeAudit(tx, {
+      actor,
+      action: "proposal.create",
+      entityType: ENTITY,
+      entityId: p.id,
+      after: { number: p.number, amount: p.amount.toString() },
+    });
     return p;
   });
 }
@@ -148,7 +170,13 @@ export async function updateDraft(actor: Actor, id: string, raw: ProposalInput, 
     if (res.count === 0) throw new ConflictError();
     await tx.proposalLine.deleteMany({ where: { proposalId: id } });
     await tx.proposalLine.createMany({ data: t.lines.map((l) => ({ ...l, proposalId: id })) });
-    await writeAudit(tx, { actor, action: "proposal.update", entityType: ENTITY, entityId: id, after: { amount: t.amount.toString() } });
+    await writeAudit(tx, {
+      actor,
+      action: "proposal.update",
+      entityType: ENTITY,
+      entityId: id,
+      after: { amount: t.amount.toString() },
+    });
     return tx.proposal.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -158,8 +186,12 @@ export async function reviseProposal(actor: Actor, id: string, kind: "minor" | "
   const prev = await prisma.proposal.findUnique({ where: { id }, include: { lines: true } });
   if (!prev) throw new NotFoundError("Proposal not found.");
   await editableOpportunity(actor, prev.opportunityId);
-  if (prev.status === "superseded") throw new ValidationError("This version is already superseded — revise the latest one.");
-  const latest = await prisma.proposal.findFirst({ where: { number: prev.number }, orderBy: [{ revisionMajor: "desc" }, { revisionMinor: "desc" }] });
+  if (prev.status === "superseded")
+    throw new ValidationError("This version is already superseded — revise the latest one.");
+  const latest = await prisma.proposal.findFirst({
+    where: { number: prev.number },
+    orderBy: [{ revisionMajor: "desc" }, { revisionMinor: "desc" }],
+  });
   if (latest && latest.id !== prev.id) throw new ValidationError("Revise the latest version.");
   const major = kind === "major" ? prev.revisionMajor + 1 : prev.revisionMajor;
   const minor = kind === "major" ? 0 : prev.revisionMinor + 1;
@@ -180,7 +212,10 @@ export async function reviseProposal(actor: Actor, id: string, kind: "minor" | "
         amount: prev.amount,
         currency: prev.currency,
         fxRate: prev.fxRate,
-        validUntil: prev.validUntil < new Date(`${toDateKey(now, TIME_ZONE)}T00:00:00Z`) ? new Date(`${addDaysToKey(toDateKey(now, TIME_ZONE), 30)}T00:00:00Z`) : prev.validUntil,
+        validUntil:
+          prev.validUntil < new Date(`${toDateKey(now, TIME_ZONE)}T00:00:00Z`)
+            ? new Date(`${addDaysToKey(toDateKey(now, TIME_ZONE), 30)}T00:00:00Z`)
+            : prev.validUntil,
         terms: prev.terms,
         notes: prev.notes,
         decisionMakerContactId: prev.decisionMakerContactId,
@@ -193,21 +228,37 @@ export async function reviseProposal(actor: Actor, id: string, kind: "minor" | "
     });
     await tx.proposal.update({
       where: { id: prev.id },
-      data: { status: "superseded", supersededById: next.id, nextAction: null, nextActionDueAt: null, version: { increment: 1 } },
+      data: {
+        status: "superseded",
+        supersededById: next.id,
+        nextAction: null,
+        nextActionDueAt: null,
+        version: { increment: 1 },
+      },
     });
     await closeTasksFor(tx, ENTITY, prev.id, "cancelled", now);
-    await writeAudit(tx, { actor, action: "proposal.revise", entityType: ENTITY, entityId: next.id, meta: { from: `${prev.number} v${prev.revision}`, to: `v${next.revision}` } });
+    await writeAudit(tx, {
+      actor,
+      action: "proposal.revise",
+      entityType: ENTITY,
+      entityId: next.id,
+      meta: { from: `${prev.number} v${prev.revision}`, to: `v${next.revision}` },
+    });
     return next;
   });
 }
 
 /** CRM-09: a discount above the threshold goes to the Owner before the proposal can be sent. */
 export async function requestDiscountApproval(actor: Actor, id: string, now: Date = new Date()) {
-  const p = await prisma.proposal.findUnique({ where: { id }, include: { opportunity: { include: { company: true } } } });
+  const p = await prisma.proposal.findUnique({
+    where: { id },
+    include: { opportunity: { include: { company: true } } },
+  });
   if (!p) throw new NotFoundError("Proposal not found.");
   await editableOpportunity(actor, p.opportunityId);
   const rules = await getSetting(prisma, "crm.rules");
-  if (p.discountPct.lte(rules.discountApprovalPct)) throw new ValidationError(`Discounts up to ${rules.discountApprovalPct}% don't need approval.`);
+  if (p.discountPct.lte(rules.discountApprovalPct))
+    throw new ValidationError(`Discounts up to ${rules.discountApprovalPct}% don't need approval.`);
   if (p.status !== "draft") throw new ValidationError("Only a draft can be sent for approval.");
   const approval = await requestApproval(
     actor,
@@ -223,7 +274,15 @@ export async function requestDiscountApproval(actor: Actor, id: string, now: Dat
     },
     now,
   );
-  await prisma.proposal.update({ where: { id }, data: { status: "internal_review", approvalRequestId: approval.id, nextAction: "Wait for the Owner's discount approval", version: { increment: 1 } } });
+  await prisma.proposal.update({
+    where: { id },
+    data: {
+      status: "internal_review",
+      approvalRequestId: approval.id,
+      nextAction: "Wait for the Owner's discount approval",
+      version: { increment: 1 },
+    },
+  });
   return approval;
 }
 
@@ -233,7 +292,9 @@ export async function applyDiscountDecision(tx: Tx, proposalId: string, approved
     where: { id: proposalId, status: "internal_review" },
     data: {
       status: "draft",
-      ...(approved ? { nextAction: "Discount approved — send the proposal" } : { nextAction: "Discount rejected — revise the price", approvalRequestId: null }),
+      ...(approved
+        ? { nextAction: "Discount approved — send the proposal" }
+        : { nextAction: "Discount rejected — revise the price", approvalRequestId: null }),
       version: { increment: 1 },
     },
   });
@@ -252,18 +313,26 @@ async function discountCleared(p: Proposal, thresholdPct: number): Promise<boole
  * so a client-facing PDF can never carry an unapproved discount.
  */
 async function clientReadyDraft(actor: Actor, id: string, now: Date) {
-  const p = await prisma.proposal.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } }, opportunity: { include: { company: true } } } });
+  const p = await prisma.proposal.findUnique({
+    where: { id },
+    include: { lines: { orderBy: { sortOrder: "asc" } }, opportunity: { include: { company: true } } },
+  });
   if (!p) throw new NotFoundError("Proposal not found.");
   await editableOpportunity(actor, p.opportunityId);
   if (p.status !== "draft") throw new ValidationError(`This proposal is ${p.status.replace("_", " ")}.`);
   const rules = await getSetting(prisma, "crm.rules");
   if (!(await discountCleared(p, rules.discountApprovalPct))) {
-    throw new ValidationError(`A ${p.discountPct}% discount needs Owner approval before sending (over ${rules.discountApprovalPct}%).`);
+    throw new ValidationError(
+      `A ${p.discountPct}% discount needs Owner approval before sending (over ${rules.discountApprovalPct}%).`,
+    );
   }
   if (!p.lines.length || p.amount.lte(0)) throw new ValidationError("Add priced lines before sending.");
   const todayKey = toDateKey(now, TIME_ZONE);
-  if (p.validUntil.toISOString().slice(0, 10) < todayKey) throw new ValidationError("The validity date is in the past — update it first.");
-  const contact = p.decisionMakerContactId ? await prisma.contact.findUnique({ where: { id: p.decisionMakerContactId } }) : null;
+  if (p.validUntil.toISOString().slice(0, 10) < todayKey)
+    throw new ValidationError("The validity date is in the past — update it first.");
+  const contact = p.decisionMakerContactId
+    ? await prisma.contact.findUnique({ where: { id: p.decisionMakerContactId } })
+    : null;
   return { p, rules, todayKey, contact };
 }
 
@@ -278,7 +347,13 @@ async function proposalPdf({ p, todayKey, contact }: Awaited<ReturnType<typeof c
     contactName: contact?.name,
     title: p.opportunity.title,
     currency: p.currency,
-    lines: p.lines.map((l) => ({ description: l.description, quantity: l.quantity.toString(), unitPrice: l.unitPrice.toString(), lineTotal: l.lineTotal.toString(), recurring: l.isRecurring })),
+    lines: p.lines.map((l) => ({
+      description: l.description,
+      quantity: l.quantity.toString(),
+      unitPrice: l.unitPrice.toString(),
+      lineTotal: l.lineTotal.toString(),
+      recurring: l.isRecurring,
+    })),
     subtotal: p.subtotal.toString(),
     discountPct: p.discountPct.toString(),
     discountAmount: p.discountAmount.toString(),
@@ -287,7 +362,13 @@ async function proposalPdf({ p, todayKey, contact }: Awaited<ReturnType<typeof c
     terms: p.terms,
     notes: p.notes,
   });
-  const fileName = documentName({ date: todayKey, party: p.opportunity.company.name, docType: "Proposal", version: p.revision, extension: "pdf" });
+  const fileName = documentName({
+    date: todayKey,
+    party: p.opportunity.company.name,
+    docType: "Proposal",
+    version: p.revision,
+    extension: "pdf",
+  });
   return { pdf, fileName };
 }
 
@@ -295,7 +376,11 @@ async function proposalPdf({ p, todayKey, contact }: Awaited<ReturnType<typeof c
  * Generate PDF (E-59): the draft's PDF to print or save (E-70) — nothing is stored, emailed or changed, and the
  * proposal stays a draft. The user sends it to the client themselves, then marks it sent.
  */
-export async function generateProposalPdf(actor: Actor, id: string, now: Date = new Date()): Promise<{ fileName: string; bytes: Buffer }> {
+export async function generateProposalPdf(
+  actor: Actor,
+  id: string,
+  now: Date = new Date(),
+): Promise<{ fileName: string; bytes: Buffer }> {
   const { pdf, fileName } = await proposalPdf(await clientReadyDraft(actor, id, now));
   return { fileName, bytes: pdf };
 }
@@ -312,20 +397,63 @@ export async function sendProposal(actor: Actor, id: string, version: number, no
   const followUpDueAt = addWorkingDays(now, rules.proposalFollowUpWorkingDays, cal);
   const user = actor.kind === "user" ? actor : null;
   return prisma.$transaction(async (tx) => {
-    const fileId = await storeGeneratedFile(tx, user, { name: fileName, bytes: pdf, contentType: "application/pdf" }, { entityType: ENTITY, entityId: id });
+    const fileId = await storeGeneratedFile(
+      tx,
+      user,
+      { name: fileName, bytes: pdf, contentType: "application/pdf" },
+      { entityType: ENTITY, entityId: id },
+    );
     // DOC-S1: filed in 04 Sales/Proposals with a shortcut in the client's folder.
-    await fileGeneratedDocument(tx, { title: fileName, category: 4, docType: "Proposal", fileId, ownerId: user?.userId ?? p.ownerId, revision: p.revision, linkedEntityType: ENTITY, linkedEntityId: id }, { companyId: p.opportunity.companyId });
+    await fileGeneratedDocument(
+      tx,
+      {
+        title: fileName,
+        category: 4,
+        docType: "Proposal",
+        fileId,
+        ownerId: user?.userId ?? p.ownerId,
+        revision: p.revision,
+        linkedEntityType: ENTITY,
+        linkedEntityId: id,
+      },
+      { companyId: p.opportunity.companyId },
+    );
     const res = await tx.proposal.updateMany({
       where: { id, version, status: "draft" },
-      data: { status: "sent", sentAt: now, fileId, fileName, followUpDueAt, nextAction: `Follow up the proposal with ${contact?.name ?? p.opportunity.company.name}`, nextActionDueAt: followUpDueAt, version: { increment: 1 } },
+      data: {
+        status: "sent",
+        sentAt: now,
+        fileId,
+        fileName,
+        followUpDueAt,
+        nextAction: `Follow up the proposal with ${contact?.name ?? p.opportunity.company.name}`,
+        nextActionDueAt: followUpDueAt,
+        version: { increment: 1 },
+      },
     });
     if (res.count === 0) throw new ConflictError();
     await tx.opportunity.update({
       where: { id: p.opportunityId },
-      data: { nextAction: `Follow up proposal ${p.number} v${p.revision}`, nextActionDueAt: followUpDueAt, version: { increment: 1 } },
+      data: {
+        nextAction: `Follow up proposal ${p.number} v${p.revision}`,
+        nextActionDueAt: followUpDueAt,
+        version: { increment: 1 },
+      },
     });
-    await writeAudit(tx, { actor, action: "proposal.send", entityType: ENTITY, entityId: id, after: { fileName, followUpDueAt } });
-    await emitEvent(tx, { type: "proposal.sent", entityType: ENTITY, entityId: id, actor, payload: { opportunityId: p.opportunityId } });
+    await writeAudit(tx, {
+      actor,
+      action: "proposal.send",
+      entityType: ENTITY,
+      entityId: id,
+      after: { fileName, followUpDueAt },
+    });
+    await emitEvent(tx, {
+      type: "proposal.sent",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { opportunityId: p.opportunityId },
+    });
     return { fileId, fileName };
   });
 }
@@ -341,11 +469,16 @@ export function clientAddress(channel: SendChannel, to: string): string {
   if (channel === "email") {
     const email = normalizeEmail(to);
     if (!email) throw new ValidationError("Enter the client's email address.", { email: "Check the address" });
-    if (!configuredMailer()) throw new ValidationError("Email isn't set up on this system yet (an admin sets SMTP_URL). Send it on WhatsApp, or print / save the PDF and send it yourself.", { email: "Email not set up" });
+    if (!configuredMailer())
+      throw new ValidationError(
+        "Email isn't set up on this system yet (an admin sets SMTP_URL). Send it on WhatsApp, or print / save the PDF and send it yourself.",
+        { email: "Email not set up" },
+      );
     return email;
   }
   const digits = whatsappDigits(to);
-  if (!digits) throw new ValidationError("Enter the client's WhatsApp number, e.g. 077 123 4567.", { phone: "Check the number" });
+  if (!digits)
+    throw new ValidationError("Enter the client's WhatsApp number, e.g. 077 123 4567.", { phone: "Check the number" });
   return digits;
 }
 
@@ -355,18 +488,29 @@ export function clientAddress(channel: SendChannel, to: string): string {
  * as it was. Email attaches the PDF. WhatsApp gives back a click-to-chat link with a private, expiring link to the
  * PDF, which the salesperson sends from WhatsApp. Who it went to is audited.
  */
-export async function sendProposalToClient(actor: Actor, id: string, input: { channel: SendChannel; to: string; version: number }, now: Date = new Date()) {
+export async function sendProposalToClient(
+  actor: Actor,
+  id: string,
+  input: { channel: SendChannel; to: string; version: number },
+  now: Date = new Date(),
+) {
   const ctx = { action: "proposal.send_to_client", entityType: ENTITY, entityId: id };
   await requireHuman(actor, ctx);
   await requireArea(actor, "crm", "full", ctx);
   const found = await prisma.proposal.findFirst({ where: { id, AND: proposalScope(actor) }, select: { status: true } });
   if (!found) throw new NotFoundError("Proposal not found.");
-  if (!["draft", "sent", "viewed", "accepted"].includes(found.status)) throw new ValidationError("This proposal was replaced, rejected or has expired — send the latest one.");
+  if (!["draft", "sent", "viewed", "accepted"].includes(found.status))
+    throw new ValidationError("This proposal was replaced, rejected or has expired — send the latest one.");
   const to = clientAddress(input.channel, input.to);
   const sentNow = found.status === "draft";
   if (sentNow) await sendProposal(actor, id, input.version, now);
-  const p = await prisma.proposal.findUniqueOrThrow({ where: { id }, include: { opportunity: { include: { company: { select: { name: true } } } } } });
-  const contact = p.decisionMakerContactId ? await prisma.contact.findUnique({ where: { id: p.decisionMakerContactId }, select: { name: true } }) : null;
+  const p = await prisma.proposal.findUniqueOrThrow({
+    where: { id },
+    include: { opportunity: { include: { company: { select: { name: true } } } } },
+  });
+  const contact = p.decisionMakerContactId
+    ? await prisma.contact.findUnique({ where: { id: p.decisionMakerContactId }, select: { name: true } })
+    : null;
   const dear = contact?.name ?? p.opportunity.company.name;
   const until = p.validUntil.toISOString().slice(0, 10);
   let waUrl: string | null = null;
@@ -384,44 +528,84 @@ BIZmaster Solutions | More Scale. Less Complexity.`,
     });
   } else {
     const { token, expires } = shareToken(p.fileId!, now);
-    waUrl = whatsappLink(to, `Dear ${dear}, please find our proposal ${p.number} from BIZmaster Solutions here: ${shareUrl(token)} (the link works until ${expires.toISOString().slice(0, 10)}).`);
+    waUrl = whatsappLink(
+      to,
+      `Dear ${dear}, please find our proposal ${p.number} from BIZmaster Solutions here: ${shareUrl(token)} (the link works until ${expires.toISOString().slice(0, 10)}).`,
+    );
   }
-  await writeAudit(prisma, { actor, action: `proposal.send_${input.channel}`, entityType: ENTITY, entityId: id, after: { to, markedSent: sentNow } });
+  await writeAudit(prisma, {
+    actor,
+    action: `proposal.send_${input.channel}`,
+    entityType: ENTITY,
+    entityId: id,
+    after: { to, markedSent: sentNow },
+  });
   return { channel: input.channel, to, waUrl, sentNow };
 }
 
-export async function decideProposal(actor: Actor, id: string, outcome: "accepted" | "rejected", version: number, now: Date = new Date()) {
+export async function decideProposal(
+  actor: Actor,
+  id: string,
+  outcome: "accepted" | "rejected",
+  version: number,
+  now: Date = new Date(),
+) {
   const p = await prisma.proposal.findUnique({ where: { id } });
   if (!p) throw new NotFoundError("Proposal not found.");
   await editableOpportunity(actor, p.opportunityId);
-  if (p.status !== "sent" && p.status !== "viewed") throw new ValidationError("Only a sent proposal can be accepted or rejected.");
+  if (p.status !== "sent" && p.status !== "viewed")
+    throw new ValidationError("Only a sent proposal can be accepted or rejected.");
   return prisma.$transaction(async (tx) => {
-    const res = await tx.proposal.updateMany({ where: { id, version }, data: { status: outcome, decidedAt: now, nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+    const res = await tx.proposal.updateMany({
+      where: { id, version },
+      data: { status: outcome, decidedAt: now, nextAction: null, nextActionDueAt: null, version: { increment: 1 } },
+    });
     if (res.count === 0) throw new ConflictError();
     await closeTasksFor(tx, ENTITY, id, "done", now);
     await writeAudit(tx, { actor, action: `proposal.${outcome}`, entityType: ENTITY, entityId: id });
-    await emitEvent(tx, { type: "proposal.decided", entityType: ENTITY, entityId: id, actor, payload: { outcome, opportunityId: p.opportunityId } });
+    await emitEvent(tx, {
+      type: "proposal.decided",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { outcome, opportunityId: p.opportunityId },
+    });
   });
 }
 
 export async function listProposals(actor: Actor, filter: { status?: ProposalStatus; q?: string } = {}) {
   await requireArea(actor, "crm", "full", { action: "proposal.list", entityType: ENTITY });
   const q = filter.q?.trim();
-  return prisma.proposal.findMany({
-    where: {
-      AND: proposalScope(actor),
-      ...(filter.status ? { status: filter.status } : { status: { not: "superseded" } }),
-      ...(q ? { OR: [{ number: { contains: q } }, { opportunity: { company: { name: { contains: q, mode: "insensitive" } } } }] } : {}),
-    },
-    include: { opportunity: { select: { id: true, title: true, company: { select: { name: true } } } }, owner: { select: { name: true } } },
-    orderBy: [{ createdAt: "desc" }],
-    take: 300,
-  }).then(async (rows) => {
-    // E-92: each row's place among the revisions of its number ("New proposal 2").
-    const all = await prisma.proposal.findMany({ where: { number: { in: [...new Set(rows.map((r) => r.number))] } }, select: { id: true, number: true, revisionMajor: true, revisionMinor: true } });
-    const seq = proposalSeqs(all);
-    return rows.map((r) => ({ ...r, seq: seq.get(r.id) ?? 1 }));
-  });
+  return prisma.proposal
+    .findMany({
+      where: {
+        AND: proposalScope(actor),
+        ...(filter.status ? { status: filter.status } : { status: { not: "superseded" } }),
+        ...(q
+          ? {
+              OR: [
+                { number: { contains: q } },
+                { opportunity: { company: { name: { contains: q, mode: "insensitive" } } } },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        opportunity: { select: { id: true, title: true, company: { select: { name: true } } } },
+        owner: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: "desc" }],
+      take: 300,
+    })
+    .then(async (rows) => {
+      // E-92: each row's place among the revisions of its number ("New proposal 2").
+      const all = await prisma.proposal.findMany({
+        where: { number: { in: [...new Set(rows.map((r) => r.number))] } },
+        select: { id: true, number: true, revisionMajor: true, revisionMinor: true },
+      });
+      const seq = proposalSeqs(all);
+      return rows.map((r) => ({ ...r, seq: seq.get(r.id) ?? 1 }));
+    });
 }
 
 export async function getProposal(actor: Actor, id: string) {
@@ -435,28 +619,43 @@ export async function getProposal(actor: Actor, id: string) {
     },
   });
   if (!p) throw new NotFoundError("Proposal not found.");
-  const versions = await prisma.proposal.findMany({ where: { number: p.number }, select: { id: true, revision: true, status: true, amount: true, currency: true }, orderBy: [{ revisionMajor: "asc" }, { revisionMinor: "asc" }] });
+  const versions = await prisma.proposal.findMany({
+    where: { number: p.number },
+    select: { id: true, revision: true, status: true, amount: true, currency: true },
+    orderBy: [{ revisionMajor: "asc" }, { revisionMinor: "asc" }],
+  });
   const rules = await getSetting(prisma, "crm.rules");
-  const approval = p.approvalRequestId ? await prisma.approvalRequest.findUnique({ where: { id: p.approvalRequestId } }) : null;
+  const approval = p.approvalRequestId
+    ? await prisma.approvalRequest.findUnique({ where: { id: p.approvalRequestId } })
+    : null;
   return { proposal: p, versions, rules, approval };
 }
 
 // ─── Jobs (AUT-3, AUT-15) ────────────────────────────────────────────────────
 
 /** CRM-S5 follow-up after 3 working days, +2 escalate; CRM-S6 expiry. */
-export async function runProposalJobs(now: Date = new Date(), opts: { followUps?: boolean; expiry?: boolean } = {}): Promise<{ followUps: number; escalated: number; expired: number }> {
+export async function runProposalJobs(
+  now: Date = new Date(),
+  opts: { followUps?: boolean; expiry?: boolean } = {},
+): Promise<{ followUps: number; escalated: number; expired: number }> {
   const doFollowUps = opts.followUps ?? true;
   const doExpiry = opts.expiry ?? true;
   const [cal, rules] = await Promise.all([loadCalendar(), getSetting(prisma, "crm.rules")]);
   const todayKey = toDateKey(now, TIME_ZONE);
-  const sent = await prisma.proposal.findMany({ where: { status: { in: ["sent", "viewed"] } }, include: { opportunity: { select: { title: true, ownerId: true } } } });
+  const sent = await prisma.proposal.findMany({
+    where: { status: { in: ["sent", "viewed"] } },
+    include: { opportunity: { select: { title: true, ownerId: true } } },
+  });
   const report = { followUps: 0, escalated: 0, expired: 0 };
   const sys = systemActor("crm.proposals");
   for (const p of sent) {
     await prisma.$transaction(async (tx) => {
       if (p.validUntil.toISOString().slice(0, 10) < todayKey) {
         if (!doExpiry) return;
-        await tx.proposal.update({ where: { id: p.id }, data: { status: "expired", nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+        await tx.proposal.update({
+          where: { id: p.id },
+          data: { status: "expired", nextAction: null, nextActionDueAt: null, version: { increment: 1 } },
+        });
         await createSystemTask(tx, {
           sourceKey: `proposal:${p.id}:expired`,
           source: "crm",
@@ -473,7 +672,9 @@ export async function runProposalJobs(now: Date = new Date(), opts: { followUps?
         return;
       }
       if (!doFollowUps || !p.sentAt || !p.followUpDueAt || now < p.followUpDueAt) return;
-      const followedUp = await tx.activity.count({ where: { opportunityId: p.opportunityId, occurredAt: { gt: p.sentAt }, type: { not: "note" } } });
+      const followedUp = await tx.activity.count({
+        where: { opportunityId: p.opportunityId, occurredAt: { gt: p.sentAt }, type: { not: "note" } },
+      });
       if (followedUp) return;
       const task = await createSystemTask(tx, {
         sourceKey: `proposal:${p.id}:follow-up`,
@@ -490,9 +691,23 @@ export async function runProposalJobs(now: Date = new Date(), opts: { followUps?
       const escalateAt = addWorkingDays(p.followUpDueAt, rules.proposalEscalateAfterWorkingDays, cal);
       if (now >= escalateAt && !p.followUpEscalatedAt) {
         await tx.proposal.update({ where: { id: p.id }, data: { followUpEscalatedAt: now } });
-        const owners = await tx.user.findMany({ where: { status: "active", roles: { some: { role: { key: "owner" } } } }, select: { id: true } });
+        const owners = await tx.user.findMany({
+          where: { status: "active", roles: { some: { role: { key: "owner" } } } },
+          select: { id: true },
+        });
         for (const o of owners) {
-          await notify(tx, { userId: o.id, type: "task.escalated", title: "Proposal not followed up", body: `${p.number} v${p.revision} — ${p.opportunity.title}: no response or follow-up in ${rules.proposalFollowUpWorkingDays + rules.proposalEscalateAfterWorkingDays} working days.`, link: `/crm/proposals/${p.id}`, priority: "high" }, now);
+          await notify(
+            tx,
+            {
+              userId: o.id,
+              type: "task.escalated",
+              title: "Proposal not followed up",
+              body: `${p.number} v${p.revision} — ${p.opportunity.title}: no response or follow-up in ${rules.proposalFollowUpWorkingDays + rules.proposalEscalateAfterWorkingDays} working days.`,
+              link: `/crm/proposals/${p.id}`,
+              priority: "high",
+            },
+            now,
+          );
         }
         report.escalated++;
       }

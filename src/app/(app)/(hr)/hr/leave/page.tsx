@@ -20,18 +20,32 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   const actor = await requirePage("app", "hr.leave");
   const sp = await searchParams;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : toDateKey(new Date(), TIME_ZONE).slice(0, 7);
-  const [o, options] = await Promise.all([leaveOverview(actor, month), actor.access.hr === "full" ? employeeOptions(actor) : Promise.resolve(null)]);
+  const [o, options] = await Promise.all([
+    leaveOverview(actor, month),
+    actor.access.hr === "full" ? employeeOptions(actor) : Promise.resolve(null),
+  ]);
   const { route } = getRoute("hr.leave");
   const types = o.types.map((t) => ({ id: t.id, name: `${t.name}${t.paid ? "" : " (unpaid)"}` }));
 
   return (
     <>
-      <PageHeader eyebrow="People · Ch.07" title={route.label} description={route.purpose} icon="calendar-days" accent="hr" />
+      <PageHeader
+        eyebrow="People · Ch.07"
+        title={route.label}
+        description={route.purpose}
+        icon="calendar-days"
+        accent="hr"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
-        {!o.own && !options && <Callout tone="info">You don&apos;t have an employee record yet — HR links it to your account.</Callout>}
+        {!o.own && !options && (
+          <Callout tone="info">You don&apos;t have an employee record yet — HR links it to your account.</Callout>
+        )}
         {(o.own || options) && (
           <Card>
-            <CardHeader title="Request leave" description="Weekends and holidays don't count; overlapping requests are refused; over the balance only as no-pay (HR-S3)" />
+            <CardHeader
+              title="Request leave"
+              description="Weekends and holidays don't count; overlapping requests are refused; over the balance only as no-pay (HR-S3)"
+            />
             <LeaveRequestForm types={types} employees={options?.employees} />
           </Card>
         )}
@@ -53,8 +67,10 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
               {o.toApprove.map((r) => (
                 <li key={r.id} className="flex flex-col gap-2 border-l-2 border-border pl-3 text-sm">
                   <span>
-                    <span className="font-medium">{r.employee.fullName}</span> · {r.leaveType.name} {formatDate(r.startDate, "UTC")}
-                    {r.endDate.getTime() !== r.startDate.getTime() ? ` → ${formatDate(r.endDate, "UTC")}` : ""} · {r.days.toString()} day(s)
+                    <span className="font-medium">{r.employee.fullName}</span> · {r.leaveType.name}{" "}
+                    {formatDate(r.startDate, "UTC")}
+                    {r.endDate.getTime() !== r.startDate.getTime() ? ` → ${formatDate(r.endDate, "UTC")}` : ""} ·{" "}
+                    {r.days.toString()} day(s)
                     {r.noPay ? " · no-pay" : ""}
                     {r.reason ? ` · ${r.reason}` : ""}
                   </span>
@@ -75,7 +91,8 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
                   <li key={r.id} className="flex flex-wrap items-center justify-between gap-2">
                     <span>
                       {r.leaveType.name} {formatDate(r.startDate, "UTC")}
-                      {r.endDate.getTime() !== r.startDate.getTime() ? ` → ${formatDate(r.endDate, "UTC")}` : ""} · {r.days.toString()} d{r.noPay ? " · no-pay" : ""}
+                      {r.endDate.getTime() !== r.startDate.getTime() ? ` → ${formatDate(r.endDate, "UTC")}` : ""} ·{" "}
+                      {r.days.toString()} d{r.noPay ? " · no-pay" : ""}
                       {r.decisionNote && <span className="block text-xs text-muted-foreground">{r.decisionNote}</span>}
                     </span>
                     <span className="flex items-center gap-2">
@@ -90,19 +107,30 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
           <Card>
             <CardHeader title={`Team calendar — ${month}`} description="Approved leave" />
             <form method="get" className="mb-3 flex items-end gap-2" aria-label="Choose month">
-              <input type="month" name="month" defaultValue={month} aria-label="Month" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
+              <input
+                type="month"
+                name="month"
+                defaultValue={month}
+                aria-label="Month"
+                className="rounded-xl border border-border bg-background px-3 py-2 text-sm"
+              />
               <button type="submit" className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted">
                 Show
               </button>
             </form>
             {o.calendar.length === 0 ? (
-              <EmptyState icon="calendar-days" title="Nobody is on leave this month." nextAction="Approved leave shows here." />
+              <EmptyState
+                icon="calendar-days"
+                title="Nobody is on leave this month."
+                nextAction="Approved leave shows here."
+              />
             ) : (
               <ul className="flex flex-col gap-1 text-sm">
                 {o.calendar.map((r) => (
                   <li key={r.id}>
                     {formatDate(r.startDate, "UTC")}
-                    {r.endDate.getTime() !== r.startDate.getTime() ? ` → ${formatDate(r.endDate, "UTC")}` : ""} · {r.employee.fullName} <span className="text-xs text-muted-foreground">{r.leaveType.name}</span>
+                    {r.endDate.getTime() !== r.startDate.getTime() ? ` → ${formatDate(r.endDate, "UTC")}` : ""} ·{" "}
+                    {r.employee.fullName} <span className="text-xs text-muted-foreground">{r.leaveType.name}</span>
                   </li>
                 ))}
               </ul>

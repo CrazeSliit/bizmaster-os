@@ -22,9 +22,21 @@ export async function documentScope(user: UserActor): Promise<Prisma.DocumentLin
     prisma.opportunity.findMany({ where: opportunityScope(user), ...id }),
     prisma.proposal.findMany({ where: proposalScope(user), ...id }),
     prisma.deal.findMany({ where: { opportunity: opportunityScope(user) }, ...id }),
-    prisma.project.findMany({ where: { OR: [{ deal: { opportunity: opportunityScope(user) } }, { client: { accountManagerId: { in: people } } }, { members: { some: { userId: user.userId } } }] }, ...id }),
+    prisma.project.findMany({
+      where: {
+        OR: [
+          { deal: { opportunity: opportunityScope(user) } },
+          { client: { accountManagerId: { in: people } } },
+          { members: { some: { userId: user.userId } } },
+        ],
+      },
+      ...id,
+    }),
   ]);
-  const linked = (linkedEntityType: string, rows: { id: string }[]) => ({ linkedEntityType, linkedEntityId: { in: rows.map((r) => r.id) } });
+  const linked = (linkedEntityType: string, rows: { id: string }[]) => ({
+    linkedEntityType,
+    linkedEntityId: { in: rows.map((r) => r.id) },
+  });
   return {
     OR: [
       { ownerId: { in: people } },

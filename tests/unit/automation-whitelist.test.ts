@@ -5,7 +5,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ALLOWED_ACTIONS, FORBIDDEN_PATTERNS, ForbiddenAutomationActionError, assertWhitelisted } from "@/server/automation/actions";
+import {
+  ALLOWED_ACTIONS,
+  FORBIDDEN_PATTERNS,
+  ForbiddenAutomationActionError,
+  assertWhitelisted,
+} from "@/server/automation/actions";
 import { RULES } from "@/server/automation/registry";
 import { AUTOMATION_RULES } from "../../prisma/seed-modules";
 import { JOBS } from "@/jobs/schedule";
@@ -30,7 +35,14 @@ describe("AUT-E6 automation whitelist", () => {
   });
 
   it("refuses any rule that declares a human-only action", () => {
-    for (const a of ["record_payment", "approve", "change_salary", "accept_contract", "apply_discount_exception", "issue_refund"]) {
+    for (const a of [
+      "record_payment",
+      "approve",
+      "change_salary",
+      "accept_contract",
+      "apply_discount_exception",
+      "issue_refund",
+    ]) {
       expect(() => assertWhitelisted("AUT-X", [a])).toThrow(ForbiddenAutomationActionError);
     }
   });
@@ -41,7 +53,8 @@ describe("AUT-E6 automation whitelist", () => {
         const path = resolve(process.cwd(), file);
         expect(existsSync(path), `${r.key}: ${file}`).toBe(true);
         const body = calls(readFileSync(path, "utf8"));
-        for (const pattern of FORBIDDEN_PATTERNS) expect(pattern.test(body), `${r.key} ${file} matches ${pattern}`).toBe(false);
+        for (const pattern of FORBIDDEN_PATTERNS)
+          expect(pattern.test(body), `${r.key} ${file} matches ${pattern}`).toBe(false);
       }
     }
   });

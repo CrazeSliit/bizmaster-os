@@ -36,7 +36,11 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const [rows, users, units, sources] = await Promise.all([
     listOpportunities(actor, sp),
     crmOwnerOptions(actor),
-    prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
+    prisma.businessUnit.findMany({
+      where: { active: true },
+      select: { id: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
     prisma.leadSource.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
   ]);
   const { route } = getRoute("crm.pipeline");
@@ -82,11 +86,23 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <KpiTile label="Open projects" value={rows.length} href="/crm/opportunities" accent="crm" />
             <KpiTile label="Pipeline value (LKR)" value={formatMoney(value.unweighted)} accent="crm" />
-            <KpiTile label="Weighted value (LKR)" value={formatMoney(value.weighted)} hint="Value × stage probability" accent="crm" />
-            <KpiTile label="Missing next action / due" value={rows.filter((r) => !r.nextAction || !r.nextActionDueAt).length} hint="Target 0 (CRM-S15)" alert={rows.some((r) => !r.nextAction || !r.nextActionDueAt)} />
+            <KpiTile
+              label="Weighted value (LKR)"
+              value={formatMoney(value.weighted)}
+              hint="Value × stage probability"
+              accent="crm"
+            />
+            <KpiTile
+              label="Missing next action / due"
+              value={rows.filter((r) => !r.nextAction || !r.nextActionDueAt).length}
+              hint="Target 0 (CRM-S15)"
+              alert={rows.some((r) => !r.nextAction || !r.nextActionDueAt)}
+            />
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">You see won deals only (for onboarding and billing) — the open pipeline is for Sales and the Owner.</p>
+          <p className="text-sm text-muted-foreground">
+            You see won deals only (for onboarding and billing) — the open pipeline is for Sales and the Owner.
+          </p>
         )}
         <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Filter the pipeline">
           <Field label="Owner" htmlFor="f-owner" className="w-44">
@@ -132,11 +148,18 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         {rows.length === 0 ? (
           <EmptyState icon="kanban" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : full ? (
-          <Kanban columns={BOARD_STAGES.map((s) => ({ stage: s, label: STAGE_LABELS[s] }))} cards={cards} canEdit={full} />
+          <Kanban
+            columns={BOARD_STAGES.map((s) => ({ stage: s, label: STAGE_LABELS[s] }))}
+            cards={cards}
+            canEdit={full}
+          />
         ) : (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {cards.map((c) => (
-              <li key={c.id} className="rounded-lg border border-l-4 border-border border-l-module-crm bg-card p-4 text-sm">
+              <li
+                key={c.id}
+                className="rounded-lg border border-l-4 border-border border-l-module-crm bg-card p-4 text-sm"
+              >
                 <Link href={`/crm/opportunities/${c.id}`} className="font-medium hover:underline">
                   {c.company}
                 </Link>

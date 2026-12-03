@@ -19,7 +19,13 @@ import {
   signOffScope,
   workload,
 } from "@/server/services/ops/projects";
-import { clientLifecycle, completeHealthCheck, createUpsellFromHealthCheck, getClient, toggleOnboardingItem } from "@/server/services/ops/clients";
+import {
+  clientLifecycle,
+  completeHealthCheck,
+  createUpsellFromHealthCheck,
+  getClient,
+  toggleOnboardingItem,
+} from "@/server/services/ops/clients";
 import { createTicket, runSlaChecks, updateTicket } from "@/server/services/ops/support";
 import { actorFor, resetDb, userWithActor } from "./helpers";
 
@@ -38,15 +44,37 @@ async function team(now = new Date()) {
 
 let seq = 0;
 /** A won deal (as markWon leaves it) + its deal.won event, dispatched. */
-async function winDeal(ownerId: string, opts: { companyId?: string; terms?: "50_50" | "100_advance"; recurring?: boolean } = {}) {
+async function winDeal(
+  ownerId: string,
+  opts: { companyId?: string; terms?: "50_50" | "100_advance"; recurring?: boolean } = {},
+) {
   seq++;
-  const company = opts.companyId ? await prisma.company.findUniqueOrThrow({ where: { id: opts.companyId } }) : await prisma.company.create({ data: { name: `Kandy Motors ${seq}`, normalizedName: `kandy motors ${seq}` } });
-  await prisma.contact.create({ data: { companyId: company.id, name: "Sunil", email: `sunil${seq}@kandymotors.lk`, isDecisionMaker: true } });
+  const company = opts.companyId
+    ? await prisma.company.findUniqueOrThrow({ where: { id: opts.companyId } })
+    : await prisma.company.create({ data: { name: `Kandy Motors ${seq}`, normalizedName: `kandy motors ${seq}` } });
+  await prisma.contact.create({
+    data: { companyId: company.id, name: "Sunil", email: `sunil${seq}@kandymotors.lk`, isDecisionMaker: true },
+  });
   const website = await prisma.serviceCatalogItem.findUniqueOrThrow({ where: { key: "website" } });
   const hosting = await prisma.serviceCatalogItem.findUniqueOrThrow({ where: { key: "hosting_annual" } });
-  const opp = await prisma.opportunity.create({ data: { number: `OPP-2026-${String(seq).padStart(4, "0")}`, companyId: company.id, title: "New website", ownerId, stage: "WON", closedAt: new Date() } });
+  const opp = await prisma.opportunity.create({
+    data: {
+      number: `OPP-2026-${String(seq).padStart(4, "0")}`,
+      companyId: company.id,
+      title: "New website",
+      ownerId,
+      stage: "WON",
+      closedAt: new Date(),
+    },
+  });
   const terms = opts.terms ?? "50_50";
-  const schedule = terms === "50_50" ? [{ label: "50% advance", pct: 50, trigger: "on_signing" }, { label: "50% on go-live", pct: 50, trigger: "on_golive" }] : [{ label: "100% advance", pct: 100, trigger: "on_signing" }];
+  const schedule =
+    terms === "50_50"
+      ? [
+          { label: "50% advance", pct: 50, trigger: "on_signing" },
+          { label: "50% on go-live", pct: 50, trigger: "on_golive" },
+        ]
+      : [{ label: "100% advance", pct: 100, trigger: "on_signing" }];
   const deal = await prisma.deal.create({
     data: {
       number: `DEAL-2026-${String(seq).padStart(4, "0")}`,
@@ -59,13 +87,40 @@ async function winDeal(ownerId: string, opts: { companyId?: string; terms?: "50_
       wonAt: new Date(),
       lines: {
         create: [
-          { catalogItemId: website.id, description: "Business website", quantity: "1", unitPrice: "300000", lineTotal: "300000" },
-          ...(opts.recurring ? [{ catalogItemId: hosting.id, description: "Hosting (annual)", quantity: "1", unitPrice: "25000", lineTotal: "25000", isRecurring: true, recurringKind: "hosting" as const, billingCycle: "annual" as const }] : []),
+          {
+            catalogItemId: website.id,
+            description: "Business website",
+            quantity: "1",
+            unitPrice: "300000",
+            lineTotal: "300000",
+          },
+          ...(opts.recurring
+            ? [
+                {
+                  catalogItemId: hosting.id,
+                  description: "Hosting (annual)",
+                  quantity: "1",
+                  unitPrice: "25000",
+                  lineTotal: "25000",
+                  isRecurring: true,
+                  recurringKind: "hosting" as const,
+                  billingCycle: "annual" as const,
+                },
+              ]
+            : []),
         ],
       },
     },
   });
-  await prisma.$transaction((tx) => emitEvent(tx, { type: "deal.won", entityType: "Deal", entityId: deal.id, actor: null, payload: { companyId: company.id } }));
+  await prisma.$transaction((tx) =>
+    emitEvent(tx, {
+      type: "deal.won",
+      entityType: "Deal",
+      entityId: deal.id,
+      actor: null,
+      payload: { companyId: company.id },
+    }),
+  );
   await dispatchPendingEvents({ now: new Date(Date.now() + 1000) });
   const project = await prisma.project.findFirstOrThrow({ where: { dealId: deal.id }, include: { milestones: true } });
   return { company, deal, project };
@@ -79,8 +134,16 @@ describe("OPS-S1 deal won (50/50) → onboarding in one go", () => {
     expect(client.status).toBe("onboarding");
     expect(client.accountManagerId).toBe(sales.user.id);
     expect((await prisma.company.findUniqueOrThrow({ where: { id: company.id } })).isClient).toBe(true);
-    const folders = await prisma.documentLink.findMany({ where: { linkedEntityId: company.id, docType: "folder" }, orderBy: { title: "asc" } });
-    expect(folders.map((f) => f.title)).toEqual([`05 Clients/${company.name}`, `05 Clients/${company.name}/Approvals`, `05 Clients/${company.name}/Contracts`, `05 Clients/${company.name}/Service history`]);
+    const folders = await prisma.documentLink.findMany({
+      where: { linkedEntityId: company.id, docType: "folder" },
+      orderBy: { title: "asc" },
+    });
+    expect(folders.map((f) => f.title)).toEqual([
+      `05 Clients/${company.name}`,
+      `05 Clients/${company.name}/Approvals`,
+      `05 Clients/${company.name}/Contracts`,
+      `05 Clients/${company.name}/Service history`,
+    ]);
     expect(folders.every((f) => f.syncStatus === "queued")).toBe(true);
     expect(project.stage).toBe("planning");
     expect(project.milestones.length).toBeGreaterThanOrEqual(3);
@@ -96,7 +159,9 @@ describe("OPS-S1 deal won (50/50) → onboarding in one go", () => {
     expect(renewal).toMatchObject({ ownership: "client_billable", status: "draft", kind: "hosting" });
     const draft = await prisma.emailDraft.findFirstOrThrow({ where: { relatedEntityId: client.id } });
     expect(draft.status).toBe("draft");
-    expect((await prisma.onboardingChecklistItem.findMany({ where: { clientId: client.id } })).map((i) => i.key)).toEqual(["welcome", "requirements", "access", "kickoff"]);
+    expect(
+      (await prisma.onboardingChecklistItem.findMany({ where: { clientId: client.id } })).map((i) => i.key),
+    ).toEqual(["welcome", "requirements", "access", "kickoff"]);
   });
 
   it("OPS-S2 a second deal for an existing client adds a project only", async () => {
@@ -104,7 +169,11 @@ describe("OPS-S1 deal won (50/50) → onboarding in one go", () => {
     const first = await winDeal(sales.user.id);
     await winDeal(sales.user.id, { companyId: first.company.id, terms: "100_advance" });
     expect(await prisma.client.count({ where: { companyId: first.company.id } })).toBe(1);
-    expect(await prisma.documentLink.count({ where: { linkedEntityId: first.company.id, docType: "folder", title: `05 Clients/${first.company.name}` } })).toBe(1);
+    expect(
+      await prisma.documentLink.count({
+        where: { linkedEntityId: first.company.id, docType: "folder", title: `05 Clients/${first.company.name}` },
+      }),
+    ).toBe(1);
     expect(await prisma.project.count({ where: { client: { companyId: first.company.id } } })).toBe(2);
   });
 });
@@ -113,8 +182,12 @@ describe("OPS-S3 / OPS-S4 / OPS-S5 definitions of done", () => {
   it("blocks each stage until its definition of done; go-live lists the missing handover items; acceptance readies the invoice", async () => {
     const { sales, ops } = await team();
     const { project, deal } = await winDeal(sales.user.id);
-    await expect(moveProjectStage(ops.actor, project.id, "execution", project.version)).rejects.toBeInstanceOf(DefinitionOfDoneError);
-    await expect(moveProjectStage(ops.actor, project.id, "go_live", project.version)).rejects.toThrow(/one stage at a time/);
+    await expect(moveProjectStage(ops.actor, project.id, "execution", project.version)).rejects.toBeInstanceOf(
+      DefinitionOfDoneError,
+    );
+    await expect(moveProjectStage(ops.actor, project.id, "go_live", project.version)).rejects.toThrow(
+      /one stage at a time/,
+    );
     await signOffScope(ops.actor, project.id, { signedOn: "2026-11-27", signer: "Sunil Perera", file: PDF });
     let p = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
     p = await moveProjectStage(ops.actor, project.id, "execution", p.version);
@@ -128,16 +201,30 @@ describe("OPS-S3 / OPS-S4 / OPS-S5 definitions of done", () => {
       throw new Error("expected a block");
     } catch (e) {
       expect(e).toBeInstanceOf(DefinitionOfDoneError);
-      expect((e as DefinitionOfDoneError).missing[0]).toContain("documentation, training notes, support contacts, credential references, renewal date");
+      expect((e as DefinitionOfDoneError).missing[0]).toContain(
+        "documentation, training notes, support contacts, credential references, renewal date",
+      );
     }
-    await expect(saveHandover(ops.actor, project.id, { credentialReferences: [{ system: "cPanel", vaultReference: "password: hunter2" }] })).rejects.toThrow(/vault/);
-    const h = await saveHandover(ops.actor, project.id, { documentationUrl: "https://docs.example.com/site", trainingNotesUrl: "https://docs.example.com/training", supportContacts: "support@bizmastersolutions.lk", credentialReferences: [{ system: "cPanel", vaultReference: "1Password › Clients › Kandy Motors › cPanel" }], renewalDate: "2027-11-28" });
+    await expect(
+      saveHandover(ops.actor, project.id, {
+        credentialReferences: [{ system: "cPanel", vaultReference: "password: hunter2" }],
+      }),
+    ).rejects.toThrow(/vault/);
+    const h = await saveHandover(ops.actor, project.id, {
+      documentationUrl: "https://docs.example.com/site",
+      trainingNotesUrl: "https://docs.example.com/training",
+      supportContacts: "support@bizmastersolutions.lk",
+      credentialReferences: [{ system: "cPanel", vaultReference: "1Password › Clients › Kandy Motors › cPanel" }],
+      renewalDate: "2027-11-28",
+    });
     expect(h.missing).toEqual([]);
     p = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
     p = await moveProjectStage(ops.actor, project.id, "support", p.version);
     expect(p.stage).toBe("support");
     // OPS-S5
-    const goLiveInvoice = await prisma.invoice.findFirstOrThrow({ where: { dealId: deal.id, scheduleLabel: "50% on go-live" } });
+    const goLiveInvoice = await prisma.invoice.findFirstOrThrow({
+      where: { dealId: deal.id, scheduleLabel: "50% on go-live" },
+    });
     expect(goLiveInvoice.status).toBe("ready");
     const client = await prisma.client.findUniqueOrThrow({ where: { id: project.clientId } });
     expect(client.status).toBe("active");
@@ -150,24 +237,38 @@ describe("OPS-S3 / OPS-S4 / OPS-S5 definitions of done", () => {
     const { sales, ops, owner } = await team();
     const { project } = await winDeal(sales.user.id);
     await prisma.project.update({ where: { id: project.id }, data: { stage: "renewal" } });
-    const sop = await prisma.sop.create({ data: { title: "Website delivery", ownerId: owner.user.id, reviewDueAt: new Date("2027-06-01T00:00:00Z") } });
+    const sop = await prisma.sop.create({
+      data: { title: "Website delivery", ownerId: owner.user.id, reviewDueAt: new Date("2027-06-01T00:00:00Z") },
+    });
     let p = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
-    await expect(moveProjectStage(ops.actor, project.id, "closed", p.version)).rejects.toThrow(/renewal decision.*lesson/);
+    await expect(moveProjectStage(ops.actor, project.id, "closed", p.version)).rejects.toThrow(
+      /renewal decision.*lesson/,
+    );
     await recordRenewalDecision(ops.actor, project.id, "renew", "Client renews hosting yearly");
     await addLesson(ops.actor, project.id, "Collect all product photos before the build starts", sop.id);
     p = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
     p = await moveProjectStage(ops.actor, project.id, "closed", p.version);
     expect(p.stage).toBe("closed");
-    expect(await prisma.task.count({ where: { ownerId: owner.user.id, relatedEntityType: "Sop", relatedEntityId: sop.id } })).toBe(1);
+    expect(
+      await prisma.task.count({ where: { ownerId: owner.user.id, relatedEntityType: "Sop", relatedEntityId: sop.id } }),
+    ).toBe(1);
   });
 
   it("issues must be closed or scheduled before leaving support", async () => {
     const { sales, ops } = await team();
     const { project } = await winDeal(sales.user.id);
     await prisma.project.update({ where: { id: project.id }, data: { stage: "support" } });
-    const t = await createTicket(ops.actor, { clientId: project.clientId, projectId: project.id, title: "Contact form broken", description: "Form returns 500" });
+    const t = await createTicket(ops.actor, {
+      clientId: project.clientId,
+      projectId: project.id,
+      title: "Contact form broken",
+      description: "Form returns 500",
+    });
     // Its next step is overdue — neither closed nor scheduled.
-    await prisma.supportTicket.update({ where: { id: t.id }, data: { nextActionDueAt: new Date(Date.now() - 86400_000) } });
+    await prisma.supportTicket.update({
+      where: { id: t.id },
+      data: { nextActionDueAt: new Date(Date.now() - 86400_000) },
+    });
     await confirmIssuesResolved(ops.actor, project.id);
     const p = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
     await expect(moveProjectStage(ops.actor, project.id, "renewal", p.version)).rejects.toThrow(/open ticket/);
@@ -178,14 +279,31 @@ describe("OPS-06 / OPS-S6 / OPS-S7 health checks", () => {
   it("a score ≤ 2 flags the client at risk with a task and the Owner told; upsell notes → one-click opportunity", async () => {
     const { sales, owner } = await team();
     const { project } = await winDeal(sales.user.id);
-    const hc = await prisma.healthCheck.create({ data: { clientId: project.clientId, type: "golive_plus_30", dueAt: new Date("2026-12-28T00:00:00Z"), ownerId: sales.user.id } });
-    await completeHealthCheck(sales.actor, hc.id, { valueScore: 2, satisfactionScore: 2, usageScore: 2, paymentScore: 2, upsellNotes: "Wants a mobile app for customers" });
+    const hc = await prisma.healthCheck.create({
+      data: {
+        clientId: project.clientId,
+        type: "golive_plus_30",
+        dueAt: new Date("2026-12-28T00:00:00Z"),
+        ownerId: sales.user.id,
+      },
+    });
+    await completeHealthCheck(sales.actor, hc.id, {
+      valueScore: 2,
+      satisfactionScore: 2,
+      usageScore: 2,
+      paymentScore: 2,
+      upsellNotes: "Wants a mobile app for customers",
+    });
     const client = await prisma.client.findUniqueOrThrow({ where: { id: project.clientId } });
     expect(client.status).toBe("at_risk");
     expect(client.healthScore?.toString()).toBe("2");
-    expect(await prisma.task.count({ where: { sourceKey: `client:${client.id}:at-risk:${hc.id}`, ownerId: sales.user.id } })).toBe(1);
+    expect(
+      await prisma.task.count({ where: { sourceKey: `client:${client.id}:at-risk:${hc.id}`, ownerId: sales.user.id } }),
+    ).toBe(1);
     expect(await prisma.notification.count({ where: { userId: owner.user.id, title: "Client at risk" } })).toBe(1);
-    expect(await prisma.healthCheck.count({ where: { clientId: client.id, type: "quarterly", completedAt: null } })).toBe(1);
+    expect(
+      await prisma.healthCheck.count({ where: { clientId: client.id, type: "quarterly", completedAt: null } }),
+    ).toBe(1);
     const opp = await createUpsellFromHealthCheck(sales.actor, hc.id);
     expect(opp).toMatchObject({ type: "upsell", stage: "NEW_LEAD", ownerId: sales.user.id });
     await expect(createUpsellFromHealthCheck(sales.actor, hc.id)).rejects.toBeInstanceOf(ValidationError);
@@ -201,7 +319,9 @@ describe("OPS-S8 late milestones", () => {
     expect(await runMilestoneJobs(at("2026-12-02T09:00:00"))).toMatchObject({ reminded: 1, escalated: 0 });
     expect(await runMilestoneJobs(at("2026-12-03T09:00:00"))).toMatchObject({ reminded: 0, escalated: 0 });
     expect(await runMilestoneJobs(at("2026-12-07T09:00:00"))).toMatchObject({ escalated: 1 });
-    expect(await prisma.notification.count({ where: { userId: owner.user.id, title: "Milestone late 3+ working days" } })).toBe(1);
+    expect(
+      await prisma.notification.count({ where: { userId: owner.user.id, title: "Milestone late 3+ working days" } }),
+    ).toBe(1);
   });
 });
 
@@ -210,17 +330,38 @@ describe("OPS-S9 deal cancelled before delivery", () => {
     const { sales, finance } = await team();
     const { deal, project, company } = await winDeal(sales.user.id, { recurring: true });
     const advance = await prisma.invoice.findFirstOrThrow({ where: { dealId: deal.id, scheduleLabel: "50% advance" } });
-    await prisma.invoice.update({ where: { id: advance.id }, data: { status: "sent", number: "INV-2026-0099", issueDate: new Date("2026-11-27T00:00:00Z"), nextAction: "Collect", nextActionDueAt: new Date() } });
-    await expect(cancelDeal(finance.actor, deal.id, "Client changed their mind before kickoff")).rejects.toBeInstanceOf(ForbiddenError);
+    await prisma.invoice.update({
+      where: { id: advance.id },
+      data: {
+        status: "sent",
+        number: "INV-2026-0099",
+        issueDate: new Date("2026-11-27T00:00:00Z"),
+        nextAction: "Collect",
+        nextActionDueAt: new Date(),
+      },
+    });
+    await expect(cancelDeal(finance.actor, deal.id, "Client changed their mind before kickoff")).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
     const r = await cancelDeal(sales.actor, deal.id, "Client changed their mind before kickoff");
     expect(r.voidRequests).toBe(1);
     expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).stage).toBe("cancelled");
-    expect((await prisma.invoice.findFirstOrThrow({ where: { dealId: deal.id, scheduleLabel: "50% on go-live" } })).status).toBe("void");
+    expect(
+      (await prisma.invoice.findFirstOrThrow({ where: { dealId: deal.id, scheduleLabel: "50% on go-live" } })).status,
+    ).toBe("void");
     expect((await prisma.invoice.findUniqueOrThrow({ where: { id: advance.id } })).status).toBe("sent");
-    expect(await prisma.approvalRequest.count({ where: { type: "invoice_void", subjectId: advance.id, status: "pending" } })).toBe(1);
-    expect((await prisma.renewalItem.findFirstOrThrow({ where: { clientCompanyId: company.id } })).status).toBe("cancelled");
-    expect(await prisma.auditLog.count({ where: { action: "deal.cancel", entityId: deal.id, outcome: "success" } })).toBe(1);
-    expect(await prisma.auditLog.count({ where: { action: "deal.cancel", entityId: deal.id, outcome: "denied" } })).toBe(1);
+    expect(
+      await prisma.approvalRequest.count({ where: { type: "invoice_void", subjectId: advance.id, status: "pending" } }),
+    ).toBe(1);
+    expect((await prisma.renewalItem.findFirstOrThrow({ where: { clientCompanyId: company.id } })).status).toBe(
+      "cancelled",
+    );
+    expect(
+      await prisma.auditLog.count({ where: { action: "deal.cancel", entityId: deal.id, outcome: "success" } }),
+    ).toBe(1);
+    expect(
+      await prisma.auditLog.count({ where: { action: "deal.cancel", entityId: deal.id, outcome: "denied" } }),
+    ).toBe(1);
   });
 });
 
@@ -229,14 +370,26 @@ describe("OPS-08 / OPS-S10 support SLAs", () => {
     const { sales, ops, owner } = await team();
     const { project } = await winDeal(sales.user.id);
     const t0 = at("2026-11-30T09:00:00");
-    const t = await createTicket(ops.actor, { clientId: project.clientId, projectId: project.id, title: "Site is down", description: "Homepage returns 502", priority: "urgent" }, t0);
+    const t = await createTicket(
+      ops.actor,
+      {
+        clientId: project.clientId,
+        projectId: project.id,
+        title: "Site is down",
+        description: "Homepage returns 502",
+        priority: "urgent",
+      },
+      t0,
+    );
     expect(t.number).toBe("TKT-2026-0001");
     expect(t.slaDueAt.toISOString()).toBe(at("2026-11-30T13:00:00").toISOString());
     expect(await runSlaChecks(at("2026-11-30T12:00:00"))).toMatchObject({ breached: 0 });
     expect(await runSlaChecks(at("2026-11-30T13:30:00"))).toMatchObject({ breached: 1 });
     expect(await prisma.task.count({ where: { sourceKey: `ticket:${t.id}:breach`, ownerId: project.pmId } })).toBe(1);
     expect(await runSlaChecks(at("2026-12-01T09:00:00"))).toMatchObject({ escalated: 1 });
-    expect(await prisma.notification.count({ where: { userId: owner.user.id, title: "Support ticket still breached" } })).toBe(1);
+    expect(
+      await prisma.notification.count({ where: { userId: owner.user.id, title: "Support ticket still breached" } }),
+    ).toBe(1);
     const latest = await prisma.supportTicket.findUniqueOrThrow({ where: { id: t.id } });
     const resolved = await updateTicket(ops.actor, t.id, { status: "resolved", version: latest.version });
     expect(resolved.resolvedAt).not.toBeNull();
@@ -253,7 +406,9 @@ describe("access, onboarding, lifecycle and workload", () => {
     await prisma.projectMember.create({ data: { projectId: project.id, userId: crew.user.id } });
     const view = await getProject(crew.actor, project.id);
     expect(view.canEdit).toBe(false);
-    await expect(signOffScope(crew.actor, project.id, { signedOn: "2026-11-27", signer: "X Y", file: PDF })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      signOffScope(crew.actor, project.id, { signedOn: "2026-11-27", signer: "X Y", file: PDF }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
     expect((await workload(ops.actor)).rows.length).toBeGreaterThan(0);
     await expect(workload(crew.actor)).rejects.toBeInstanceOf(ForbiddenError);
   });

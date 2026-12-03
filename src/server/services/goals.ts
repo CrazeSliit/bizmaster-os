@@ -41,9 +41,16 @@ export const goalInput = z
     } catch {
       /* reported below */
     }
-    if (!p || p.kind !== v.period) ctx.addIssue({ code: "custom", path: ["periodKey"], message: `Use ${v.period === "month" ? "YYYY-MM" : v.period === "quarter" ? "YYYY-Qn" : "YYYY"}` });
-    if (v.metricKey && !GOAL_METRICS.some((k) => k.key === v.metricKey)) ctx.addIssue({ code: "custom", path: ["metricKey"], message: "Not a goal metric" });
-    if (dec(v.target).lte(0)) ctx.addIssue({ code: "custom", path: ["target"], message: "The target must be above zero" });
+    if (!p || p.kind !== v.period)
+      ctx.addIssue({
+        code: "custom",
+        path: ["periodKey"],
+        message: `Use ${v.period === "month" ? "YYYY-MM" : v.period === "quarter" ? "YYYY-Qn" : "YYYY"}`,
+      });
+    if (v.metricKey && !GOAL_METRICS.some((k) => k.key === v.metricKey))
+      ctx.addIssue({ code: "custom", path: ["metricKey"], message: "Not a goal metric" });
+    if (dec(v.target).lte(0))
+      ctx.addIssue({ code: "custom", path: ["target"], message: "The target must be above zero" });
   });
 export type GoalInput = z.input<typeof goalInput>;
 
@@ -60,7 +67,12 @@ function parse(raw: GoalInput) {
 /** The stored goal's period. periodEnd is the last day (inclusive). */
 export function goalPeriod(g: Pick<Goal, "periodStart" | "period">): Period {
   const start = g.periodStart.toISOString().slice(0, 10);
-  const key = g.period === "month" ? start.slice(0, 7) : g.period === "quarter" ? `${start.slice(0, 4)}-Q${Math.floor((Number(start.slice(5, 7)) - 1) / 3) + 1}` : start.slice(0, 4);
+  const key =
+    g.period === "month"
+      ? start.slice(0, 7)
+      : g.period === "quarter"
+        ? `${start.slice(0, 4)}-Q${Math.floor((Number(start.slice(5, 7)) - 1) / 3) + 1}`
+        : start.slice(0, 4);
   return periodFromKey(key);
 }
 
@@ -76,7 +88,9 @@ async function assertParent(db: Db, parentGoalId: string | undefined, period: Pe
   if (!parent) throw new ValidationError("Parent goal not found.", { parentGoalId: "Not found" });
   const rank = { month: 0, quarter: 1, year: 2 } as const;
   if (rank[parent.period as keyof typeof rank] <= rank[period as keyof typeof rank]) {
-    throw new ValidationError("A parent goal must cover a longer period (e.g. a quarterly goal under an annual one).", { parentGoalId: "Longer period needed" });
+    throw new ValidationError("A parent goal must cover a longer period (e.g. a quarterly goal under an annual one).", {
+      parentGoalId: "Longer period needed",
+    });
   }
 }
 
@@ -103,7 +117,13 @@ export async function createGoal(actor: Actor, raw: GoalInput, now: Date = new D
       },
     });
     await writeAudit(tx, { actor, action: "goal.create", entityType: ENTITY, entityId: g.id, after: g });
-    await emitEvent(tx, { type: "goal.created", entityType: ENTITY, entityId: g.id, actor, payload: { ownerId: g.ownerId, metricKey: g.metricKey } });
+    await emitEvent(tx, {
+      type: "goal.created",
+      entityType: ENTITY,
+      entityId: g.id,
+      actor,
+      payload: { ownerId: g.ownerId, metricKey: g.metricKey },
+    });
     return g;
   });
   if (goal.metricKey) await refreshGoals(now, { ids: [goal.id] });
@@ -112,11 +132,17 @@ export async function createGoal(actor: Actor, raw: GoalInput, now: Date = new D
 
 export const goalUpdate = z.object({
   title: z.string().trim().min(3).max(200).optional(),
-  target: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+  target: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/)
+    .optional(),
   ownerId: z.string().min(1).optional(),
   notes: z.string().trim().max(2000).optional(),
   /** Manual goals only. */
-  actual: z.string().regex(/^-?\d+(\.\d{1,2})?$/).optional(),
+  actual: z
+    .string()
+    .regex(/^-?\d+(\.\d{1,2})?$/)
+    .optional(),
   status: z.enum(["active", "archived"]).optional(),
   version: z.number().int().min(1),
 });
@@ -130,8 +156,10 @@ export async function updateGoal(actor: Actor, id: string, raw: z.input<typeof g
   const input = p.data;
   const before = await prisma.goal.findUnique({ where: { id } });
   if (!before) throw new NotFoundError("Goal not found.");
-  if (input.actual !== undefined && before.metricKey) throw new ValidationError("This goal follows its KPI — the actual updates by itself.");
-  if (input.target !== undefined && dec(input.target).lte(0)) throw new ValidationError("The target must be above zero.", { target: "Above zero" });
+  if (input.actual !== undefined && before.metricKey)
+    throw new ValidationError("This goal follows its KPI — the actual updates by itself.");
+  if (input.target !== undefined && dec(input.target).lte(0))
+    throw new ValidationError("The target must be above zero.", { target: "Above zero" });
   return prisma.$transaction(async (tx) => {
     const res = await tx.goal.updateMany({
       where: { id, version: input.version },
@@ -148,7 +176,13 @@ export async function updateGoal(actor: Actor, id: string, raw: z.input<typeof g
     if (res.count === 0) throw new ConflictError();
     const after = await tx.goal.findUniqueOrThrow({ where: { id } });
     await writeAudit(tx, { actor, action: "goal.update", entityType: ENTITY, entityId: id, before, after });
-    await emitEvent(tx, { type: "goal.updated", entityType: ENTITY, entityId: id, actor, payload: { ownerId: after.ownerId } });
+    await emitEvent(tx, {
+      type: "goal.updated",
+      entityType: ENTITY,
+      entityId: id,
+      actor,
+      payload: { ownerId: after.ownerId },
+    });
     return after;
   });
 }
@@ -162,7 +196,10 @@ export interface GoalProgress {
   label: "Not started" | "On track" | "Behind" | "Achieved" | "Missed" | "Archived";
 }
 
-export function goalProgress(g: Pick<Goal, "actual" | "target" | "status" | "periodStart" | "period">, now: Date = new Date()): GoalProgress {
+export function goalProgress(
+  g: Pick<Goal, "actual" | "target" | "status" | "periodStart" | "period">,
+  now: Date = new Date(),
+): GoalProgress {
   const elapsed = elapsedShare(goalPeriod(g), now);
   const progress = g.actual === null ? null : Number(g.actual.dividedBy(g.target).toFixed(4));
   if (g.status === "archived") return { progress, elapsed, onTrack: null, label: "Archived" };
@@ -174,7 +211,11 @@ export function goalProgress(g: Pick<Goal, "actual" | "target" | "status" | "per
 }
 
 /** Owner sees every goal; limited Mgmt (Admin/Ops, Finance) sees goals assigned to them (11.1 "L = assigned only"). */
-export async function listGoals(actor: Actor, filter: { periodKey?: string; includeArchived?: boolean } = {}, now: Date = new Date()) {
+export async function listGoals(
+  actor: Actor,
+  filter: { periodKey?: string; includeArchived?: boolean } = {},
+  now: Date = new Date(),
+) {
   const user = await requireHuman(actor, { action: "goal.list", entityType: ENTITY });
   await requireArea(actor, "mgmt", "limited", { action: "goal.list", entityType: ENTITY });
   let where: Prisma.GoalWhereInput = filter.includeArchived ? {} : { status: { not: "archived" } };
@@ -189,14 +230,22 @@ export async function listGoals(actor: Actor, filter: { periodKey?: string; incl
     include: { owner: { select: { id: true, name: true } } },
     orderBy: [{ periodStart: "asc" }, { period: "desc" }, { title: "asc" }],
   });
-  return goals.map((g) => ({ ...g, metric: g.metricKey ? KPI_BY_KEY.get(g.metricKey) ?? null : null, ...goalProgress(g, now) }));
+  return goals.map((g) => ({
+    ...g,
+    metric: g.metricKey ? (KPI_BY_KEY.get(g.metricKey) ?? null) : null,
+    ...goalProgress(g, now),
+  }));
 }
 
 /**
  * Recompute `actual` for KPI-linked goals; close goals whose period ended
  * (achieved / missed). Runs nightly and after events that move a metric.
  */
-export async function refreshGoals(now: Date = new Date(), filter: { ids?: string[]; metricKeys?: string[] } = {}, db: Db = prisma): Promise<{ updated: number; closed: number }> {
+export async function refreshGoals(
+  now: Date = new Date(),
+  filter: { ids?: string[]; metricKeys?: string[] } = {},
+  db: Db = prisma,
+): Promise<{ updated: number; closed: number }> {
   const goals = await db.goal.findMany({
     where: {
       status: "active",
@@ -220,17 +269,31 @@ export async function refreshGoals(now: Date = new Date(), filter: { ids?: strin
     if (ended) {
       closed++;
       // Actuals are derived values (like KPI snapshots); closing a goal is a fact worth auditing.
-      await writeAudit(db, { actor: null, action: `goal.${status}`, entityType: ENTITY, entityId: g.id, meta: { actual: value?.toString() ?? null, target: g.target.toString() } });
+      await writeAudit(db, {
+        actor: null,
+        action: `goal.${status}`,
+        entityType: ENTITY,
+        entityId: g.id,
+        meta: { actual: value?.toString() ?? null, target: g.target.toString() },
+      });
     }
   }
   // Manual goals close too, judged on their last recorded actual.
   // periodEnd is a Colombo calendar date: compare with today's Colombo date, not the UTC one.
-  const manual = await db.goal.findMany({ where: { status: "active", metricKey: null, periodEnd: { lt: dateOnly(toDateKey(now, TIME_ZONE)) } } });
+  const manual = await db.goal.findMany({
+    where: { status: "active", metricKey: null, periodEnd: { lt: dateOnly(toDateKey(now, TIME_ZONE)) } },
+  });
   for (const g of manual) {
     if (goalPeriod(g).to > now) continue;
     const status = g.actual !== null && g.actual.gte(g.target) ? "achieved" : "missed";
     await db.goal.update({ where: { id: g.id }, data: { status, version: { increment: 1 } } });
-    await writeAudit(db, { actor: null, action: `goal.${status}`, entityType: ENTITY, entityId: g.id, meta: { actual: g.actual?.toString() ?? null, target: g.target.toString() } });
+    await writeAudit(db, {
+      actor: null,
+      action: `goal.${status}`,
+      entityType: ENTITY,
+      entityId: g.id,
+      meta: { actual: g.actual?.toString() ?? null, target: g.target.toString() },
+    });
     closed++;
   }
   return { updated, closed };

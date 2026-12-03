@@ -2,7 +2,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
-import { acknowledgeSop, addDocument, createSop, folderMap, listDocuments, provisionFolders, reviseSop, runNamingScan, runSopReviews, setSopStatus } from "@/server/services/documents";
+import {
+  acknowledgeSop,
+  addDocument,
+  createSop,
+  folderMap,
+  listDocuments,
+  provisionFolders,
+  reviseSop,
+  runNamingScan,
+  runSopReviews,
+  setSopStatus,
+} from "@/server/services/documents";
 import { readStoredFile } from "@/server/services/files";
 import { resetDb, userWithActor } from "./helpers";
 
@@ -37,7 +48,12 @@ describe("DOC-02 / DOC-S2 naming", () => {
       expect(e).toBeInstanceOf(ValidationError);
       expect((e as ValidationError).fieldErrors?.title).toMatch(/^2026-12-10_\w+_Contract_v1\.0\.pdf$/);
     }
-    const d = await addDocument(actor, { title: "2026-12-10_VendorX_Contract_Signed.pdf", category: 10, docType: "Contract" }, PDF, now);
+    const d = await addDocument(
+      actor,
+      { title: "2026-12-10_VendorX_Contract_Signed.pdf", category: 10, docType: "Contract" },
+      PDF,
+      now,
+    );
     expect(d.syncStatus).toBe("queued");
     expect((await listDocuments(actor, { q: "VendorX" })).length).toBe(1);
   });
@@ -45,7 +61,9 @@ describe("DOC-02 / DOC-S2 naming", () => {
   it("the nightly scan flags names that slipped through and tells the folder owner", async () => {
     const { actor, user } = await userWithActor(["admin_ops"]);
     await provisionFolders(actor);
-    await prisma.documentLink.create({ data: { title: "final_final2.pdf", category: 5, docType: "Other", ownerId: user.id } });
+    await prisma.documentLink.create({
+      data: { title: "final_final2.pdf", category: 5, docType: "Other", ownerId: user.id },
+    });
     expect((await runNamingScan()).flagged).toBe(1);
     expect((await runNamingScan()).flagged).toBe(0);
     expect(await prisma.notification.count({ where: { title: "Files to rename" } })).toBe(1);
@@ -57,8 +75,14 @@ describe("DOC-S6 HR documents stay with HR", () => {
     const { actor: hr } = await userWithActor(["hr"]);
     const { actor: sales } = await userWithActor(["sales"]);
     const { actor: finance } = await userWithActor(["finance"]);
-    const d = await addDocument(hr, { title: "2026-12-01_KasunFernando_Contract_Signed.pdf", category: 3, docType: "Contract" }, PDF);
-    await expect(addDocument(sales, { title: "2026-12-01_Someone_Contract_Signed.pdf", category: 3, docType: "Contract" }, PDF)).rejects.toBeInstanceOf(ForbiddenError);
+    const d = await addDocument(
+      hr,
+      { title: "2026-12-01_KasunFernando_Contract_Signed.pdf", category: 3, docType: "Contract" },
+      PDF,
+    );
+    await expect(
+      addDocument(sales, { title: "2026-12-01_Someone_Contract_Signed.pdf", category: 3, docType: "Contract" }, PDF),
+    ).rejects.toBeInstanceOf(ForbiddenError);
     expect(await listDocuments(sales, {})).toHaveLength(0);
     expect(await listDocuments(sales, { category: 3 })).toHaveLength(0);
     await expect(readStoredFile(sales, d.fileId!)).rejects.toBeInstanceOf(NotFoundError);
@@ -72,20 +96,50 @@ describe("DOC-05 / DOC-S4 SOPs", () => {
   it("reading acknowledgements per version; a passed review date gives the owner a task", async () => {
     const { actor: owner, user } = await userWithActor(["owner"]);
     const { actor: staff, user: staffUser } = await userWithActor(["project_team"]);
-    const emp = await prisma.employee.create({ data: { empNo: "EMP-2026-0001", fullName: "Kasun", jobTitle: "Dev", department: "Delivery", joinDate: new Date("2026-12-01T00:00:00Z"), userId: staffUser.id } });
-    await prisma.task.create({ data: { title: "Read the SOPs", ownerId: staffUser.id, dueAt: new Date(), sourceKey: `employee:${emp.id}:onboarding:sops`, source: "hr" } });
-    const sop = await createSop(owner, { title: "Lead handling", ownerId: user.id, content: "1. Own every lead.", reviewDueAt: "2026-12-05" }, at("2026-12-01T10:00:00"));
+    const emp = await prisma.employee.create({
+      data: {
+        empNo: "EMP-2026-0001",
+        fullName: "Kasun",
+        jobTitle: "Dev",
+        department: "Delivery",
+        joinDate: new Date("2026-12-01T00:00:00Z"),
+        userId: staffUser.id,
+      },
+    });
+    await prisma.task.create({
+      data: {
+        title: "Read the SOPs",
+        ownerId: staffUser.id,
+        dueAt: new Date(),
+        sourceKey: `employee:${emp.id}:onboarding:sops`,
+        source: "hr",
+      },
+    });
+    const sop = await createSop(
+      owner,
+      { title: "Lead handling", ownerId: user.id, content: "1. Own every lead.", reviewDueAt: "2026-12-05" },
+      at("2026-12-01T10:00:00"),
+    );
     await expect(acknowledgeSop(staff, sop.id)).rejects.toBeInstanceOf(NotFoundError);
     await setSopStatus(owner, sop.id, "published");
     expect((await acknowledgeSop(staff, sop.id)).allRead).toBe(true);
-    expect((await prisma.task.findFirstOrThrow({ where: { sourceKey: `employee:${emp.id}:onboarding:sops` } })).status).toBe("done");
+    expect(
+      (await prisma.task.findFirstOrThrow({ where: { sourceKey: `employee:${emp.id}:onboarding:sops` } })).status,
+    ).toBe("done");
     expect((await runSopReviews(at("2026-12-04T07:10:00"))).tasks).toBe(0);
     expect((await runSopReviews(at("2026-12-05T07:10:00"))).tasks).toBe(1);
     expect((await runSopReviews(at("2026-12-06T07:10:00"))).tasks).toBe(0);
     const s = await prisma.sop.findUniqueOrThrow({ where: { id: sop.id } });
-    const v2 = await reviseSop(owner, sop.id, { content: "1. Own every lead.\n2. Call within a day.", kind: "minor", version: s.version }, at("2026-12-06T10:00:00"));
+    const v2 = await reviseSop(
+      owner,
+      sop.id,
+      { content: "1. Own every lead.\n2. Call within a day.", kind: "minor", version: s.version },
+      at("2026-12-06T10:00:00"),
+    );
     expect(v2.revision).toBe("1.1");
     expect(v2.reviewDueAt.toISOString().slice(0, 10)).toBe("2027-12-06");
-    expect(await prisma.task.count({ where: { relatedEntityType: "Sop", relatedEntityId: sop.id, status: "open" } })).toBe(0);
+    expect(
+      await prisma.task.count({ where: { relatedEntityType: "Sop", relatedEntityId: sop.id, status: "open" } }),
+    ).toBe(0);
   });
 });

@@ -25,28 +25,53 @@ const VIEWS = [
   { key: "closed", label: "Resolved / closed" },
 ] as const;
 
-export default async function SupportPage({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; focus?: string; client?: string }> }) {
+export default async function SupportPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; q?: string; focus?: string; client?: string }>;
+}) {
   const actor = await requirePage("app", "ops.support");
   const sp = await searchParams;
   const view = VIEWS.find((v) => v.key === sp.view)?.key ?? "open";
   const now = new Date();
   const [rows, clients, projects, users] = await Promise.all([
     listTickets(actor, { view, q: sp.q }),
-    prisma.client.findMany({ where: actor.access.projects === "full" ? {} : { accountManagerId: actor.userId }, include: { company: { select: { name: true } } }, orderBy: { company: { name: "asc" } } }),
-    prisma.project.findMany({ where: { ...projectScope(actor), stage: { notIn: ["closed", "cancelled"] } }, select: { id: true, name: true, clientId: true } }),
+    prisma.client.findMany({
+      where: actor.access.projects === "full" ? {} : { accountManagerId: actor.userId },
+      include: { company: { select: { name: true } } },
+      orderBy: { company: { name: "asc" } },
+    }),
+    prisma.project.findMany({
+      where: { ...projectScope(actor), stage: { notIn: ["closed", "cancelled"] } },
+      select: { id: true, name: true, clientId: true },
+    }),
     prisma.user.findMany({ where: { status: "active" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const { route } = getRoute("ops.support");
   return (
     <>
-      <PageHeader eyebrow="Operations · Ch.04" title={route.label} description={route.purpose} icon="life-buoy" accent="operations" />
+      <PageHeader
+        eyebrow="Operations · Ch.04"
+        title={route.label}
+        description={route.purpose}
+        icon="life-buoy"
+        accent="operations"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {clients.length > 0 && (
           <Disclosure title="Log a ticket" icon="plus" defaultOpen={!!sp.client}>
-            <TicketForm clients={clients.map((c) => ({ id: c.id, name: c.company.name }))} projects={projects} users={users} />
+            <TicketForm
+              clients={clients.map((c) => ({ id: c.id, name: c.company.name }))}
+              projects={projects}
+              users={users}
+            />
           </Disclosure>
         )}
-        <LinkTabs label="Ticket views" current={view} items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: `/ops/support?view=${v.key}` }))} />
+        <LinkTabs
+          label="Ticket views"
+          current={view}
+          items={VIEWS.map((v) => ({ key: v.key, label: v.label, href: `/ops/support?view=${v.key}` }))}
+        />
         <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Search tickets">
           <input type="hidden" name="view" value={view} />
           <Field label="Search" htmlFor="q" className="min-w-56 flex-1">
@@ -85,18 +110,39 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                       <p className="mt-1 text-sm whitespace-pre-line">{t.description}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      <StatusBadge tone={t.priority === "urgent" ? "danger" : t.priority === "high" ? "warning" : "neutral"}>{t.priority}</StatusBadge>
+                      <StatusBadge
+                        tone={t.priority === "urgent" ? "danger" : t.priority === "high" ? "warning" : "neutral"}
+                      >
+                        {t.priority}
+                      </StatusBadge>
                       {open ? (
-                        <StatusBadge tone={t.slaDueAt < now ? "danger" : "info"}>SLA {t.slaDueAt < now ? "breached" : relativeDue(t.slaDueAt, now)}</StatusBadge>
+                        <StatusBadge tone={t.slaDueAt < now ? "danger" : "info"}>
+                          SLA {t.slaDueAt < now ? "breached" : relativeDue(t.slaDueAt, now)}
+                        </StatusBadge>
                       ) : (
                         <StatusBadge tone="success">{t.status}</StatusBadge>
                       )}
                     </div>
                   </div>
-                  {t.nextAction && <p className="mt-2 text-sm">Next: {t.nextAction}{t.nextActionDueAt ? ` · ${formatDateTime(t.nextActionDueAt)}` : ""}</p>}
+                  {t.nextAction && (
+                    <p className="mt-2 text-sm">
+                      Next: {t.nextAction}
+                      {t.nextActionDueAt ? ` · ${formatDateTime(t.nextActionDueAt)}` : ""}
+                    </p>
+                  )}
                   {open && canUpdate && (
                     <Disclosure title="Update" icon="chevron" className="mt-3" defaultOpen={sp.focus === t.id}>
-                      <TicketUpdateForm ticket={{ id: t.id, version: t.version, status: t.status, assigneeId: t.assignee.id, nextAction: t.nextAction ?? "", nextActionDueAt: toLocalInput(t.nextActionDueAt) }} users={users} />
+                      <TicketUpdateForm
+                        ticket={{
+                          id: t.id,
+                          version: t.version,
+                          status: t.status,
+                          assigneeId: t.assignee.id,
+                          nextAction: t.nextAction ?? "",
+                          nextActionDueAt: toLocalInput(t.nextActionDueAt),
+                        }}
+                        users={users}
+                      />
                     </Disclosure>
                   )}
                 </Card>

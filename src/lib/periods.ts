@@ -40,7 +40,15 @@ function isoWeek(key: string): { year: number; week: number } {
 }
 
 function build(kind: PeriodKind, key: string, label: string, fromKey: string, toKey: string, timeZone: string): Period {
-  return { kind, key, label, fromKey, toKey, from: atLocalTime(fromKey, "00:00", timeZone), to: atLocalTime(toKey, "00:00", timeZone) };
+  return {
+    kind,
+    key,
+    label,
+    fromKey,
+    toKey,
+    from: atLocalTime(fromKey, "00:00", timeZone),
+    to: atLocalTime(toKey, "00:00", timeZone),
+  };
 }
 
 /** The period of `kind` that contains `instant` (Colombo calendar). */
@@ -53,7 +61,14 @@ export function periodContaining(kind: PeriodKind, instant: Date, timeZone: stri
     case "week": {
       const monday = addDaysToKey(day, 1 - isoWeekday(day));
       const w = isoWeek(day);
-      return build("week", `${w.year}-W${String(w.week).padStart(2, "0")}`, `Week ${w.week}, ${w.year}`, monday, addDaysToKey(monday, 7), timeZone);
+      return build(
+        "week",
+        `${w.year}-W${String(w.week).padStart(2, "0")}`,
+        `Week ${w.week}, ${w.year}`,
+        monday,
+        addDaysToKey(monday, 7),
+        timeZone,
+      );
     }
     case "month": {
       const start = `${y}-${String(m).padStart(2, "0")}-01`;
@@ -72,10 +87,18 @@ export function periodContaining(kind: PeriodKind, instant: Date, timeZone: stri
 /** Parse a period key back into its period ("2026-11", "2026-Q4", "2026", "2026-W48", "2026-11-28"). */
 export function periodFromKey(key: string, timeZone: string = TIME_ZONE): Period {
   let m: RegExpExecArray | null;
-  if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key))) return periodContaining("day", atLocalTime(key, "12:00", timeZone), timeZone);
-  if ((m = /^(\d{4})-(\d{2})$/.exec(key)) && Number(m[2]) >= 1 && Number(m[2]) <= 12) return periodContaining("month", atLocalTime(`${key}-15`, "12:00", timeZone), timeZone);
-  if ((m = /^(\d{4})-Q([1-4])$/.exec(key))) return periodContaining("quarter", atLocalTime(`${m[1]}-${String((Number(m[2]) - 1) * 3 + 2).padStart(2, "0")}-15`, "12:00", timeZone), timeZone);
-  if ((m = /^(\d{4})$/.exec(key))) return periodContaining("year", atLocalTime(`${key}-06-15`, "12:00", timeZone), timeZone);
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key)))
+    return periodContaining("day", atLocalTime(key, "12:00", timeZone), timeZone);
+  if ((m = /^(\d{4})-(\d{2})$/.exec(key)) && Number(m[2]) >= 1 && Number(m[2]) <= 12)
+    return periodContaining("month", atLocalTime(`${key}-15`, "12:00", timeZone), timeZone);
+  if ((m = /^(\d{4})-Q([1-4])$/.exec(key)))
+    return periodContaining(
+      "quarter",
+      atLocalTime(`${m[1]}-${String((Number(m[2]) - 1) * 3 + 2).padStart(2, "0")}-15`, "12:00", timeZone),
+      timeZone,
+    );
+  if ((m = /^(\d{4})$/.exec(key)))
+    return periodContaining("year", atLocalTime(`${key}-06-15`, "12:00", timeZone), timeZone);
   if ((m = /^(\d{4})-W(\d{2})$/.exec(key))) {
     // Monday of ISO week 1 is the Monday of the week containing 4 January.
     const jan4 = `${m[1]}-01-04`;
@@ -89,7 +112,10 @@ export function periodFromKey(key: string, timeZone: string = TIME_ZONE): Period
 export function shiftPeriod(p: Period, steps: number, timeZone: string = TIME_ZONE): Period {
   let cur = p;
   for (let i = 0; i < Math.abs(steps); i++) {
-    const probe = steps > 0 ? atLocalTime(cur.toKey, "12:00", timeZone) : atLocalTime(addDaysToKey(cur.fromKey, -1), "12:00", timeZone);
+    const probe =
+      steps > 0
+        ? atLocalTime(cur.toKey, "12:00", timeZone)
+        : atLocalTime(addDaysToKey(cur.fromKey, -1), "12:00", timeZone);
     cur = periodContaining(p.kind, probe, timeZone);
   }
   return cur;

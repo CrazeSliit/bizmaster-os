@@ -8,7 +8,15 @@
  *  • FIN-S9: recurring expenses are generated `leadDays` before their due date by the worker.
  *  • REN-07: a paid renewal becomes a linked, paid expense with its receipt.
  */
-import { Prisma, type Expense, type ExpenseType, type PaymentMethod, type RenewalEvent, type RenewalItem, type RenewalKind } from "@prisma/client";
+import {
+  Prisma,
+  type Expense,
+  type ExpenseType,
+  type PaymentMethod,
+  type RenewalEvent,
+  type RenewalItem,
+  type RenewalKind,
+} from "@prisma/client";
 import { z } from "zod";
 import { prisma, type Tx } from "@/server/db";
 import { writeAudit } from "@/server/audit/logger";
@@ -27,7 +35,12 @@ import { addDaysToKey, addWorkingDays, seekWorkingDay, shiftDueDate, toDateKey }
 
 const ENTITY = "Expense";
 export const PAYMENT_METHODS = ["bank", "cash", "card", "cheque", "online"] as const satisfies readonly PaymentMethod[];
-export const EXPENSE_TYPES = ["one_off", "monthly_recurring", "annual_recurring", "payroll"] as const satisfies readonly ExpenseType[];
+export const EXPENSE_TYPES = [
+  "one_off",
+  "monthly_recurring",
+  "annual_recurring",
+  "payroll",
+] as const satisfies readonly ExpenseType[];
 export const RECEIPT_TASK_WORKING_DAYS = 3;
 
 export const EXPENSE_TYPE_LABELS: Record<ExpenseType, string> = {
@@ -60,7 +73,13 @@ function isFinance(user: UserActor) {
 // ─── Budget (FIN-15) ─────────────────────────────────────────────────────────
 
 /** Would this amount keep the category within its monthly budget? No budget line → not within budget. */
-export async function withinBudget(db: Tx | typeof prisma, categoryId: string, date: Date, baseAmount: Prisma.Decimal, excludeId?: string): Promise<boolean> {
+export async function withinBudget(
+  db: Tx | typeof prisma,
+  categoryId: string,
+  date: Date,
+  baseAmount: Prisma.Decimal,
+  excludeId?: string,
+): Promise<boolean> {
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth() + 1;
   const line = await db.budgetLine.findUnique({ where: { year_month_categoryId: { year, month, categoryId } } });
@@ -99,7 +118,14 @@ export async function setBudgetLine(actor: Actor, raw: z.input<typeof budgetInpu
       create: { year, month, categoryId, amount: dec(amount) },
       update: { amount: dec(amount) },
     });
-    await writeAudit(tx, { actor, action: "budget.set", entityType: "BudgetLine", entityId: row.id, before, after: row });
+    await writeAudit(tx, {
+      actor,
+      action: "budget.set",
+      entityType: "BudgetLine",
+      entityId: row.id,
+      before,
+      after: row,
+    });
     return row;
   });
 }
@@ -137,14 +163,20 @@ export const expenseInput = z
     description: z.string().trim().min(3, "Describe the expense").max(300),
     amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Use a plain amount, e.g. 12500.00"),
     currency: z.string().default(BASE_CURRENCY),
-    fxRate: z.string().regex(/^\d+(\.\d{1,6})?$/).optional(),
+    fxRate: z
+      .string()
+      .regex(/^\d+(\.\d{1,6})?$/)
+      .optional(),
     paymentMethod: z.enum(PAYMENT_METHODS),
     responsibleUserId: z.string().min(1, "Who is responsible?"),
     type: z.enum(["one_off", "monthly_recurring", "annual_recurring"]).default("one_off"),
     businessUnitId: z.string().optional(),
   })
   .refine((v) => isCurrencyCode(v.currency), { message: "Use a 3-letter currency code", path: ["currency"] })
-  .refine((v) => v.currency === BASE_CURRENCY || !!v.fxRate, { message: "A foreign currency needs an exchange rate", path: ["fxRate"] });
+  .refine((v) => v.currency === BASE_CURRENCY || !!v.fxRate, {
+    message: "A foreign currency needs an exchange rate",
+    path: ["fxRate"],
+  });
 export type ExpenseInput = z.input<typeof expenseInput>;
 
 async function receiptPendingTask(tx: Tx, e: Expense, now: Date) {
@@ -187,7 +219,8 @@ export async function createExpense(
     prisma.expenseCategory.findUnique({ where: { id: input.categoryId } }),
     prisma.user.findUnique({ where: { id: input.responsibleUserId }, select: { status: true } }),
   ]);
-  if (!vendor || vendor.status === "inactive") throw new ValidationError("Choose an active vendor.", { vendorId: "Not active" });
+  if (!vendor || vendor.status === "inactive")
+    throw new ValidationError("Choose an active vendor.", { vendorId: "Not active" });
   if (!category?.active) throw new ValidationError("Choose an active category.", { categoryId: "Not active" });
   if (responsible?.status !== "active") throw new ValidationError("The responsible person must be an active user.");
   const fxRate = input.currency === BASE_CURRENCY ? "1" : input.fxRate!;
@@ -251,7 +284,10 @@ export async function createExpense(
   } catch (e) {
     // The expense exists; tell the user why it could not be routed (e.g. no second Owner for self-requests).
     if (e instanceof ValidationError) {
-      await prisma.expense.update({ where: { id: expense.id }, data: { nextAction: `Route for approval: ${e.message}`.slice(0, 200) } });
+      await prisma.expense.update({
+        where: { id: expense.id },
+        data: { nextAction: `Route for approval: ${e.message}`.slice(0, 200) },
+      });
     } else throw e;
   }
   return prisma.expense.findUniqueOrThrow({ where: { id: expense.id } });
@@ -270,7 +306,18 @@ export async function applyExpenseDecision(tx: Tx, expenseId: string, approved: 
           approvedAt: now,
           approvedVia: "rule",
           nextAction: `Pay ${e.payeeName}: ${e.number}`.slice(0, 200),
-          nextActionDueAt: endOfDay(shiftDueDate(seekWorkingDay(keyOf(e.date) < toDateKey(now, TIME_ZONE) ? toDateKey(now, TIME_ZONE) : keyOf(e.date), cal, 1), "payment", cal), cal),
+          nextActionDueAt: endOfDay(
+            shiftDueDate(
+              seekWorkingDay(
+                keyOf(e.date) < toDateKey(now, TIME_ZONE) ? toDateKey(now, TIME_ZONE) : keyOf(e.date),
+                cal,
+                1,
+              ),
+              "payment",
+              cal,
+            ),
+            cal,
+          ),
           version: { increment: 1 },
         }
       : { status: "rejected", nextAction: null, nextActionDueAt: null, version: { increment: 1 } },
@@ -278,7 +325,12 @@ export async function applyExpenseDecision(tx: Tx, expenseId: string, approved: 
   if (!approved) await closeTasksFor(tx, ENTITY, expenseId, "cancelled", now);
 }
 
-export async function attachExpenseReceipt(actor: Actor, id: string, file: { name: string; bytes: Buffer } | null, now: Date = new Date()) {
+export async function attachExpenseReceipt(
+  actor: Actor,
+  id: string,
+  file: { name: string; bytes: Buffer } | null,
+  now: Date = new Date(),
+) {
   const ctx = { action: "expense.receipt", entityType: ENTITY, entityId: id };
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "finance", "limited", ctx);
@@ -289,13 +341,21 @@ export async function attachExpenseReceipt(actor: Actor, id: string, file: { nam
   await prisma.$transaction(async (tx) => {
     const fileId = await saveUpload(tx, user, file, { entityType: ENTITY, entityId: id });
     await tx.expense.update({ where: { id }, data: { receiptFileId: fileId, version: { increment: 1 } } });
-    await tx.task.updateMany({ where: { sourceKey: `expense:${id}:receipt`, status: { in: ["open", "in_progress"] } }, data: { status: "done", completedAt: now } });
+    await tx.task.updateMany({
+      where: { sourceKey: `expense:${id}:receipt`, status: { in: ["open", "in_progress"] } },
+      data: { status: "done", completedAt: now },
+    });
     await writeAudit(tx, { actor, action: "expense.receipt", entityType: ENTITY, entityId: id });
   });
 }
 
 /** FIN-S7: cannot be marked paid before approval. Finance/Owner, step-up (P-4). */
-export async function markExpensePaid(actor: Actor, id: string, input: { paidOn: string; version: number }, now: Date = new Date()) {
+export async function markExpensePaid(
+  actor: Actor,
+  id: string,
+  input: { paidOn: string; version: number },
+  now: Date = new Date(),
+) {
   const ctx = { action: "expense.mark_paid", entityType: ENTITY, entityId: id };
   const user = await requireHuman(actor, ctx);
   await requireArea(actor, "finance", "limited", ctx);
@@ -306,7 +366,10 @@ export async function markExpensePaid(actor: Actor, id: string, input: { paidOn:
   requireStepUp(user, now);
   const e = await prisma.expense.findFirst({ where: { id, deletedAt: null } });
   if (!e) throw new NotFoundError("Expense not found.");
-  if (e.status !== "approved") throw new ValidationError(e.status === "pending_approval" ? "This expense is not approved yet." : `This expense is ${e.status}.`);
+  if (e.status !== "approved")
+    throw new ValidationError(
+      e.status === "pending_approval" ? "This expense is not approved yet." : `This expense is ${e.status}.`,
+    );
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn) || input.paidOn > toDateKey(now, TIME_ZONE)) {
     throw new ValidationError("Enter the payment date (not in the future).", { paidOn: "Invalid" });
   }
@@ -314,10 +377,23 @@ export async function markExpensePaid(actor: Actor, id: string, input: { paidOn:
   return prisma.$transaction(async (tx) => {
     const res = await tx.expense.updateMany({
       where: { id, version: input.version, status: "approved" },
-      data: { status: "paid", paidAt: new Date(`${input.paidOn}T12:00:00+05:30`), paidById: user.userId, nextAction: null, nextActionDueAt: null, version: { increment: 1 } },
+      data: {
+        status: "paid",
+        paidAt: new Date(`${input.paidOn}T12:00:00+05:30`),
+        paidById: user.userId,
+        nextAction: null,
+        nextActionDueAt: null,
+        version: { increment: 1 },
+      },
     });
     if (res.count === 0) throw new ConflictError();
-    await writeAudit(tx, { actor, action: "expense.mark_paid", entityType: ENTITY, entityId: id, after: { paidOn: input.paidOn } });
+    await writeAudit(tx, {
+      actor,
+      action: "expense.mark_paid",
+      entityType: ENTITY,
+      entityId: id,
+      after: { paidOn: input.paidOn },
+    });
     return tx.expense.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -329,16 +405,26 @@ export async function voidExpense(actor: Actor, id: string, reason: string, vers
   if (reason.trim().length < 5) throw new ValidationError("Give the reason for voiding.");
   const e = await prisma.expense.findFirst({ where: { id, deletedAt: null } });
   if (!e) throw new NotFoundError("Expense not found.");
-  if (e.status === "paid") throw new ValidationError("A paid expense can't be voided — record a refund or a correcting entry.");
+  if (e.status === "paid")
+    throw new ValidationError("A paid expense can't be voided — record a refund or a correcting entry.");
   await assertPeriodOpen(prisma, e.date);
   await prisma.$transaction(async (tx) => {
-    const res = await tx.expense.updateMany({ where: { id, version }, data: { status: "void", nextAction: null, nextActionDueAt: null, version: { increment: 1 } } });
+    const res = await tx.expense.updateMany({
+      where: { id, version },
+      data: { status: "void", nextAction: null, nextActionDueAt: null, version: { increment: 1 } },
+    });
     if (res.count === 0) throw new ConflictError();
     await closeTasksFor(tx, ENTITY, id, "cancelled", now);
     if (e.approvalRequestId) {
       await tx.approvalRequest.updateMany({
         where: { id: e.approvalRequestId, status: "pending" },
-        data: { status: "withdrawn", decidedAt: now, nextAction: null, nextActionDueAt: null, version: { increment: 1 } },
+        data: {
+          status: "withdrawn",
+          decidedAt: now,
+          nextAction: null,
+          nextActionDueAt: null,
+          version: { increment: 1 },
+        },
       });
     }
     await writeAudit(tx, { actor: user, action: "expense.void", entityType: ENTITY, entityId: id, meta: { reason } });
@@ -346,7 +432,13 @@ export async function voidExpense(actor: Actor, id: string, reason: string, vers
 }
 
 /** REN-07: a paid renewal becomes a paid expense in Finance, with the receipt (called inside markRenewalPaid). */
-export async function createExpenseFromRenewal(tx: Tx, user: UserActor, item: RenewalItem, event: RenewalEvent, now: Date): Promise<string> {
+export async function createExpenseFromRenewal(
+  tx: Tx,
+  user: UserActor,
+  item: RenewalItem,
+  event: RenewalEvent,
+  now: Date,
+): Promise<string> {
   const category = await tx.expenseCategory.findUnique({ where: { key: CATEGORY_FOR_KIND[item.kind] } });
   const fallback = category ?? (await tx.expenseCategory.findUnique({ where: { key: "other" } }));
   if (!fallback) throw new ValidationError("Expense categories are missing — run the seed.");
@@ -378,7 +470,13 @@ export async function createExpenseFromRenewal(tx: Tx, user: UserActor, item: Re
       createdById: user.userId,
     },
   });
-  await writeAudit(tx, { actor: user, action: "expense.create_from_renewal", entityType: ENTITY, entityId: row.id, meta: { renewalId: item.id } });
+  await writeAudit(tx, {
+    actor: user,
+    action: "expense.create_from_renewal",
+    entityType: ENTITY,
+    entityId: row.id,
+    meta: { renewalId: item.id },
+  });
   return row.id;
 }
 
@@ -400,10 +498,21 @@ export async function listExpenses(actor: Actor, filter: { view?: ExpenseView; q
     ...(view === "paid" ? { status: "paid" } : {}),
     ...(view === "rejected" ? { status: { in: ["rejected", "void"] } } : {}),
     ...(filter.month && /^\d{4}-\d{2}$/.test(filter.month)
-      ? { date: { gte: asDate(`${filter.month}-01`), lt: asDate(addDaysToKey(`${filter.month}-28`, 7).slice(0, 7) + "-01") } }
+      ? {
+          date: {
+            gte: asDate(`${filter.month}-01`),
+            lt: asDate(addDaysToKey(`${filter.month}-28`, 7).slice(0, 7) + "-01"),
+          },
+        }
       : {}),
     ...(filter.q?.trim()
-      ? { OR: [{ description: { contains: filter.q.trim(), mode: "insensitive" } }, { payeeName: { contains: filter.q.trim(), mode: "insensitive" } }, { number: filter.q.trim() }] }
+      ? {
+          OR: [
+            { description: { contains: filter.q.trim(), mode: "insensitive" } },
+            { payeeName: { contains: filter.q.trim(), mode: "insensitive" } },
+            { number: filter.q.trim() },
+          ],
+        }
       : {}),
   };
   return prisma.expense.findMany({
@@ -418,7 +527,11 @@ export async function expenseFormOptions(actor: Actor) {
   await requireArea(actor, "finance", "limited", { action: "expense.options", entityType: ENTITY });
   const [categories, vendors, users] = await Promise.all([
     prisma.expenseCategory.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.vendor.findMany({ where: { status: { in: ["approved", "pending_approval"] } }, select: { id: true, name: true, status: true }, orderBy: { name: "asc" } }),
+    prisma.vendor.findMany({
+      where: { status: { in: ["approved", "pending_approval"] } },
+      select: { id: true, name: true, status: true },
+      orderBy: { name: "asc" },
+    }),
     prisma.user.findMany({ where: { status: "active" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   return { categories, vendors, users };
@@ -432,7 +545,10 @@ export const recurringInput = z.object({
   categoryId: z.string().min(1, "Choose a category"),
   amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Use a plain amount"),
   currency: z.string().default(BASE_CURRENCY),
-  fxRate: z.string().regex(/^\d+(\.\d{1,6})?$/).optional(),
+  fxRate: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).default("bank"),
   cycle: z.enum(["monthly", "quarterly", "annual"]),
   nextDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
@@ -448,7 +564,8 @@ export async function createRecurringExpense(actor: Actor, raw: z.input<typeof r
   const p = recurringInput.safeParse(raw);
   if (!p.success) throw new ValidationError(p.error.issues[0]?.message ?? "Invalid recurring expense");
   const v = p.data;
-  if (!isCurrencyCode(v.currency) || (v.currency !== BASE_CURRENCY && !v.fxRate)) throw new ValidationError("Check the currency and exchange rate.");
+  if (!isCurrencyCode(v.currency) || (v.currency !== BASE_CURRENCY && !v.fxRate))
+    throw new ValidationError("Check the currency and exchange rate.");
   return prisma.$transaction(async (tx) => {
     const row = await tx.recurringExpense.create({
       data: {
@@ -459,7 +576,13 @@ export async function createRecurringExpense(actor: Actor, raw: z.input<typeof r
         businessUnitId: v.businessUnitId || null,
       },
     });
-    await writeAudit(tx, { actor, action: "recurring_expense.create", entityType: "RecurringExpense", entityId: row.id, after: row });
+    await writeAudit(tx, {
+      actor,
+      action: "recurring_expense.create",
+      entityType: "RecurringExpense",
+      entityId: row.id,
+      after: row,
+    });
     return row;
   });
 }
@@ -470,7 +593,12 @@ export async function setRecurringActive(actor: Actor, id: string, active: boole
   await requireArea(actor, "finance", "limited", ctx);
   await prisma.$transaction(async (tx) => {
     await tx.recurringExpense.update({ where: { id }, data: { active, version: { increment: 1 } } });
-    await writeAudit(tx, { actor, action: active ? "recurring_expense.resume" : "recurring_expense.pause", entityType: "RecurringExpense", entityId: id });
+    await writeAudit(tx, {
+      actor,
+      action: active ? "recurring_expense.resume" : "recurring_expense.pause",
+      entityType: "RecurringExpense",
+      entityId: id,
+    });
   });
 }
 
@@ -545,7 +673,13 @@ export async function runRecurringExpenses(now: Date = new Date()): Promise<numb
         relatedEntityId: row.id,
         link: `/finance/expenses?focus=${row.id}`,
       });
-      await writeAudit(tx, { actor: systemActor("finance.recurring"), action: "expense.generate", entityType: ENTITY, entityId: row.id, meta: { recurringExpenseId: r.id } });
+      await writeAudit(tx, {
+        actor: systemActor("finance.recurring"),
+        action: "expense.generate",
+        entityType: ENTITY,
+        entityId: row.id,
+        meta: { recurringExpenseId: r.id },
+      });
       return row;
     });
     if (!expense) continue;

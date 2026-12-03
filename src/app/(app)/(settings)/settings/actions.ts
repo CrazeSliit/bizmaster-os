@@ -241,14 +241,22 @@ export async function saveModuleSettingAction(_: ActionState | null, fd: FormDat
         let next: Record<string, unknown>;
         if (key === "crm.assignment") {
           const bySource: Record<string, string> = {};
-          for (const [k, v] of fd.entries()) if (k.startsWith("src_") && typeof v === "string" && v) bySource[k.slice(4)] = v;
+          for (const [k, v] of fd.entries())
+            if (k.startsWith("src_") && typeof v === "string" && v) bySource[k.slice(4)] = v;
           next = { mode: str(fd, "mode"), bySource };
         } else {
           // Same shape as the stored value: numbers, switches and text.
           const current = (await getSetting(prisma, key)) as Record<string, unknown>;
           next = {};
           for (const [k, v] of Object.entries(current)) {
-            next[k] = typeof v === "number" ? (str(fd, k) === "" ? Number.NaN : Number(str(fd, k))) : typeof v === "boolean" ? fd.get(k) === "on" : str(fd, k);
+            next[k] =
+              typeof v === "number"
+                ? str(fd, k) === ""
+                  ? Number.NaN
+                  : Number(str(fd, k))
+                : typeof v === "boolean"
+                  ? fd.get(k) === "on"
+                  : str(fd, k);
           }
         }
         await updateSetting(actor, key, next, int(fd, "version"));

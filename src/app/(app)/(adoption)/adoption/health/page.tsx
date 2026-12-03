@@ -35,27 +35,51 @@ export default async function HealthPage() {
           {h.health.rows.map((r) => {
             const q = h.quarter.rows.find((x) => x.key === r.key);
             return (
-              <Link key={r.key} href={`/dashboards/drill?kpi=${r.key}&period=${h.health.period.key}`} className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4 text-card-foreground hover:bg-muted">
+              <Link
+                key={r.key}
+                href={`/dashboards/drill?kpi=${r.key}&period=${h.health.period.key}`}
+                className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4 text-card-foreground hover:bg-muted"
+              >
                 <span className="text-xs text-muted-foreground">{r.label}</span>
                 <span className="text-2xl font-semibold tabular-nums">{show(r.value, r.unit)}</span>
                 <span className="text-xs text-muted-foreground">
                   Goal {r.direction === "up" ? "≥" : "≤"} {r.target}
                   {r.unit === "pct" ? "%" : ""} · quarter {show(q?.value ?? null, r.unit)}
                 </span>
-                <StatusBadge tone={r.ok === null ? "neutral" : r.ok ? "success" : "danger"}>{r.ok === null ? "No data yet" : r.ok ? "On target" : "Off target"}</StatusBadge>
+                <StatusBadge tone={r.ok === null ? "neutral" : r.ok ? "success" : "danger"}>
+                  {r.ok === null ? "No data yet" : r.ok ? "On target" : "Off target"}
+                </StatusBadge>
               </Link>
             );
           })}
         </div>
 
         <Card>
-          <CardHeader title="Overdue tasks older than 7 days — 12 weeks" description="Trending to 0. Weekly snapshots from the nightly KPI job." />
+          <CardHeader
+            title="Overdue tasks older than 7 days — 12 weeks"
+            description="Trending to 0. Weekly snapshots from the nightly KPI job."
+          />
           <figure>
-            <div className="flex h-24 items-end gap-1" role="img" aria-label={`Weekly values: ${trend.map((t) => `${t.period} ${t.value ?? "no data"}`).join(", ")}`}>
+            <div
+              className="flex h-24 items-end gap-1"
+              role="img"
+              aria-label={`Weekly values: ${trend.map((t) => `${t.period} ${t.value ?? "no data"}`).join(", ")}`}
+            >
               {trend.map((t) => (
-                <div key={t.period} className="flex flex-1 flex-col items-center justify-end gap-1" title={`${t.period}: ${t.value ?? "no data"}`}>
-                  <span className="text-[10px] tabular-nums text-muted-foreground">{t.value ?? ""}</span>
-                  <span className={t.value === null ? "h-px w-full max-w-6 bg-border" : "w-full max-w-6 rounded-t-[4px] bg-chart-pipeline"} style={t.value === null ? undefined : { height: `${Math.max(4, (t.value / max) * 64)}px` }} />
+                <div
+                  key={t.period}
+                  className="flex flex-1 flex-col items-center justify-end gap-1"
+                  title={`${t.period}: ${t.value ?? "no data"}`}
+                >
+                  <span className="text-[10px] text-muted-foreground tabular-nums">{t.value ?? ""}</span>
+                  <span
+                    className={
+                      t.value === null
+                        ? "h-px w-full max-w-6 bg-border"
+                        : "w-full max-w-6 rounded-t-[4px] bg-chart-pipeline"
+                    }
+                    style={t.value === null ? undefined : { height: `${Math.max(4, (t.value / max) * 64)}px` }}
+                  />
                 </div>
               ))}
             </div>
@@ -68,7 +92,10 @@ export default async function HealthPage() {
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>
-            <CardHeader title="Restore tests" description="Every six months a backup is restored and checked (AUT-16)" />
+            <CardHeader
+              title="Restore tests"
+              description="Every six months a backup is restored and checked (AUT-16)"
+            />
             {h.tests.length === 0 ? (
               <p className="text-sm text-muted-foreground">No restore test recorded yet.</p>
             ) : (
@@ -100,7 +127,9 @@ export default async function HealthPage() {
                     <span>
                       {formatDateTime(b.startedAt)} · {b.location}
                     </span>
-                    <StatusBadge tone={b.status === "ok" ? "success" : b.status === "failed" ? "danger" : "info"}>{b.status}</StatusBadge>
+                    <StatusBadge tone={b.status === "ok" ? "success" : b.status === "failed" ? "danger" : "info"}>
+                      {b.status}
+                    </StatusBadge>
                   </li>
                 ))}
               </ul>

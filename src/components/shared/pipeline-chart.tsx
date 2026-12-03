@@ -40,8 +40,18 @@ export function PipelineChart({ bars, caption }: { bars: PipelineChartBar[]; cap
               <span className="truncate text-sm text-muted-foreground">{b.label}</span>
               {/* Track keeps 2.5rem free on the right so the value at the bar tip always fits. */}
               <span className="relative mr-10 h-5">
-                <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 rounded-r-[4px] transition-opacity group-hover:opacity-80", FILL[b.kind])} style={{ width: `${width}%` }} />
-                <span className="absolute top-1/2 -translate-y-1/2 pl-2 text-sm font-medium tabular-nums" style={{ left: `${width}%` }}>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute inset-y-0 left-0 rounded-r-[4px] transition-opacity group-hover:opacity-80",
+                    FILL[b.kind],
+                  )}
+                  style={{ width: `${width}%` }}
+                />
+                <span
+                  className="absolute top-1/2 -translate-y-1/2 pl-2 text-sm font-medium tabular-nums"
+                  style={{ left: `${width}%` }}
+                >
                   {b.count}
                 </span>
               </span>

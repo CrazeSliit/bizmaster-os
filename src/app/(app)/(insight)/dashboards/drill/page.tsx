@@ -13,7 +13,11 @@ import { formatMoney } from "@/lib/money";
 export const metadata: Metadata = { title: "KPI detail" };
 
 /** DSH-S3: the records behind one number — they add up to what the tile shows. */
-export default async function DrillPage({ searchParams }: { searchParams: Promise<{ kpi?: string; period?: string }> }) {
+export default async function DrillPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ kpi?: string; period?: string }>;
+}) {
   const actor = await requirePage("app", "dashboards.drill");
   const sp = await searchParams;
   let data;
@@ -26,18 +30,30 @@ export default async function DrillPage({ searchParams }: { searchParams: Promis
     throw e;
   }
   const { kpi, period, rows, value } = data;
-  const fmt = (v: string | null) => (v === null ? "—" : kpi.unit === "lkr" ? formatMoney(v) : kpi.unit === "pct" ? `${v}%` : v);
+  const fmt = (v: string | null) =>
+    v === null ? "—" : kpi.unit === "lkr" ? formatMoney(v) : kpi.unit === "pct" ? `${v}%` : v;
   const domain = kpi.domain === "health" ? null : kpi.domain;
   return (
     <>
       <PageHeader eyebrow={`KPI · ${period.label}`} title={kpi.label} description={kpi.formula} icon="bar-chart" />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
-        <Link href={domain ? `/dashboards?d=${domain === "operations" ? "operations" : domain}&period=${period.key}` : "/adoption/health"} className="text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          href={
+            domain
+              ? `/dashboards?d=${domain === "operations" ? "operations" : domain}&period=${period.key}`
+              : "/adoption/health"
+          }
+          className="text-sm text-muted-foreground hover:text-foreground"
+        >
           ← Back
         </Link>
         <p className="text-2xl font-semibold tabular-nums">{fmt(value)}</p>
         {rows.length === 0 ? (
-          <EmptyState icon="bar-chart" title="Nothing behind this number for the period." nextAction="Pick another period on the dashboard." />
+          <EmptyState
+            icon="bar-chart"
+            title="Nothing behind this number for the period."
+            nextAction="Pick another period on the dashboard."
+          />
         ) : (
           <Card>
             <TableWrap label={`Records behind ${kpi.label}`}>
@@ -52,10 +68,22 @@ export default async function DrillPage({ searchParams }: { searchParams: Promis
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i}>
-                    <td className={td}>{r.href ? <Link href={r.href} className="hover:underline">{r.label}</Link> : r.label}</td>
+                    <td className={td}>
+                      {r.href ? (
+                        <Link href={r.href} className="hover:underline">
+                          {r.label}
+                        </Link>
+                      ) : (
+                        r.label
+                      )}
+                    </td>
                     <td className={`${td} text-muted-foreground`}>{r.detail ?? ""}</td>
                     {kpi.unit === "lkr" && <td className={`${td} tabular-nums`}>{formatMoney(r.amount ?? "0")}</td>}
-                    {kpi.unit === "pct" && <td className={td}><StatusBadge tone={r.included ? "success" : "danger"}>{r.included ? "Yes" : "No"}</StatusBadge></td>}
+                    {kpi.unit === "pct" && (
+                      <td className={td}>
+                        <StatusBadge tone={r.included ? "success" : "danger"}>{r.included ? "Yes" : "No"}</StatusBadge>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -47,7 +47,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           <EmptyState
             icon="contact"
             title={sp.q ? "No contact matches that search." : route.emptyState.title}
-            nextAction={sp.q ? "Search by part of the name, the phone number or the company." : route.emptyState.nextAction}
+            nextAction={
+              sp.q ? "Search by part of the name, the phone number or the company." : route.emptyState.nextAction
+            }
           />
         ) : (
           <Card>
@@ -77,8 +79,20 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                       <span className="block text-xs break-all text-muted-foreground">{c.email ?? ""}</span>
                     </td>
                     <td className={td}>
-                      <StatusBadge tone={c.consentStatus === "granted" ? "success" : c.consentStatus === "withdrawn" ? "danger" : "neutral"}>
-                        {c.consentStatus === "granted" ? "Granted" : c.consentStatus === "withdrawn" ? "Withdrawn" : "Not asked"}
+                      <StatusBadge
+                        tone={
+                          c.consentStatus === "granted"
+                            ? "success"
+                            : c.consentStatus === "withdrawn"
+                              ? "danger"
+                              : "neutral"
+                        }
+                      >
+                        {c.consentStatus === "granted"
+                          ? "Granted"
+                          : c.consentStatus === "withdrawn"
+                            ? "Withdrawn"
+                            : "Not asked"}
                       </StatusBadge>
                     </td>
                   </tr>

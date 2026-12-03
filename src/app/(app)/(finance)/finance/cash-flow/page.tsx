@@ -29,31 +29,72 @@ export default async function CashFlowPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Finance · Ch.05" title={route.label} description={route.purpose} icon="trending-up" accent="finance" />
+      <PageHeader
+        eyebrow="Finance · Ch.05"
+        title={route.label}
+        description={route.purpose}
+        icon="trending-up"
+        accent="finance"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {f.accounts.length === 0 ? (
           <EmptyState icon="trending-up" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : (
           <>
             {negative && (
-              <Callout tone="danger" role="alert" title={`Cash goes below zero in the week of ${formatDate(new Date(`${negative.fromKey}T12:00:00+05:30`))}`}>
+              <Callout
+                tone="danger"
+                role="alert"
+                title={`Cash goes below zero in the week of ${formatDate(new Date(`${negative.fromKey}T12:00:00+05:30`))}`}
+              >
                 Chase receipts or move payments before then — the lowest point is {formatMoney(f.lowest.closing)}.
               </Callout>
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <KpiTile label="Cash now (LKR accounts)" value={formatMoneyCompact(f.opening)} href="/finance/payments?tab=bank" accent="finance" />
-              <KpiTile label="Expected in (13 weeks)" value={formatMoneyCompact(totalIn)} hint="Invoices × collection probability" href="/finance/invoices" accent="finance" />
-              <KpiTile label="Going out (13 weeks)" value={formatMoneyCompact(totalOut)} hint="Expenses, recurring, renewals, payroll" accent="finance" />
-              <KpiTile label="Lowest point" value={formatMoneyCompact(f.lowest.closing)} hint={`Week of ${f.lowest.label}`} accent="finance" alert={Number(f.lowest.closing) < 0} />
+              <KpiTile
+                label="Cash now (LKR accounts)"
+                value={formatMoneyCompact(f.opening)}
+                href="/finance/payments?tab=bank"
+                accent="finance"
+              />
+              <KpiTile
+                label="Expected in (13 weeks)"
+                value={formatMoneyCompact(totalIn)}
+                hint="Invoices × collection probability"
+                href="/finance/invoices"
+                accent="finance"
+              />
+              <KpiTile
+                label="Going out (13 weeks)"
+                value={formatMoneyCompact(totalOut)}
+                hint="Expenses, recurring, renewals, payroll"
+                accent="finance"
+              />
+              <KpiTile
+                label="Lowest point"
+                value={formatMoneyCompact(f.lowest.closing)}
+                hint={`Week of ${f.lowest.label}`}
+                accent="finance"
+                alert={Number(f.lowest.closing) < 0}
+              />
             </div>
             {f.foreignAccounts.length > 0 && (
               <p className="text-sm text-muted-foreground">
-                Not included (foreign currency): {f.foreignAccounts.map((a) => `${a.name} ${formatMoney(a.current, a.currency)}`).join(", ")}.
+                Not included (foreign currency):{" "}
+                {f.foreignAccounts.map((a) => `${a.name} ${formatMoney(a.current, a.currency)}`).join(", ")}.
               </p>
             )}
             <Card>
               <CardHeader title="13-week forecast" />
-              <BalanceChart points={f.weeks.map((w) => ({ key: w.key, label: w.label, closing: w.closing, inflow: w.inflow, outflow: w.outflow }))} />
+              <BalanceChart
+                points={f.weeks.map((w) => ({
+                  key: w.key,
+                  label: w.label,
+                  closing: w.closing,
+                  inflow: w.inflow,
+                  outflow: w.outflow,
+                }))}
+              />
             </Card>
             <Card>
               <CardHeader title="Week by week" description="Open a week to see what is in it" />
@@ -84,7 +125,7 @@ export default async function CashFlowPage() {
                                 ) : (
                                   i.label
                                 )}{" "}
-                                <span className="tabular-nums text-muted-foreground">{formatMoney(i.amount)}</span>
+                                <span className="text-muted-foreground tabular-nums">{formatMoney(i.amount)}</span>
                               </li>
                             ))}
                           </ul>
@@ -92,7 +133,7 @@ export default async function CashFlowPage() {
                       </td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>{formatMoney(w.inflow)}</td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>{formatMoney(w.outflow)}</td>
-                      <td className={`${td} whitespace-nowrap font-medium tabular-nums`}>{formatMoney(w.closing)}</td>
+                      <td className={`${td} font-medium whitespace-nowrap tabular-nums`}>{formatMoney(w.closing)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -101,7 +142,10 @@ export default async function CashFlowPage() {
           </>
         )}
         <Card>
-          <CardHeader title="Known movements the system can't see" description="Loan instalments, tax payments, capital injections — added to the forecast by hand" />
+          <CardHeader
+            title="Known movements the system can't see"
+            description="Loan instalments, tax payments, capital injections — added to the forecast by hand"
+          />
           {f.manual.length > 0 && (
             <ul className="mb-4 flex flex-col gap-2 text-sm">
               {f.manual.map((m) => (

@@ -22,7 +22,13 @@ import { ActivateForm, BudgetForm, CancelForm, MarkPaidForm, PrepareForm, Review
 
 export const metadata: Metadata = { title: "Renewal" };
 
-export default async function RenewalDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+export default async function RenewalDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ created?: string }>;
+}) {
   const actor = await requirePage("app", "renewals.detail");
   const { id } = await params;
   const { created } = await searchParams;
@@ -42,8 +48,16 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
   const [users, units, clients] = canEdit
     ? await Promise.all([
         activeUserOptions(actor),
-        prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
-        prisma.company.findMany({ where: { isClient: true, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+        prisma.businessUnit.findMany({
+          where: { active: true },
+          select: { id: true, name: true },
+          orderBy: { sortOrder: "asc" },
+        }),
+        prisma.company.findMany({
+          where: { isClient: true, deletedAt: null },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
       ])
     : [[], [], []];
   const warnings = [
@@ -56,20 +70,42 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
 
   return (
     <>
-      <PageHeader eyebrow={`Renewals · ${item.number ?? ""}`} title={item.name} description={`${KIND_LABELS[item.kind]} · ${item.provider}${item.plan ? ` · ${item.plan}` : ""}`} icon="refresh-cw" accent="renewals">
+      <PageHeader
+        eyebrow={`Renewals · ${item.number ?? ""}`}
+        title={item.name}
+        description={`${KIND_LABELS[item.kind]} · ${item.provider}${item.plan ? ` · ${item.plan}` : ""}`}
+        icon="refresh-cw"
+        accent="renewals"
+      >
         <div className="flex flex-wrap gap-2">
-          <StatusBadge tone={item.status === "due" || item.status === "lapsed" ? "danger" : "info"} className="bg-hero-foreground/10 text-hero-foreground">
+          <StatusBadge
+            tone={item.status === "due" || item.status === "lapsed" ? "danger" : "info"}
+            className="bg-hero-foreground/10 text-hero-foreground"
+          >
             {item.status.replace(/_/g, " ")}
           </StatusBadge>
-          {item.autoRenew && <Badge variant="outline" className="text-hero-foreground">Auto-renew on</Badge>}
+          {item.autoRenew && (
+            <Badge variant="outline" className="text-hero-foreground">
+              Auto-renew on
+            </Badge>
+          )}
         </div>
       </PageHeader>
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Link href="/renewals" className="text-sm text-muted-foreground hover:text-foreground">
           ← All renewals
         </Link>
-        {created && <Callout tone="success" role="status">Added. Reminders are scheduled for {item.reminderOffsets.join(" / ")} days before {formatDate(item.renewalDate, "UTC")}.</Callout>}
-        {item.status === "lapsed" && <Callout tone="danger" role="alert" title="Lapsed — the renewal date passed unpaid">Pay it now or record the decision to cancel.</Callout>}
+        {created && (
+          <Callout tone="success" role="status">
+            Added. Reminders are scheduled for {item.reminderOffsets.join(" / ")} days before{" "}
+            {formatDate(item.renewalDate, "UTC")}.
+          </Callout>
+        )}
+        {item.status === "lapsed" && (
+          <Callout tone="danger" role="alert" title="Lapsed — the renewal date passed unpaid">
+            Pay it now or record the decision to cancel.
+          </Callout>
+        )}
         {warnings.length > 0 && live && (
           <Callout tone="warning" title="Protect critical assets (REN-03)">
             <ul className="list-disc pl-5">
@@ -84,17 +120,40 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
           <Card className="lg:col-span-2">
             <CardHeader title="Details" />
             <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-              <Item label="Renewal date" value={<StatusBadge tone={dueTone(new Date(`${dueKey}T12:00:00Z`))}>{formatDate(item.renewalDate, "UTC")}</StatusBadge>} />
-              <Item label="Cost per cycle" value={`${formatMoney(item.cost, item.currency)} · ${item.billingCycle.replace("_", "-")}${item.cycleMonths ? ` (${item.cycleMonths} months)` : ""}`} />
+              <Item
+                label="Renewal date"
+                value={
+                  <StatusBadge tone={dueTone(new Date(`${dueKey}T12:00:00Z`))}>
+                    {formatDate(item.renewalDate, "UTC")}
+                  </StatusBadge>
+                }
+              />
+              <Item
+                label="Cost per cycle"
+                value={`${formatMoney(item.cost, item.currency)} · ${item.billingCycle.replace("_", "-")}${item.cycleMonths ? ` (${item.cycleMonths} months)` : ""}`}
+              />
               <Item label="Owner" value={item.owner?.name ?? "—"} />
-              <Item label="Next action" value={item.nextAction ? `${item.nextAction}${item.nextActionDueAt ? ` — by ${formatDate(item.nextActionDueAt)}` : ""}` : "—"} />
+              <Item
+                label="Next action"
+                value={
+                  item.nextAction
+                    ? `${item.nextAction}${item.nextActionDueAt ? ` — by ${formatDate(item.nextActionDueAt)}` : ""}`
+                    : "—"
+                }
+              />
               <Item label="Login held by" value={item.credentialHolder?.name ?? "—"} />
               <Item label="2FA device held by" value={item.twoFactorHolder?.name ?? "—"} />
               <Item label="Password-manager entry" value={item.vaultReference ?? "—"} />
-              <Item label="Account" value={item.registeredToCompanyAccount ? "Company-owned" : "Personal — transfer needed"} />
+              <Item
+                label="Account"
+                value={item.registeredToCompanyAccount ? "Company-owned" : "Personal — transfer needed"}
+              />
               <Item label="Seats" value={item.seats ?? "—"} />
               <Item label="Reminders" value={`${item.reminderOffsets.join(" / ")} days before`} />
-              <Item label="Paid by" value={item.ownership === "client_billable" ? "Client (BIZmaster renews for them)" : "BIZmaster"} />
+              <Item
+                label="Paid by"
+                value={item.ownership === "client_billable" ? "Client (BIZmaster renews for them)" : "BIZmaster"}
+              />
               <Item label="Last audit" value={item.lastAuditAt ? formatDate(item.lastAuditAt) : "—"} />
             </dl>
             {item.notes && <p className="mt-4 text-sm whitespace-pre-line text-muted-foreground">{item.notes}</p>}
@@ -102,14 +161,40 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
 
           <Card className="flex flex-col gap-4">
             <CardHeader title="Workflow (REN-02)" description="90 review → 60 budget → 30 prepare → 7 urgent → paid" />
-            {item.status === "draft" && canEdit && <ActivateForm id={item.id} version={item.version} users={users} renewalDate={dueKey} ownerId={item.ownerId} />}
+            {item.status === "draft" && canEdit && (
+              <ActivateForm
+                id={item.id}
+                version={item.version}
+                users={users}
+                renewalDate={dueKey}
+                ownerId={item.ownerId}
+              />
+            )}
             {live && canEdit && <ReviewForm id={item.id} version={item.version} />}
-            {live && hasArea(actor, "renewals", "limited") && <BudgetForm id={item.id} version={item.version} currency={item.currency} cost={item.cost.toString()} />}
-            {live && item.status !== "payment_prepared" && hasArea(actor, "renewals", "limited") && <PrepareForm id={item.id} version={item.version} />}
-            {live && canPay && <MarkPaidForm id={item.id} version={item.version} amount={item.cost.toString()} today={todayKey} currency={item.currency} />}
-            {live && !canPay && <p className="text-xs text-muted-foreground">Payment is recorded by Finance or an Owner, with the receipt (P-4).</p>}
+            {live && hasArea(actor, "renewals", "limited") && (
+              <BudgetForm id={item.id} version={item.version} currency={item.currency} cost={item.cost.toString()} />
+            )}
+            {live && item.status !== "payment_prepared" && hasArea(actor, "renewals", "limited") && (
+              <PrepareForm id={item.id} version={item.version} />
+            )}
+            {live && canPay && (
+              <MarkPaidForm
+                id={item.id}
+                version={item.version}
+                amount={item.cost.toString()}
+                today={todayKey}
+                currency={item.currency}
+              />
+            )}
+            {live && !canPay && (
+              <p className="text-xs text-muted-foreground">
+                Payment is recorded by Finance or an Owner, with the receipt (P-4).
+              </p>
+            )}
             {item.status !== "cancelled" && canEdit && <CancelForm id={item.id} version={item.version} />}
-            {item.status === "cancelled" && <Callout tone="neutral">Cancelled{item.cancelledReason ? `: ${item.cancelledReason}` : ""}.</Callout>}
+            {item.status === "cancelled" && (
+              <Callout tone="neutral">Cancelled{item.cancelledReason ? `: ${item.cancelledReason}` : ""}.</Callout>
+            )}
           </Card>
         </div>
 
@@ -156,12 +241,23 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
           <Card>
             <CardHeader title="Tasks" description="Created by the reminder schedule and decisions" />
             {tasks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No tasks yet — the first reminder fires {item.reminderOffsets[0]} days before the renewal date.</p>
+              <p className="text-sm text-muted-foreground">
+                No tasks yet — the first reminder fires {item.reminderOffsets[0]} days before the renewal date.
+              </p>
             ) : (
               <ul className="flex flex-col gap-2 text-sm">
                 {tasks.map((t) => (
-                  <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
-                    <span className={t.status === "done" || t.status === "cancelled" ? "text-muted-foreground line-through" : ""}>{t.title}</span>
+                  <li
+                    key={t.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2"
+                  >
+                    <span
+                      className={
+                        t.status === "done" || t.status === "cancelled" ? "text-muted-foreground line-through" : ""
+                      }
+                    >
+                      {t.title}
+                    </span>
                     <span className="text-xs text-muted-foreground">
                       {t.owner?.name} · {t.dueAt ? formatDate(t.dueAt) : ""}
                     </span>
@@ -173,9 +269,17 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
               <div className="mt-4 flex flex-col gap-2">
                 <h3 className="text-sm font-semibold">Approvals</h3>
                 {approvals.map((a) => (
-                  <Link key={a.id} href={`/approvals?focus=${a.id}`} className="flex justify-between rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted">
+                  <Link
+                    key={a.id}
+                    href={`/approvals?focus=${a.id}`}
+                    className="flex justify-between rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted"
+                  >
                     {a.title}
-                    <StatusBadge tone={a.status === "approved" ? "success" : a.status === "pending" ? "warning" : "neutral"}>{a.status}</StatusBadge>
+                    <StatusBadge
+                      tone={a.status === "approved" ? "success" : a.status === "pending" ? "warning" : "neutral"}
+                    >
+                      {a.status}
+                    </StatusBadge>
                   </Link>
                 ))}
               </div>
@@ -200,14 +304,28 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
                       <td className={`${td} whitespace-nowrap`}>{formatDateTime(e.createdAt)}</td>
                       <td className={td}>{e.stage.replace(/_/g, " ")}</td>
                       <td className={td}>
-                        {[e.decision?.replace(/_/g, " "), e.amount ? formatMoney(e.amount, e.currency ?? item.currency) : null, e.note].filter(Boolean).join(" · ")}
+                        {[
+                          e.decision?.replace(/_/g, " "),
+                          e.amount ? formatMoney(e.amount, e.currency ?? item.currency) : null,
+                          e.note,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                         {e.receiptFileId && (
-                          <a href={`/api/files/${e.receiptFileId}`} className="ml-2 underline underline-offset-4" target="_blank" rel="noreferrer">
+                          <a
+                            href={`/api/files/${e.receiptFileId}`}
+                            className="ml-2 underline underline-offset-4"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
                             Receipt
                           </a>
                         )}
                         {e.expenseId && (
-                          <Link href={`/finance/expenses?focus=${e.expenseId}`} className="ml-2 underline underline-offset-4">
+                          <Link
+                            href={`/finance/expenses?focus=${e.expenseId}`}
+                            className="ml-2 underline underline-offset-4"
+                          >
                             Expense
                           </Link>
                         )}

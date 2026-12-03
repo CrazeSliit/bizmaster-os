@@ -21,8 +21,15 @@ export function ExportButtons({ params }: { params: Record<string, string | unde
   return (
     <div className="flex flex-wrap items-start gap-3">
       {(["csv", "pdf"] as const).map((format) => (
-        <ActionForm key={format} action={exportCommandAction} onSuccess={deliver} aria-label={`Export as ${format.toUpperCase()}`}>
-          {Object.entries({ ...params, format }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+        <ActionForm
+          key={format}
+          action={exportCommandAction}
+          onSuccess={deliver}
+          aria-label={`Export as ${format.toUpperCase()}`}
+        >
+          {Object.entries({ ...params, format }).map(([k, v]) =>
+            v ? <input key={k} type="hidden" name={k} value={v} /> : null,
+          )}
           <div>
             <SubmitButton variant="outline" size="sm" pendingLabel="Preparing…">
               {format === "pdf" ? <Printer aria-hidden="true" /> : <Download aria-hidden="true" />}

@@ -19,7 +19,15 @@ export function LoginForm({ next }: { next: string }) {
       <Field label="Email" htmlFor="email">
         <div className="relative">
           <Mail aria-hidden="true" className={icon} />
-          <Input id="email" name="email" type="email" autoComplete="username" placeholder="you@bizmastersolutions.lk" required className="pl-10" />
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            placeholder="you@bizmastersolutions.lk"
+            required
+            className="pl-10"
+          />
         </div>
       </Field>
       <Field label="Password" htmlFor="password">

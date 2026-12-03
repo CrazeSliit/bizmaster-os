@@ -35,23 +35,49 @@ export async function people(actor: Actor, now: Date = new Date()) {
         probationEndDate: true,
         status: true,
         user: { select: { salesTeam: { select: { name: true, leadId: true } }, id: true } },
-        leaveBalances: { where: { year: Number(today.slice(0, 4)), leaveType: { key: "annual" } }, select: { entitled: true, taken: true } },
-        leaveRequests: { where: { status: "approved", startDate: { lte: dateOnly(today) }, endDate: { gte: dateOnly(today) } }, select: { id: true } },
-        attendance: { where: { date: { gte: dateOnly(monthStart), lte: dateOnly(today) }, status: { in: MONTH_STATUS } }, select: { date: true } },
+        leaveBalances: {
+          where: { year: Number(today.slice(0, 4)), leaveType: { key: "annual" } },
+          select: { entitled: true, taken: true },
+        },
+        leaveRequests: {
+          where: { status: "approved", startDate: { lte: dateOnly(today) }, endDate: { gte: dateOnly(today) } },
+          select: { id: true },
+        },
+        attendance: {
+          where: { date: { gte: dateOnly(monthStart), lte: dateOnly(today) }, status: { in: MONTH_STATUS } },
+          select: { date: true },
+        },
       },
     }),
-    writeAudit(prisma, { actor: user, action: "command.hr.view", entityType: "Dashboard", entityId: "hr", sensitivity: "hr" }),
+    writeAudit(prisma, {
+      actor: user,
+      action: "command.hr.view",
+      entityType: "Dashboard",
+      entityId: "hr",
+      sensitivity: "hr",
+    }),
   ]);
   const workingFrom = (start: string) => {
     let n = 0;
-    for (let k = start > monthStart ? start : monthStart; k <= today; k = addDaysToKey(k, 1)) if (isWorkingDay(k, cal)) n++;
+    for (let k = start > monthStart ? start : monthStart; k <= today; k = addDaysToKey(k, 1))
+      if (isWorkingDay(k, cal)) n++;
     return n;
   };
   const rows = employees.map((e) => {
     const team = e.user?.salesTeam ?? null;
     const balance = e.leaveBalances[0];
     const exited = e.status === "exited";
-    const status = exited ? "Exited" : e.leaveRequests.length ? "On leave" : e.status === "notice" ? "On notice" : e.status === "onboarding" ? "Onboarding" : e.probationEndDate && keyOf(e.probationEndDate) >= today ? "Probation" : "Active";
+    const status = exited
+      ? "Exited"
+      : e.leaveRequests.length
+        ? "On leave"
+        : e.status === "notice"
+          ? "On notice"
+          : e.status === "onboarding"
+            ? "Onboarding"
+            : e.probationEndDate && keyOf(e.probationEndDate) >= today
+              ? "Probation"
+              : "Active";
     return {
       id: e.id,
       team: hrTeam(!!team, e.department),
@@ -69,7 +95,12 @@ export async function people(actor: Actor, now: Date = new Date()) {
     month: today.slice(0, 7),
     teams: HR_TEAMS.map((key) => {
       const members = rows.filter((r) => r.team === key);
-      return { key, label: HR_TEAM_LABELS[key], headcount: members.filter((m) => m.status !== "Exited").length, members };
+      return {
+        key,
+        label: HR_TEAM_LABELS[key],
+        headcount: members.filter((m) => m.status !== "Exited").length,
+        members,
+      };
     }),
   };
 }
@@ -80,7 +111,23 @@ export function peopleTables(p: People): ReportTable[] {
   return p.teams.map((t) => ({
     key: t.key,
     title: `${t.label} (${t.headcount} ${t.headcount === 1 ? "person" : "people"})`,
-    columns: [{ label: "Name" }, { label: "Role" }, { label: "Unit" }, { label: "Joined" }, { label: "Annual leave left", align: "right" as const }, { label: "Attendance this month", align: "right" as const }, { label: "Status" }],
-    rows: t.members.map((m) => [m.name, m.role, m.unit, m.joined, m.leaveLeft ?? "—", m.present === null ? "—" : `${m.present} of ${m.workingDays}`, m.status]),
+    columns: [
+      { label: "Name" },
+      { label: "Role" },
+      { label: "Unit" },
+      { label: "Joined" },
+      { label: "Annual leave left", align: "right" as const },
+      { label: "Attendance this month", align: "right" as const },
+      { label: "Status" },
+    ],
+    rows: t.members.map((m) => [
+      m.name,
+      m.role,
+      m.unit,
+      m.joined,
+      m.leaveLeft ?? "—",
+      m.present === null ? "—" : `${m.present} of ${m.workingDays}`,
+      m.status,
+    ]),
   }));
 }

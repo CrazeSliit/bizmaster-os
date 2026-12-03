@@ -48,7 +48,10 @@ function input(fd: FormData): RenewalInput {
     autoRenew: checked(fd, "autoRenew"),
     registeredToCompanyAccount: checked(fd, "registeredToCompanyAccount"),
     reminderOffsets: offsets
-      ? offsets.split(/[,\s]+/).filter(Boolean).map((n) => Number(n))
+      ? offsets
+          .split(/[,\s]+/)
+          .filter(Boolean)
+          .map((n) => Number(n))
       : undefined,
     businessUnitId: opt(fd, "businessUnitId"),
     notes: opt(fd, "notes"),
@@ -132,13 +135,16 @@ export async function activateAction(_: ActionState | null, fd: FormData): Promi
 export async function reviewAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   const id = str(fd, "id");
   const decision = str(fd, "decision");
-  if (decision !== "keep" && decision !== "cancel") return { ok: false, error: "Choose keep or cancel.", at: Date.now() };
+  if (decision !== "keep" && decision !== "cancel")
+    return { ok: false, error: "Choose keep or cancel.", at: Date.now() };
   return done(
     await runAction(
       fd,
       async (actor) => {
         await reviewRenewal(actor, id, { decision, reason: opt(fd, "reason"), version: int(fd, "version") });
-        return decision === "keep" ? "Review recorded — keep it." : "Cancelled. A task to cancel at the provider was created.";
+        return decision === "keep"
+          ? "Review recorded — keep it."
+          : "Cancelled. A task to cancel at the provider was created.";
       },
       ROUTE,
     ),

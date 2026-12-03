@@ -36,7 +36,11 @@ function ProposalPdf({ d }: { d: ProposalPdfData }) {
         { label: "Valid until", value: longDate(d.validUntil) },
       ]}
     >
-      <Party label="Prepared For:" name={d.clientName} lines={[d.contactName ? `Attention: ${d.contactName}` : null, d.title]} />
+      <Party
+        label="Prepared For:"
+        name={d.clientName}
+        lines={[d.contactName ? `Attention: ${d.contactName}` : null, d.title]}
+      />
 
       <ItemsTable
         columns={[
@@ -45,13 +49,20 @@ function ProposalPdf({ d }: { d: ProposalPdfData }) {
           { label: "Unit price", flex: 2.4, align: "right" },
           { label: `Amount (${d.currency})`, flex: 2.8, align: "right" },
         ]}
-        rows={d.lines.map((l) => [`${l.description}${l.recurring ? " (recurring)" : ""}`, qty(l.quantity), amount(l.unitPrice), amount(l.lineTotal)])}
+        rows={d.lines.map((l) => [
+          `${l.description}${l.recurring ? " (recurring)" : ""}`,
+          qty(l.quantity),
+          amount(l.unitPrice),
+          amount(l.lineTotal),
+        ])}
       />
 
       <Totals
         rows={[
           { label: "Subtotal", value: money(d.subtotal) },
-          ...(Number(d.discountAmount) > 0 ? [{ label: `Discount (${d.discountPct}%)`, value: `− ${money(d.discountAmount)}` }] : []),
+          ...(Number(d.discountAmount) > 0
+            ? [{ label: `Discount (${d.discountPct}%)`, value: `− ${money(d.discountAmount)}` }]
+            : []),
           ...(Number(d.taxTotal) > 0 ? [{ label: "Taxes", value: money(d.taxTotal) }] : []),
         ]}
         total={{ label: "Total", value: money(d.total) }}

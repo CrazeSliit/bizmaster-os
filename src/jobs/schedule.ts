@@ -102,7 +102,8 @@ export const JOBS: JobDef[] = [
   {
     name: "renewals-client-billing",
     cron: "30 7 * * *",
-    description: "REN-06/S11 — client invoice draft 60 days before a client-billable renewal; escalate if unpaid at 7 days.",
+    description:
+      "REN-06/S11 — client invoice draft 60 days before a client-billable renewal; escalate if unpaid at 7 days.",
     run: (now) => runClientRenewalBilling(now),
   },
   {
@@ -126,7 +127,8 @@ export const JOBS: JobDef[] = [
   {
     name: "crm-meetings",
     cron: "*/30 * * * *",
-    description: "AUT-2 — prompt the organiser to log a meeting's outcome an hour after it ends; remind after 1 working day.",
+    description:
+      "AUT-2 — prompt the organiser to log a meeting's outcome an hour after it ends; remind after 1 working day.",
     run: (now) => runMeetingPrompts(now),
   },
   {
@@ -168,13 +170,15 @@ export const JOBS: JobDef[] = [
   {
     name: "hr-exit-access",
     cron: "*/30 * * * *",
-    description: "HR-S6 — at the end of the exit day the leaver's app account is deactivated and every session revoked.",
+    description:
+      "HR-S6 — at the end of the exit day the leaver's app account is deactivated and every session revoked.",
     run: (now) => runExitAccessRevocation(now),
   },
   {
     name: "docs-naming-scan",
     cron: "30 1 * * *",
-    description: "DOC-02 — nightly: flag file names that break YYYY-MM-DD_Client_DocType_v1.0 and tell the folder owner.",
+    description:
+      "DOC-02 — nightly: flag file names that break YYYY-MM-DD_Client_DocType_v1.0 and tell the folder owner.",
     run: (now) => runNamingScan(now),
   },
   {

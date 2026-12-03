@@ -23,17 +23,36 @@ export default async function RecurringPage() {
   const [rows, options] = await Promise.all([listRecurring(actor), expenseFormOptions(actor)]);
   const { route } = getRoute("finance.recurring");
   const today = toDateKey(new Date(), TIME_ZONE);
-  const monthly = rows.filter((r) => r.active).reduce((t, r) => t.plus(r.amount.times(r.fxRate).dividedBy(PER_MONTH[r.cycle] ?? 1)), dec(0));
+  const monthly = rows
+    .filter((r) => r.active)
+    .reduce((t, r) => t.plus(r.amount.times(r.fxRate).dividedBy(PER_MONTH[r.cycle] ?? 1)), dec(0));
 
   return (
     <>
-      <PageHeader eyebrow="Finance · Ch.05" title={route.label} description={route.purpose} icon="repeat" accent="finance" />
+      <PageHeader
+        eyebrow="Finance · Ch.05"
+        title={route.label}
+        description={route.purpose}
+        icon="repeat"
+        accent="finance"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Disclosure title="Add a recurring expense" icon="plus" defaultOpen={rows.length === 0}>
-          <p className="mb-4 text-sm text-muted-foreground">Annual domains, hosting and licences live in Renewals (with their own reminders); this is for rent, internet, software and other monthly or quarterly costs.</p>
-          <RecurringForm categories={options.categories} vendors={options.vendors.filter((v) => v.status === "approved")} users={options.users} me={actor.userId} today={today} />
+          <p className="mb-4 text-sm text-muted-foreground">
+            Annual domains, hosting and licences live in Renewals (with their own reminders); this is for rent,
+            internet, software and other monthly or quarterly costs.
+          </p>
+          <RecurringForm
+            categories={options.categories}
+            vendors={options.vendors.filter((v) => v.status === "approved")}
+            users={options.users}
+            me={actor.userId}
+            today={today}
+          />
         </Disclosure>
-        {rows.length > 0 && <p className="text-sm text-muted-foreground">Active commitments ≈ {formatMoney(monthly)} a month.</p>}
+        {rows.length > 0 && (
+          <p className="text-sm text-muted-foreground">Active commitments ≈ {formatMoney(monthly)} a month.</p>
+        )}
         {rows.length === 0 ? (
           <EmptyState icon="repeat" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : (
@@ -58,7 +77,9 @@ export default async function RecurringPage() {
                       </span>
                     </td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>{formatMoney(r.amount, r.currency)}</td>
-                    <td className={`${td} whitespace-nowrap`}>{r.active ? formatDate(r.nextDueDate, "UTC") : <StatusBadge tone="neutral">Paused</StatusBadge>}</td>
+                    <td className={`${td} whitespace-nowrap`}>
+                      {r.active ? formatDate(r.nextDueDate, "UTC") : <StatusBadge tone="neutral">Paused</StatusBadge>}
+                    </td>
                     <td className={td}>{r.owner.name}</td>
                     <td className={td}>
                       <ToggleRecurringForm id={r.id} active={r.active} />

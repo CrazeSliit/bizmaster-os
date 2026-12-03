@@ -28,7 +28,11 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 /** Allowed types by magic number — the browser-reported type is never trusted alone. */
 const SIGNATURES: { type: string; ext: string; test: (b: Buffer) => boolean }[] = [
   { type: "application/pdf", ext: "pdf", test: (b) => b.subarray(0, 5).toString("latin1") === "%PDF-" },
-  { type: "image/png", ext: "png", test: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  {
+    type: "image/png",
+    ext: "png",
+    test: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  },
   { type: "image/jpeg", ext: "jpg", test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
   {
     type: "image/webp",
@@ -57,14 +61,23 @@ function newStorageKey(ext: string): string {
  */
 export async function placeBytes(file: { bytes: Buffer; contentType: string; ext: string }) {
   const key = newStorageKey(file.ext);
-  const facts = { contentType: file.contentType, sizeBytes: file.bytes.length, sha256: createHash("sha256").update(file.bytes).digest("hex") };
+  const facts = {
+    contentType: file.contentType,
+    sizeBytes: file.bytes.length,
+    sha256: createHash("sha256").update(file.bytes).digest("hex"),
+  };
   const store = configuredObjectStore();
   if (!store) return { ...facts, storageKey: key, content: { create: { bytes: new Uint8Array(file.bytes) } } };
   await store.put(key, file.bytes, file.contentType);
   return { ...facts, storageKey: `${S3_PREFIX}${key}` };
 }
 
-async function readBytes(row: { id: string; storageKey: string; sha256: string; content: { bytes: Uint8Array } | null }): Promise<Buffer> {
+async function readBytes(row: {
+  id: string;
+  storageKey: string;
+  sha256: string;
+  content: { bytes: Uint8Array } | null;
+}): Promise<Buffer> {
   if (row.content) return Buffer.from(row.content.bytes);
   if (!row.storageKey.startsWith(S3_PREFIX)) {
     // Saved to disk before E-58: only the computer that has that folder can read it, until it is restored (E-74).
@@ -72,8 +85,13 @@ async function readBytes(row: { id: string; storageKey: string; sha256: string; 
       return await readFile(join(storageDir(), row.storageKey));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      logger.error({ fileId: row.id }, "file was saved to another computer's disk before E-58: run `pnpm files:restore` there");
-      throw new NotFoundError("This file was saved on another computer before files moved into the database, so it can't be opened here yet. Ask an administrator to restore it.");
+      logger.error(
+        { fileId: row.id },
+        "file was saved to another computer's disk before E-58: run `pnpm files:restore` there",
+      );
+      throw new NotFoundError(
+        "This file was saved on another computer before files moved into the database, so it can't be opened here yet. Ask an administrator to restore it.",
+      );
     }
   }
   const store = configuredObjectStore();
@@ -84,7 +102,9 @@ async function readBytes(row: { id: string; storageKey: string; sha256: string; 
   const bytes = await store.get(row.storageKey.slice(S3_PREFIX.length));
   if (createHash("sha256").update(bytes).digest("hex") !== row.sha256) {
     logger.error({ fileId: row.id }, "stored object does not match its recorded sha-256");
-    throw new StorageError("This file was changed or damaged in storage, so it can't be opened. Tell an administrator.");
+    throw new StorageError(
+      "This file was changed or damaged in storage, so it can't be opened. Tell an administrator.",
+    );
   }
   return bytes;
 }
@@ -95,7 +115,10 @@ export function detectType(buf: Buffer): { type: string; ext: string } | null {
 }
 
 function safeName(name: string): string {
-  const base = name.replace(/[/\\]/g, "_").replace(/[^\w.\- ()]/g, "").trim();
+  const base = name
+    .replace(/[/\\]/g, "_")
+    .replace(/[^\w.\- ()]/g, "")
+    .trim();
   return (base || "file").slice(0, 120);
 }
 
@@ -171,7 +194,10 @@ async function ownRecord(user: UserActor, type: string | null, id: string | null
 async function invoiceOfOwnDeal(user: UserActor, invoiceId: string): Promise<boolean> {
   const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { dealId: true } });
   if (!inv?.dealId) return false;
-  return !!(await prisma.deal.findFirst({ where: { id: inv.dealId, opportunity: { AND: opportunityScope(user) } }, select: { id: true } }));
+  return !!(await prisma.deal.findFirst({
+    where: { id: inv.dealId, opportunity: { AND: opportunityScope(user) } },
+    select: { id: true },
+  }));
 }
 
 /** Read a file the actor may see (record-area check + audit for sensitive areas). */
@@ -182,15 +208,27 @@ export async function readStoredFile(actor: Actor, id: string): Promise<{ name: 
   let area = row.relatedEntityType ? AREA_BY_ENTITY[row.relatedEntityType] : undefined;
   // DOC-S6: a library document follows its folder — 02 Finance and 03 HR are closed to others.
   if (row.relatedEntityType === "DocumentLink" && row.relatedEntityId) {
-    const doc = await prisma.documentLink.findUnique({ where: { id: row.relatedEntityId }, select: { category: true } });
+    const doc = await prisma.documentLink.findUnique({
+      where: { id: row.relatedEntityId },
+      select: { category: true },
+    });
     area = doc?.category === 2 ? "finance" : doc?.category === 3 ? "hr" : "docs";
   }
   const own = row.uploadedById === user.userId;
   // Employee files (contracts, IDs) need full HR — Finance's limited HR covers payroll amounts only.
   const min = area === "hr" ? "full" : "limited";
   // E-80/E-85: the salesperson of a deal opens its invoice PDFs and payment slips, like the rest of their deal.
-  const dealFile = !own && (row.relatedEntityType === "Invoice" || row.relatedEntityType === "InvoiceSlip") && !!row.relatedEntityId && hasArea(user, "crm", "limited") && (await invoiceOfOwnDeal(user, row.relatedEntityId));
-  if (!own && !dealFile && (!area || !hasArea(user, area, min) || !(await ownRecord(user, row.relatedEntityType, row.relatedEntityId)))) {
+  const dealFile =
+    !own &&
+    (row.relatedEntityType === "Invoice" || row.relatedEntityType === "InvoiceSlip") &&
+    !!row.relatedEntityId &&
+    hasArea(user, "crm", "limited") &&
+    (await invoiceOfOwnDeal(user, row.relatedEntityId));
+  if (
+    !own &&
+    !dealFile &&
+    (!area || !hasArea(user, area, min) || !(await ownRecord(user, row.relatedEntityType, row.relatedEntityId)))
+  ) {
     await writeAudit(prisma, {
       actor,
       action: "file.download",
@@ -219,8 +257,20 @@ export async function readStoredFile(actor: Actor, id: string): Promise<{ name: 
  */
 export async function readSharedFile(fileId: string): Promise<{ name: string; type: string; bytes: Buffer }> {
   const row = await prisma.storedFile.findUnique({ where: { id: fileId }, include: { content: true } });
-  if (!row || !row.relatedEntityType || !(SHAREABLE as readonly string[]).includes(row.relatedEntityType) || row.contentType !== "application/pdf") throw new NotFoundError("This link doesn't open a document.");
-  await writeAudit(prisma, { actor: null, action: "file.share_open", entityType: "StoredFile", entityId: row.id, meta: { related: { type: row.relatedEntityType, id: row.relatedEntityId } } });
+  if (
+    !row ||
+    !row.relatedEntityType ||
+    !(SHAREABLE as readonly string[]).includes(row.relatedEntityType) ||
+    row.contentType !== "application/pdf"
+  )
+    throw new NotFoundError("This link doesn't open a document.");
+  await writeAudit(prisma, {
+    actor: null,
+    action: "file.share_open",
+    entityType: "StoredFile",
+    entityId: row.id,
+    meta: { related: { type: row.relatedEntityType, id: row.relatedEntityId } },
+  });
   return { name: row.fileName, type: row.contentType, bytes: await readBytes(row) };
 }
 

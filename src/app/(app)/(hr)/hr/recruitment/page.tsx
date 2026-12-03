@@ -14,8 +14,20 @@ import { RecruitmentStep } from "../forms";
 
 export const metadata: Metadata = { title: getRoute("hr.recruitment").route.label };
 
-const STAGE_TONE: Record<string, Tone> = { applied: "neutral", interview: "info", offer: "warning", hired: "success", rejected: "neutral" };
-const NEXT: Record<string, string[]> = { applied: ["interview", "rejected"], interview: ["offer", "rejected"], offer: ["hired", "rejected"], hired: [], rejected: [] };
+const STAGE_TONE: Record<string, Tone> = {
+  applied: "neutral",
+  interview: "info",
+  offer: "warning",
+  hired: "success",
+  rejected: "neutral",
+};
+const NEXT: Record<string, string[]> = {
+  applied: ["interview", "rejected"],
+  interview: ["offer", "rejected"],
+  offer: ["hired", "rejected"],
+  hired: [],
+  rejected: [],
+};
 
 export default async function RecruitmentPage() {
   const actor = await requirePage("app", "hr.recruitment");
@@ -23,7 +35,13 @@ export default async function RecruitmentPage() {
   const { route } = getRoute("hr.recruitment");
   return (
     <>
-      <PageHeader eyebrow="People · Ch.07" title={route.label} description={route.purpose} icon="user-search" accent="hr" />
+      <PageHeader
+        eyebrow="People · Ch.07"
+        title={route.label}
+        description={route.purpose}
+        icon="user-search"
+        accent="hr"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <Disclosure title="Open a role" icon="plus" defaultOpen={roles.length === 0}>
           <RecruitmentStep step="open" label="Open role" resetOnSuccess>
@@ -50,9 +68,16 @@ export default async function RecruitmentPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <StatusBadge tone={r.status === "open" ? "info" : "neutral"}>{r.status.replace("_", " ")}</StatusBadge>
+                  <StatusBadge tone={r.status === "open" ? "info" : "neutral"}>
+                    {r.status.replace("_", " ")}
+                  </StatusBadge>
                   {r.status !== "closed" && (
-                    <RecruitmentStep step="status" label={r.status === "open" ? "Put on hold" : "Reopen"} id={r.id} variant="ghost">
+                    <RecruitmentStep
+                      step="status"
+                      label={r.status === "open" ? "Put on hold" : "Reopen"}
+                      id={r.id}
+                      variant="ghost"
+                    >
                       <input type="hidden" name="status" value={r.status === "open" ? "on_hold" : "open"} />
                     </RecruitmentStep>
                   )}
@@ -64,7 +89,9 @@ export default async function RecruitmentPage() {
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{c.name}</span>
                       <StatusBadge tone={STAGE_TONE[c.stage]}>{c.stage}</StatusBadge>
-                      <span className="text-xs text-muted-foreground">{[c.email, c.phone].filter(Boolean).join(" · ")}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {[c.email, c.phone].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {NEXT[c.stage].map((s) =>
@@ -81,7 +108,13 @@ export default async function RecruitmentPage() {
                             </RecruitmentStep>
                           </Disclosure>
                         ) : (
-                          <RecruitmentStep key={s} step="move" label={s === "hired" ? "Hired" : s === "rejected" ? "Reject" : "Invite to interview"} id={c.id} variant={s === "rejected" ? "ghost" : "outline"}>
+                          <RecruitmentStep
+                            key={s}
+                            step="move"
+                            label={s === "hired" ? "Hired" : s === "rejected" ? "Reject" : "Invite to interview"}
+                            id={c.id}
+                            variant={s === "rejected" ? "ghost" : "outline"}
+                          >
                             <input type="hidden" name="stage" value={s} />
                           </RecruitmentStep>
                         ),

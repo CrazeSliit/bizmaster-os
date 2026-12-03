@@ -32,7 +32,13 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
 
   return (
     <>
-      <PageHeader eyebrow="Operations · Client" title={c.company.name} description={`Account manager ${c.accountManager.name}${c.healthScore ? ` · health ${c.healthScore.toString()}/5` : ""}`} icon="users" accent="operations" />
+      <PageHeader
+        eyebrow="Operations · Client"
+        title={c.company.name}
+        description={`Account manager ${c.accountManager.name}${c.healthScore ? ` · health ${c.healthScore.toString()}/5` : ""}`}
+        icon="users"
+        accent="operations"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div className="flex flex-wrap gap-4 text-sm">
           <Link href="/ops/clients" className="text-muted-foreground hover:text-foreground">
@@ -47,20 +53,41 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             </Link>
           )}
         </div>
-        {c.status === "at_risk" && <Callout tone="danger" title="At risk">The last health check scored {c.healthScore?.toString()}/5 — agree a recovery plan with the client.</Callout>}
+        {c.status === "at_risk" && (
+          <Callout tone="danger" title="At risk">
+            The last health check scored {c.healthScore?.toString()}/5 — agree a recovery plan with the client.
+          </Callout>
+        )}
 
         {drafts.length > 0 && (
           <Card>
-            <CardHeader title="Email drafts to review" description="Nothing goes to the client until a person sends it" />
+            <CardHeader
+              title="Email drafts to review"
+              description="Nothing goes to the client until a person sends it"
+            />
             <div className="flex flex-col gap-6">
-              {drafts.map((d) => (canDraft(d.ownerId) ? <EmailDraftForm key={d.id} draft={{ id: d.id, toEmail: d.toEmail, subject: d.subject, body: d.body }} /> : <p key={d.id} className="text-sm">{d.subject} — waiting for its owner.</p>))}
+              {drafts.map((d) =>
+                canDraft(d.ownerId) ? (
+                  <EmailDraftForm
+                    key={d.id}
+                    draft={{ id: d.id, toEmail: d.toEmail, subject: d.subject, body: d.body }}
+                  />
+                ) : (
+                  <p key={d.id} className="text-sm">
+                    {d.subject} — waiting for its owner.
+                  </p>
+                ),
+              )}
             </div>
           </Card>
         )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>
-            <CardHeader title={`Onboarding (${onboardingDone}/${c.onboardingItems.length})`} description="Welcome, requirements, access (references only), kickoff (OPS-02)" />
+            <CardHeader
+              title={`Onboarding (${onboardingDone}/${c.onboardingItems.length})`}
+              description="Welcome, requirements, access (references only), kickoff (OPS-02)"
+            />
             <ul className="flex flex-col gap-3">
               {c.onboardingItems.map((i) => (
                 <li key={i.id} className="flex flex-col gap-2 border-l-2 border-border pl-3 text-sm">
@@ -69,7 +96,16 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                     {i.label}
                   </span>
                   {i.notes && <span className="text-xs text-muted-foreground">{i.notes}</span>}
-                  {canEdit && <OnboardingToggle clientId={c.id} id={i.id} done={i.done} label={i.label} notes={i.notes ?? ""} isAccess={i.key === "access"} />}
+                  {canEdit && (
+                    <OnboardingToggle
+                      clientId={c.id}
+                      id={i.id}
+                      done={i.done}
+                      label={i.label}
+                      notes={i.notes ?? ""}
+                      isAccess={i.key === "access"}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -88,7 +124,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                         {p.number} · {p.pm.name}
                       </span>
                     </Link>
-                    <StatusBadge tone={p.stage === "closed" ? "success" : p.stage === "cancelled" ? "neutral" : "info"}>{STAGE_LABELS[p.stage]}</StatusBadge>
+                    <StatusBadge tone={p.stage === "closed" ? "success" : p.stage === "cancelled" ? "neutral" : "info"}>
+                      {STAGE_LABELS[p.stage]}
+                    </StatusBadge>
                   </li>
                 ))}
               </ul>
@@ -100,7 +138,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
                 {folders.map((f) => (
                   <li key={f.id}>
-                    {f.title} — {f.syncStatus === "queued" ? "queued for Drive (connect Google Drive in Documents)" : f.syncStatus}
+                    {f.title} —{" "}
+                    {f.syncStatus === "queued" ? "queued for Drive (connect Google Drive in Documents)" : f.syncStatus}
                   </li>
                 ))}
               </ul>
@@ -109,11 +148,16 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         </div>
 
         <Card>
-          <CardHeader title="Health checks" description="30 days after go-live, then quarterly; ≤ 2 flags the client at risk (OPS-06)" />
+          <CardHeader
+            title="Health checks"
+            description="30 days after go-live, then quarterly; ≤ 2 flags the client at risk (OPS-06)"
+          />
           {dueCheck && canEdit && (
             <div className="mb-6">
               <p className="mb-3 text-sm font-medium">
-                Due {formatDate(dueCheck.dueAt, "UTC")} ({dueCheck.type === "golive_plus_30" ? "30 days after go-live" : "quarterly"}) <StatusBadge tone={dueTone(dueCheck.dueAt)}>{dueCheck.owner.name}</StatusBadge>
+                Due {formatDate(dueCheck.dueAt, "UTC")} (
+                {dueCheck.type === "golive_plus_30" ? "30 days after go-live" : "quarterly"}){" "}
+                <StatusBadge tone={dueTone(dueCheck.dueAt)}>{dueCheck.owner.name}</StatusBadge>
               </p>
               <HealthCheckForm id={dueCheck.id} />
             </div>
@@ -123,7 +167,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               .filter((h) => h.completedAt)
               .map((h) => (
                 <li key={h.id} className="border-l-2 border-border pl-3">
-                  <span className="font-medium tabular-nums">{h.score?.toString()}/5</span> · {formatDate(h.completedAt!)} · value {h.valueScore}, satisfaction {h.satisfactionScore}, usage {h.usageScore}, payment {h.paymentScore}
+                  <span className="font-medium tabular-nums">{h.score?.toString()}/5</span> ·{" "}
+                  {formatDate(h.completedAt!)} · value {h.valueScore}, satisfaction {h.satisfactionScore}, usage{" "}
+                  {h.usageScore}, payment {h.paymentScore}
                   {h.notes && <span className="block text-muted-foreground">{h.notes}</span>}
                   {h.upsellNotes && (
                     <span className="mt-1 flex flex-wrap items-center gap-2">
@@ -155,12 +201,17 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                       {t.number}: {t.title}
                       <span className="block text-xs text-muted-foreground">{t.assignee.name}</span>
                     </Link>
-                    <StatusBadge tone={t.breachedAt && !t.resolvedAt ? "danger" : t.resolvedAt ? "success" : "info"}>{t.status.replace("_", " ")}</StatusBadge>
+                    <StatusBadge tone={t.breachedAt && !t.resolvedAt ? "danger" : t.resolvedAt ? "success" : "info"}>
+                      {t.status.replace("_", " ")}
+                    </StatusBadge>
                   </li>
                 ))}
               </ul>
             )}
-            <Link href={`/ops/support?client=${c.id}`} className="mt-3 inline-block text-sm underline underline-offset-4">
+            <Link
+              href={`/ops/support?client=${c.id}`}
+              className="mt-3 inline-block text-sm underline underline-offset-4"
+            >
               Log a ticket
             </Link>
           </Card>
@@ -178,7 +229,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                         {r.provider} · {formatMoney(r.cost, r.currency)}
                       </span>
                     </Link>
-                    <StatusBadge tone={r.status === "draft" ? "warning" : dueTone(r.renewalDate)}>{r.status === "draft" ? "Draft — confirm" : formatDate(r.renewalDate, "UTC")}</StatusBadge>
+                    <StatusBadge tone={r.status === "draft" ? "warning" : dueTone(r.renewalDate)}>
+                      {r.status === "draft" ? "Draft — confirm" : formatDate(r.renewalDate, "UTC")}
+                    </StatusBadge>
                   </li>
                 ))}
               </ul>

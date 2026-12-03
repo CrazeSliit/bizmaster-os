@@ -29,7 +29,21 @@ interface Option {
 }
 
 /** The shared filters (16A) as a plain GET form: it works without JavaScript and every view has its own link. */
-export function FilterBar({ params, periods, teams, members, products, partners }: { params: CommandParams; periods: { key: string; label: string }[]; teams?: Option[]; members?: Option[]; products?: Option[]; partners?: Option[] }) {
+export function FilterBar({
+  params,
+  periods,
+  teams,
+  members,
+  products,
+  partners,
+}: {
+  params: CommandParams;
+  periods: { key: string; label: string }[];
+  teams?: Option[];
+  members?: Option[];
+  products?: Option[];
+  partners?: Option[];
+}) {
   const period = params.period ?? "ytd";
   const known = period === "custom" || periods.some((p) => p.key === period);
   const pick = (name: "team" | "member" | "product" | "partner", label: string, all: string, options: Option[]) => (
@@ -46,8 +60,15 @@ export function FilterBar({ params, periods, teams, members, products, partners 
   );
   return (
     <Card>
-      <form action="/command" method="get" aria-label="Filters" className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {(["tab", "view", "by", "table", "state"] as const).map((k) => (params[k] ? <input key={k} type="hidden" name={k} value={params[k]} /> : null))}
+      <form
+        action="/command"
+        method="get"
+        aria-label="Filters"
+        className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {(["tab", "view", "by", "table", "state"] as const).map((k) =>
+          params[k] ? <input key={k} type="hidden" name={k} value={params[k]} /> : null,
+        )}
         <Field label="Period" htmlFor="f-period">
           <Select id="f-period" name="period" defaultValue={period}>
             {periods.map((p) => (

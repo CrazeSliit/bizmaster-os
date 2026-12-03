@@ -11,9 +11,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   try {
     const actor = await requireActor();
     const { pack, label, sections } = await getPack(actor, id);
-    const pdf = await renderReviewPackPdf({ title: `${pack.cadence[0].toUpperCase()}${pack.cadence.slice(1)} review`, period: label, status: pack.status, sections });
+    const pdf = await renderReviewPackPdf({
+      title: `${pack.cadence[0].toUpperCase()}${pack.cadence.slice(1)} review`,
+      period: label,
+      status: pack.status,
+      sections,
+    });
     return new Response(new Uint8Array(pdf), {
-      headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${pack.period}_BIZmaster_${pack.cadence}_review${pack.status === "provisional" ? "_provisional" : ""}.pdf"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${pack.period}_BIZmaster_${pack.cadence}_review${pack.status === "provisional" ? "_provisional" : ""}.pdf"`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
     });
   } catch (e) {
     return downloadError(e, "review pack PDF", { packId: id });

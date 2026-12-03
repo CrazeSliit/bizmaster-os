@@ -63,11 +63,26 @@ export function InvoiceForm({
   companies: Option[];
   catalog: LineCatalogItem[];
   taxRates: Option[];
-  values: { id?: string; version?: number; companyId: string; dueDate: string; currency: string; fxRate: string; discountPct: string; scheduleLabel: string; paymentInstructions: string; notes: string; lines: { description: string; quantity: string; unitPrice: string; taxRateId?: string }[] };
+  values: {
+    id?: string;
+    version?: number;
+    companyId: string;
+    dueDate: string;
+    currency: string;
+    fxRate: string;
+    discountPct: string;
+    scheduleLabel: string;
+    paymentInstructions: string;
+    notes: string;
+    lines: { description: string; quantity: string; unitPrice: string; taxRateId?: string }[];
+  };
 }) {
   const [currency, setCurrency] = useState(values.currency || "LKR");
   return (
-    <ActionForm action={mode === "create" ? createInvoiceAction : saveInvoiceAction} aria-label={mode === "create" ? "New invoice" : "Edit invoice draft"}>
+    <ActionForm
+      action={mode === "create" ? createInvoiceAction : saveInvoiceAction}
+      aria-label={mode === "create" ? "New invoice" : "Edit invoice draft"}
+    >
       {(state) => (
         <>
           {values.id && <input type="hidden" name="id" value={values.id} />}
@@ -86,10 +101,21 @@ export function InvoiceForm({
               <Input id="inv-due" name="dueDate" type="date" defaultValue={values.dueDate} required />
             </Field>
             <Field label="Currency" htmlFor="inv-cur" error={fieldError(state, "currency")}>
-              <Input id="inv-cur" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} className="uppercase" />
+              <Input
+                id="inv-cur"
+                name="currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                maxLength={3}
+                className="uppercase"
+              />
             </Field>
             {currency !== "LKR" && (
-              <Field label={`1 ${currency || "…"} in LKR (issue date)`} htmlFor="inv-fx" error={fieldError(state, "fxRate")}>
+              <Field
+                label={`1 ${currency || "…"} in LKR (issue date)`}
+                htmlFor="inv-fx"
+                error={fieldError(state, "fxRate")}
+              >
                 <Input id="inv-fx" name="fxRate" inputMode="decimal" defaultValue={values.fxRate} required />
               </Field>
             )}
@@ -103,7 +129,12 @@ export function InvoiceForm({
           <LineEditor catalog={catalog} taxRates={taxRates} withTax initial={values.lines} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Field label="Payment instructions" htmlFor="inv-pay" hint="Printed on the invoice — default in Settings">
-              <Textarea id="inv-pay" name="paymentInstructions" defaultValue={values.paymentInstructions} className="min-h-16" />
+              <Textarea
+                id="inv-pay"
+                name="paymentInstructions"
+                defaultValue={values.paymentInstructions}
+                className="min-h-16"
+              />
             </Field>
             <Field label="Notes" htmlFor="inv-notes">
               <Textarea id="inv-notes" name="notes" defaultValue={values.notes} className="min-h-16" />
@@ -138,7 +169,14 @@ export function StepForm({
   reason?: string;
   extra?: React.ReactNode;
 }) {
-  const action = kind === "invoice" ? invoiceStepAction : kind === "payment" ? paymentStepAction : kind === "expense" ? expenseStepAction : bankLineAction;
+  const action =
+    kind === "invoice"
+      ? invoiceStepAction
+      : kind === "payment"
+        ? paymentStepAction
+        : kind === "expense"
+          ? expenseStepAction
+          : bankLineAction;
   const fid = `${kind}-${step}-${id}`;
   return (
     <ActionForm action={action} aria-label={label}>
@@ -191,9 +229,23 @@ export function CreditNoteForm({ id, max, currency }: { id: string; max: string;
 
 // ─── Payments ────────────────────────────────────────────────────────────────
 
-type OpenCompany = { id: string; name: string; invoices: { id: string; number: string; currency: string; balance: string; dueDate: string }[] };
+type OpenCompany = {
+  id: string;
+  name: string;
+  invoices: { id: string; number: string; currency: string; balance: string; dueDate: string }[];
+};
 
-export function PaymentForm({ companies, allCompanies, today, presetCompanyId }: { companies: OpenCompany[]; allCompanies: Option[]; today: string; presetCompanyId?: string }) {
+export function PaymentForm({
+  companies,
+  allCompanies,
+  today,
+  presetCompanyId,
+}: {
+  companies: OpenCompany[];
+  allCompanies: Option[];
+  today: string;
+  presetCompanyId?: string;
+}) {
   const [companyId, setCompanyId] = useState(presetCompanyId ?? "");
   const [currency, setCurrency] = useState("LKR");
   const [method, setMethod] = useState("bank");
@@ -204,7 +256,13 @@ export function PaymentForm({ companies, allCompanies, today, presetCompanyId }:
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Client" htmlFor="pay-company" error={fieldError(state, "companyId")}>
-              <Select id="pay-company" name="companyId" value={companyId} onChange={(e) => setCompanyId(e.target.value)} required>
+              <Select
+                id="pay-company"
+                name="companyId"
+                value={companyId}
+                onChange={(e) => setCompanyId(e.target.value)}
+                required
+              >
                 <option value="">Choose</option>
                 {companies.length > 0 && (
                   <optgroup label="With open invoices">
@@ -230,7 +288,14 @@ export function PaymentForm({ companies, allCompanies, today, presetCompanyId }:
               <Input id="pay-amount" name="amount" inputMode="decimal" required />
             </Field>
             <Field label="Currency" htmlFor="pay-cur">
-              <Input id="pay-cur" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} className="uppercase" />
+              <Input
+                id="pay-cur"
+                name="currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                maxLength={3}
+                className="uppercase"
+              />
             </Field>
             {currency !== "LKR" && (
               <Field label={`1 ${currency} in LKR today`} htmlFor="pay-fx" error={fieldError(state, "fxRate")}>
@@ -246,7 +311,11 @@ export function PaymentForm({ companies, allCompanies, today, presetCompanyId }:
                 ))}
               </Select>
             </Field>
-            <Field label={method === "cheque" ? "Cheque number" : "Bank reference"} htmlFor="pay-ref" error={fieldError(state, "reference")}>
+            <Field
+              label={method === "cheque" ? "Cheque number" : "Bank reference"}
+              htmlFor="pay-ref"
+              error={fieldError(state, "reference")}
+            >
               <Input id="pay-ref" name="reference" maxLength={120} required={method === "cheque"} />
             </Field>
             <Field label="Received on" htmlFor="pay-date" error={fieldError(state, "receivedOn")}>
@@ -257,15 +326,21 @@ export function PaymentForm({ companies, allCompanies, today, presetCompanyId }:
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-sm font-medium">Allocate to invoices</legend>
               {open.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No open invoices — the whole amount becomes the client&apos;s credit.</p>
+                <p className="text-sm text-muted-foreground">
+                  No open invoices — the whole amount becomes the client&apos;s credit.
+                </p>
               ) : (
                 open.map((i) => (
-                  <div key={i.id} className="grid grid-cols-1 items-end gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_160px_160px]">
+                  <div
+                    key={i.id}
+                    className="grid grid-cols-1 items-end gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_160px_160px]"
+                  >
                     <input type="hidden" name="allocInvoiceId" value={i.id} />
                     <p className="text-sm">
                       <span className="font-medium">{i.number}</span>
                       <span className="block text-xs text-muted-foreground">
-                        Balance {i.currency} {Number(i.balance).toLocaleString("en-US", { minimumFractionDigits: 2 })} · due {i.dueDate}
+                        Balance {i.currency} {Number(i.balance).toLocaleString("en-US", { minimumFractionDigits: 2 })} ·
+                        due {i.dueDate}
                       </span>
                     </p>
                     <Field label={`Apply (${currency})`} htmlFor={`alloc-${i.id}`}>
@@ -281,7 +356,9 @@ export function PaymentForm({ companies, allCompanies, today, presetCompanyId }:
                   </div>
                 ))
               )}
-              <p className="text-xs text-muted-foreground">Anything not allocated stays as the client&apos;s credit (FIN-S4).</p>
+              <p className="text-xs text-muted-foreground">
+                Anything not allocated stays as the client&apos;s credit (FIN-S4).
+              </p>
             </fieldset>
           )}
           <Field label="Notes" htmlFor="pay-notes">
@@ -296,7 +373,23 @@ export function PaymentForm({ companies, allCompanies, today, presetCompanyId }:
   );
 }
 
-export function DateStepForm({ kind, id, version, step, label, today, field = "date" }: { kind: "payment" | "expense"; id: string; version?: number; step: string; label: string; today: string; field?: string }) {
+export function DateStepForm({
+  kind,
+  id,
+  version,
+  step,
+  label,
+  today,
+  field = "date",
+}: {
+  kind: "payment" | "expense";
+  id: string;
+  version?: number;
+  step: string;
+  label: string;
+  today: string;
+  field?: string;
+}) {
   return (
     <StepForm
       kind={kind}
@@ -313,7 +406,15 @@ export function DateStepForm({ kind, id, version, step, label, today, field = "d
   );
 }
 
-export function ApplyCreditForm({ id, invoices, currency }: { id: string; invoices: { id: string; number: string; currency: string; balance: string }[]; currency: string }) {
+export function ApplyCreditForm({
+  id,
+  invoices,
+  currency,
+}: {
+  id: string;
+  invoices: { id: string; number: string; currency: string; balance: string }[];
+  currency: string;
+}) {
   return (
     <ActionForm action={paymentStepAction} aria-label="Apply credit">
       <input type="hidden" name="id" value={id} />
@@ -321,7 +422,10 @@ export function ApplyCreditForm({ id, invoices, currency }: { id: string; invoic
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Invoice" htmlFor={`credit-inv-${id}`}>
           <Select id={`credit-inv-${id}`} name="invoiceId" required defaultValue="">
-            <Options items={invoices.map((i) => ({ id: i.id, name: `${i.number} (${i.currency} ${i.balance})` }))} empty="Choose" />
+            <Options
+              items={invoices.map((i) => ({ id: i.id, name: `${i.number} (${i.currency} ${i.balance})` }))}
+              empty="Choose"
+            />
           </Select>
         </Field>
         <Field label={`Amount (${currency})`} htmlFor={`credit-amt-${id}`}>
@@ -351,7 +455,12 @@ export function RefundForm({ id, currency }: { id: string; currency: string }) {
             <Field label={`Refund (${currency})`} htmlFor={`refund-amt-${id}`} error={fieldError(state, "amount")}>
               <Input id={`refund-amt-${id}`} name="amount" inputMode="decimal" required />
             </Field>
-            <Field label="Reason" htmlFor={`refund-reason-${id}`} error={fieldError(state, "reason")} className="sm:col-span-2">
+            <Field
+              label="Reason"
+              htmlFor={`refund-reason-${id}`}
+              error={fieldError(state, "reason")}
+              className="sm:col-span-2"
+            >
               <Input id={`refund-reason-${id}`} name="reason" required maxLength={300} />
             </Field>
           </div>
@@ -368,7 +477,15 @@ export function RefundForm({ id, currency }: { id: string; currency: string }) {
 
 // ─── Bank ────────────────────────────────────────────────────────────────────
 
-const DATE_FORMATS = ["DD/MM/YYYY", "YYYY-MM-DD", "MM/DD/YYYY", "DD-MM-YYYY", "DD.MM.YYYY", "DD-MMM-YYYY", "DD MMM YYYY"];
+const DATE_FORMATS = [
+  "DD/MM/YYYY",
+  "YYYY-MM-DD",
+  "MM/DD/YYYY",
+  "DD-MM-YYYY",
+  "DD.MM.YYYY",
+  "DD-MMM-YYYY",
+  "DD MMM YYYY",
+];
 
 function MappingFields({ prefix, values }: { prefix: string; values?: Record<string, string | number | undefined> }) {
   const v = values ?? {};
@@ -390,7 +507,11 @@ function MappingFields({ prefix, values }: { prefix: string; values?: Record<str
       <Field label="Reference column" htmlFor={`${prefix}-mref`}>
         <Input id={`${prefix}-mref`} name="mapReference" defaultValue={String(v.reference ?? "Reference")} />
       </Field>
-      <Field label="Debit column (money out)" htmlFor={`${prefix}-mdebit`} hint="Or leave debit/credit empty and use one signed amount column">
+      <Field
+        label="Debit column (money out)"
+        htmlFor={`${prefix}-mdebit`}
+        hint="Or leave debit/credit empty and use one signed amount column"
+      >
         <Input id={`${prefix}-mdebit`} name="mapDebit" defaultValue={String(v.debit ?? "Debit")} />
       </Field>
       <Field label="Credit column (money in)" htmlFor={`${prefix}-mcredit`}>
@@ -442,7 +563,17 @@ export function BankAccountForm({ today }: { today: string }) {
   );
 }
 
-export function BankBalanceForm({ id, balance, asOf, mapping }: { id: string; balance: string; asOf: string; mapping: Record<string, string | number | undefined> }) {
+export function BankBalanceForm({
+  id,
+  balance,
+  asOf,
+  mapping,
+}: {
+  id: string;
+  balance: string;
+  asOf: string;
+  mapping: Record<string, string | number | undefined>;
+}) {
   return (
     <ActionForm action={updateBankAccountAction} aria-label="Update balance and mapping">
       <input type="hidden" name="id" value={id} />
@@ -499,7 +630,12 @@ export function BankMatchForm({ id, candidates }: { id: string; candidates: { va
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="step" value="match" />
           <div className="flex flex-wrap items-end gap-2">
-            <Field label="Match to" htmlFor={`match-${id}`} error={fieldError(state, "target")} className="min-w-56 flex-1">
+            <Field
+              label="Match to"
+              htmlFor={`match-${id}`}
+              error={fieldError(state, "target")}
+              className="min-w-56 flex-1"
+            >
               <Select id={`match-${id}`} name="target" defaultValue="">
                 <option value="">Choose a payment or paid expense</option>
                 {candidates.map((c) => (
@@ -521,7 +657,19 @@ export function BankMatchForm({ id, candidates }: { id: string; candidates: { va
 
 // ─── Expenses ────────────────────────────────────────────────────────────────
 
-export function ExpenseForm({ categories, vendors, users, me, today }: { categories: Option[]; vendors: { id: string; name: string; status: string }[]; users: Option[]; me: string; today: string }) {
+export function ExpenseForm({
+  categories,
+  vendors,
+  users,
+  me,
+  today,
+}: {
+  categories: Option[];
+  vendors: { id: string; name: string; status: string }[];
+  users: Option[];
+  me: string;
+  today: string;
+}) {
   const [currency, setCurrency] = useState("LKR");
   return (
     <ActionForm action={createExpenseAction} resetOnSuccess aria-label="Record an expense">
@@ -536,9 +684,20 @@ export function ExpenseForm({ categories, vendors, users, me, today }: { categor
                 <Options items={categories} empty="Choose" />
               </Select>
             </Field>
-            <Field label="Vendor" htmlFor="ex-vendor" hint="New vendors need the Owner's approval first" error={fieldError(state, "vendorId")}>
+            <Field
+              label="Vendor"
+              htmlFor="ex-vendor"
+              hint="New vendors need the Owner's approval first"
+              error={fieldError(state, "vendorId")}
+            >
               <Select id="ex-vendor" name="vendorId" required defaultValue="">
-                <Options items={vendors.map((v) => ({ id: v.id, name: v.status === "approved" ? v.name : `${v.name} (awaiting approval)` }))} empty="Choose" />
+                <Options
+                  items={vendors.map((v) => ({
+                    id: v.id,
+                    name: v.status === "approved" ? v.name : `${v.name} (awaiting approval)`,
+                  }))}
+                  empty="Choose"
+                />
               </Select>
             </Field>
             <Field label="Type" htmlFor="ex-type">
@@ -557,7 +716,14 @@ export function ExpenseForm({ categories, vendors, users, me, today }: { categor
               <Input id="ex-amount" name="amount" inputMode="decimal" required />
             </Field>
             <Field label="Currency" htmlFor="ex-cur" error={fieldError(state, "currency")}>
-              <Input id="ex-cur" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} className="uppercase" />
+              <Input
+                id="ex-cur"
+                name="currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                maxLength={3}
+                className="uppercase"
+              />
             </Field>
             {currency !== "LKR" && (
               <Field label={`1 ${currency} in LKR`} htmlFor="ex-fx" error={fieldError(state, "fxRate")}>
@@ -579,8 +745,18 @@ export function ExpenseForm({ categories, vendors, users, me, today }: { categor
               </Select>
             </Field>
           </div>
-          <Field label="Receipt or bill (PDF / photo)" htmlFor="ex-receipt" hint="No receipt yet? It's saved as “receipt pending” with a 3-working-day task — it blocks the month close">
-            <Input id="ex-receipt" name="receipt" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" capture="environment" />
+          <Field
+            label="Receipt or bill (PDF / photo)"
+            htmlFor="ex-receipt"
+            hint="No receipt yet? It's saved as “receipt pending” with a 3-working-day task — it blocks the month close"
+          >
+            <Input
+              id="ex-receipt"
+              name="receipt"
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              capture="environment"
+            />
           </Field>
           <div>
             <SubmitButton>Record expense</SubmitButton>
@@ -599,8 +775,20 @@ export function ReceiptForm({ id }: { id: string }) {
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="step" value="receipt" />
           <div className="flex flex-wrap items-end gap-2">
-            <Field label="Receipt" htmlFor={`rc-${id}`} error={fieldError(state, "receipt")} className="min-w-48 flex-1">
-              <Input id={`rc-${id}`} name="receipt" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" capture="environment" required />
+            <Field
+              label="Receipt"
+              htmlFor={`rc-${id}`}
+              error={fieldError(state, "receipt")}
+              className="min-w-48 flex-1"
+            >
+              <Input
+                id={`rc-${id}`}
+                name="receipt"
+                type="file"
+                accept="application/pdf,image/png,image/jpeg,image/webp"
+                capture="environment"
+                required
+              />
             </Field>
             <SubmitButton variant="outline" size="sm">
               Attach
@@ -633,7 +821,19 @@ export function BudgetForm({ categories, month }: { categories: Option[]; month:
   );
 }
 
-export function RecurringForm({ categories, vendors, users, me, today }: { categories: Option[]; vendors: Option[]; users: Option[]; me: string; today: string }) {
+export function RecurringForm({
+  categories,
+  vendors,
+  users,
+  me,
+  today,
+}: {
+  categories: Option[];
+  vendors: Option[];
+  users: Option[];
+  me: string;
+  today: string;
+}) {
   return (
     <ActionForm action={createRecurringAction} resetOnSuccess aria-label="Add a recurring expense">
       {(state) => (
@@ -665,7 +865,11 @@ export function RecurringForm({ categories, vendors, users, me, today }: { categ
             <Field label="Next due" htmlFor="re-due">
               <Input id="re-due" name="nextDueDate" type="date" defaultValue={today} required />
             </Field>
-            <Field label="Raise it … days before" htmlFor="re-lead" hint="FIN-S9: rent due on the 5th is raised on the 1st">
+            <Field
+              label="Raise it … days before"
+              htmlFor="re-lead"
+              hint="FIN-S9: rent due on the 5th is raised on the 1st"
+            >
               <Input id="re-lead" name="leadDays" inputMode="numeric" defaultValue="4" />
             </Field>
             <Field label="Responsible" htmlFor="re-owner">
@@ -747,7 +951,19 @@ export function RemoveEntryForm({ id }: { id: string }) {
   );
 }
 
-export function MonthCloseStep({ period, step, label, variant = "outline", needsReason }: { period: string; step: string; label: string; variant?: Variant; needsReason?: boolean }) {
+export function MonthCloseStep({
+  period,
+  step,
+  label,
+  variant = "outline",
+  needsReason,
+}: {
+  period: string;
+  step: string;
+  label: string;
+  variant?: Variant;
+  needsReason?: boolean;
+}) {
   return (
     <ActionForm action={monthCloseAction} aria-label={label}>
       {(state) => (

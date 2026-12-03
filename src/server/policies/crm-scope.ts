@@ -47,7 +47,15 @@ export function companyScope(actor: Actor): Prisma.CompanyWhereInput {
   const people = crmPeople(actor);
   if (!people) return {};
   const mine = { some: { ownerId: { in: people } } };
-  return { OR: [{ accountManagerId: { in: people } }, { createdById: { in: people } }, { opportunities: { some: { deletedAt: null, ownerId: { in: people } } } }, { leads: mine }, { activities: mine }] };
+  return {
+    OR: [
+      { accountManagerId: { in: people } },
+      { createdById: { in: people } },
+      { opportunities: { some: { deletedAt: null, ownerId: { in: people } } } },
+      { leads: mine },
+      { activities: mine },
+    ],
+  };
 }
 
 export function contactScope(actor: Actor): Prisma.ContactWhereInput {
@@ -57,5 +65,8 @@ export function contactScope(actor: Actor): Prisma.ContactWhereInput {
 /** A salesperson gives work only to themselves or their team; handing it to someone else is the lead's or Owner's call. */
 export function assertAssignable(actor: Actor, ownerId: string): void {
   const people = crmPeople(actor);
-  if (people && !people.includes(ownerId)) throw new ForbiddenError("You can only assign your own work to yourself or your team. Ask the Owner to hand it to someone else.");
+  if (people && !people.includes(ownerId))
+    throw new ForbiddenError(
+      "You can only assign your own work to yourself or your team. Ask the Owner to hand it to someone else.",
+    );
 }

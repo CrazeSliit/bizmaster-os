@@ -64,7 +64,16 @@ function expectedOpen(role: RoleKey, routeKey: string): boolean {
   return route.access?.min === "full" ? DEFAULT_MATRIX[role][area] === "full" : DEFAULT_MATRIX[role][area] !== "none";
 }
 
-const FULL_ONLY = ["crm.leads", "crm.proposals", "crm.proposal", "finance.invoices", "finance.invoice", "finance.payments", "finance.cashflow", "finance.close"];
+const FULL_ONLY = [
+  "crm.leads",
+  "crm.proposals",
+  "crm.proposal",
+  "finance.invoices",
+  "finance.invoice",
+  "finance.payments",
+  "finance.cashflow",
+  "finance.close",
+];
 
 const subject = (role: RoleKey) => ({ access: DEFAULT_MATRIX[role], isOwner: role === "owner" });
 

@@ -93,7 +93,9 @@ export async function unreadCount(actor: Actor): Promise<number> {
   const user = await requireHuman(actor, { ...OWN, action: "notification.count" });
   ensureCacheSync();
   // The key is scoped to the signed-in user — one user's count can never answer another's request.
-  return cached(KEY.unread(user.userId), POLICY.unread(user.userId), () => prisma.notification.count({ where: { userId: user.userId, readAt: null } }));
+  return cached(KEY.unread(user.userId), POLICY.unread(user.userId), () =>
+    prisma.notification.count({ where: { userId: user.userId, readAt: null } }),
+  );
 }
 
 /**
@@ -102,7 +104,11 @@ export async function unreadCount(actor: Actor): Promise<number> {
  */
 export async function unreadByModule(actor: Actor): Promise<Record<string, number>> {
   const user = await requireHuman(actor, { ...OWN, action: "notification.count" });
-  const rows = await prisma.notification.groupBy({ by: ["link"], where: { userId: user.userId, readAt: null }, _count: { _all: true } });
+  const rows = await prisma.notification.groupBy({
+    by: ["link"],
+    where: { userId: user.userId, readAt: null },
+    _count: { _all: true },
+  });
   return badgesFrom(rows.map((r) => ({ link: r.link, count: r._count._all })));
 }
 
@@ -122,7 +128,10 @@ export async function markRead(actor: Actor, id: string, now: Date = new Date())
 
 export async function markAllRead(actor: Actor, now: Date = new Date()) {
   const user = await requireHuman(actor, { ...OWN, action: "notification.read_all" });
-  const res = await prisma.notification.updateMany({ where: { userId: user.userId, readAt: null }, data: { readAt: now } });
+  const res = await prisma.notification.updateMany({
+    where: { userId: user.userId, readAt: null },
+    data: { readAt: now },
+  });
   if (res.count) await signalUserNotifications(prisma, user.userId);
 }
 

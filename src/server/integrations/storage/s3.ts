@@ -48,7 +48,10 @@ export function s3Config(env: Record<string, string | undefined> = process.env):
 /** Only the error's name and status: the SDK's error objects carry the signed request. */
 function logFailure(op: string, key: string, e: unknown) {
   const err = e as { name?: string; message?: string; $metadata?: { httpStatusCode?: number } };
-  logger.error({ op, key, error: err.name, status: err.$metadata?.httpStatusCode, detail: err.message }, "object storage failed");
+  logger.error(
+    { op, key, error: err.name, status: err.$metadata?.httpStatusCode, detail: err.message },
+    "object storage failed",
+  );
 }
 
 /** Loaded on first use, so without a bucket no page depends on the S3 client (E-72). */
@@ -75,7 +78,16 @@ export function s3Store(c: S3Config): ObjectStore {
     async put(key, bytes, contentType) {
       try {
         const { client, PutObjectCommand } = await connect();
-        await client.send(new PutObjectCommand({ Bucket: c.bucket, Key: key, Body: bytes, ContentType: contentType, ContentLength: bytes.length }), { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        await client.send(
+          new PutObjectCommand({
+            Bucket: c.bucket,
+            Key: key,
+            Body: bytes,
+            ContentType: contentType,
+            ContentLength: bytes.length,
+          }),
+          { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+        );
       } catch (e) {
         logFailure("put", key, e);
         throw new StorageError("The file couldn't be saved, so nothing was changed. Please try again.");
@@ -84,7 +96,9 @@ export function s3Store(c: S3Config): ObjectStore {
     async get(key) {
       try {
         const { client, GetObjectCommand } = await connect();
-        const res = await client.send(new GetObjectCommand({ Bucket: c.bucket, Key: key }), { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        const res = await client.send(new GetObjectCommand({ Bucket: c.bucket, Key: key }), {
+          abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
         if (!res.Body) throw new Error("empty response");
         return Buffer.from(await res.Body.transformToByteArray());
       } catch (e) {

@@ -4,7 +4,14 @@ import { useState } from "react";
 import { ActionForm, SubmitButton, fieldError } from "@/components/shared/action-form";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
 import type { ActionState } from "@/lib/action-state";
-import { attendanceAction, createEmployeeAction, employeeAction, leaveAction, payrollAction, recruitmentAction } from "./actions";
+import {
+  attendanceAction,
+  createEmployeeAction,
+  employeeAction,
+  leaveAction,
+  payrollAction,
+  recruitmentAction,
+} from "./actions";
 
 type Option = { id: string; name: string };
 type Variant = "primary" | "outline" | "ghost" | "destructive";
@@ -33,11 +40,36 @@ function download(state: ActionState) {
   URL.revokeObjectURL(url);
 }
 
-export function EmployeeForm({ managers, users, values }: { managers: Option[]; users: Option[]; values?: { id: string; version: number; fullName: string; jobTitle: string; department: string; managerId: string; employmentType: string; probationEndDate: string; phone: string; address: string; emergencyContact: string; userId: string; status: string } }) {
+export function EmployeeForm({
+  managers,
+  users,
+  values,
+}: {
+  managers: Option[];
+  users: Option[];
+  values?: {
+    id: string;
+    version: number;
+    fullName: string;
+    jobTitle: string;
+    department: string;
+    managerId: string;
+    employmentType: string;
+    probationEndDate: string;
+    phone: string;
+    address: string;
+    emergencyContact: string;
+    userId: string;
+    status: string;
+  };
+}) {
   const edit = !!values;
   const p = edit ? `ee-${values.id}` : "ne";
   return (
-    <ActionForm action={edit ? employeeAction : createEmployeeAction} aria-label={edit ? "Edit employee" : "New employee"}>
+    <ActionForm
+      action={edit ? employeeAction : createEmployeeAction}
+      aria-label={edit ? "Edit employee" : "New employee"}
+    >
       {(state) => (
         <>
           {edit && (
@@ -79,7 +111,11 @@ export function EmployeeForm({ managers, users, values }: { managers: Option[]; 
             <Field label="Probation ends" htmlFor={`${p}-prob`}>
               <Input id={`${p}-prob`} name="probationEndDate" type="date" defaultValue={values?.probationEndDate} />
             </Field>
-            <Field label="App account" htmlFor={`${p}-user`} hint="Links leave, payslips and equipment to their sign-in">
+            <Field
+              label="App account"
+              htmlFor={`${p}-user`}
+              hint="Links leave, payslips and equipment to their sign-in"
+            >
               <Select id={`${p}-user`} name="userId" defaultValue={values?.userId ?? ""}>
                 <Options items={users} empty="Not linked" />
               </Select>
@@ -97,21 +133,36 @@ export function EmployeeForm({ managers, users, values }: { managers: Option[]; 
               <Input id={`${p}-phone`} name="phone" type="tel" defaultValue={values?.phone} maxLength={40} />
             </Field>
             <Field label="Emergency contact" htmlFor={`${p}-emerg`}>
-              <Input id={`${p}-emerg`} name="emergencyContact" defaultValue={values?.emergencyContact} maxLength={200} />
+              <Input
+                id={`${p}-emerg`}
+                name="emergencyContact"
+                defaultValue={values?.emergencyContact}
+                maxLength={200}
+              />
             </Field>
           </div>
           <Field label="Address" htmlFor={`${p}-addr`}>
             <Input id={`${p}-addr`} name="address" defaultValue={values?.address} maxLength={300} />
           </Field>
           <fieldset className="grid grid-cols-1 gap-4 rounded-xl border border-border p-4 sm:grid-cols-3">
-            <legend className="px-1 text-sm font-medium">Encrypted — shown masked, revealed only on purpose (audited)</legend>
-            <Field label={edit ? "NIC (leave blank to keep)" : "NIC"} htmlFor={`${p}-nic`} error={fieldError(state, "nic")}>
+            <legend className="px-1 text-sm font-medium">
+              Encrypted — shown masked, revealed only on purpose (audited)
+            </legend>
+            <Field
+              label={edit ? "NIC (leave blank to keep)" : "NIC"}
+              htmlFor={`${p}-nic`}
+              error={fieldError(state, "nic")}
+            >
               <Input id={`${p}-nic`} name="nic" autoComplete="off" maxLength={12} />
             </Field>
             <Field label={edit ? "Date of birth (blank = keep)" : "Date of birth"} htmlFor={`${p}-dob`}>
               <Input id={`${p}-dob`} name="dob" type="date" autoComplete="off" />
             </Field>
-            <Field label={edit ? "Bank account (blank = keep)" : "Bank account"} htmlFor={`${p}-bank`} hint="Bank, branch and account number">
+            <Field
+              label={edit ? "Bank account (blank = keep)" : "Bank account"}
+              htmlFor={`${p}-bank`}
+              hint="Bank, branch and account number"
+            >
               <Input id={`${p}-bank`} name="bank" autoComplete="off" maxLength={200} />
             </Field>
           </fieldset>
@@ -125,7 +176,23 @@ export function EmployeeForm({ managers, users, values }: { managers: Option[]; 
 }
 
 /** One employee step with optional fields. */
-export function EmployeeStep({ id, step, label, variant = "outline", version, children, resetOnSuccess }: { id: string; step: string; label: string; variant?: Variant; version?: number; children?: React.ReactNode; resetOnSuccess?: boolean }) {
+export function EmployeeStep({
+  id,
+  step,
+  label,
+  variant = "outline",
+  version,
+  children,
+  resetOnSuccess,
+}: {
+  id: string;
+  step: string;
+  label: string;
+  variant?: Variant;
+  version?: number;
+  children?: React.ReactNode;
+  resetOnSuccess?: boolean;
+}) {
   return (
     <ActionForm action={employeeAction} aria-label={label} resetOnSuccess={resetOnSuccess}>
       <input type="hidden" name="id" value={id} />
@@ -195,7 +262,13 @@ export function SalaryForm({ id, today }: { id: string; today: string }) {
 
 export function ExitForm({ id, version }: { id: string; version: number }) {
   return (
-    <EmployeeStep id={id} step="exit" label="Set the exit date and start offboarding" variant="destructive" version={version}>
+    <EmployeeStep
+      id={id}
+      step="exit"
+      label="Set the exit date and start offboarding"
+      variant="destructive"
+      version={version}
+    >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Last working day" htmlFor={`exit-d-${id}`}>
           <Input id={`exit-d-${id}`} name="exitDate" type="date" required />
@@ -364,7 +437,12 @@ export function AttendanceForms({ employees, today }: { employees: Option[]; tod
         {(state) => (
           <>
             <input type="hidden" name="step" value="import" />
-            <Field label="Device export (CSV)" htmlFor="at-file" hint="Columns: emp_no, date (YYYY-MM-DD), check_in, check_out (HH:mm)" error={fieldError(state, "file")}>
+            <Field
+              label="Device export (CSV)"
+              htmlFor="at-file"
+              hint="Columns: emp_no, date (YYYY-MM-DD), check_in, check_out (HH:mm)"
+              error={fieldError(state, "file")}
+            >
               <Input id="at-file" name="file" type="file" accept=".csv,text/csv" required />
             </Field>
             <div>
@@ -403,7 +481,23 @@ export function AttendanceForms({ employees, today }: { employees: Option[]; tod
   );
 }
 
-export function PayrollStep({ step, label, id, period, version, variant = "outline", children }: { step: string; label: string; id?: string; period?: string; version?: number; variant?: Variant; children?: React.ReactNode }) {
+export function PayrollStep({
+  step,
+  label,
+  id,
+  period,
+  version,
+  variant = "outline",
+  children,
+}: {
+  step: string;
+  label: string;
+  id?: string;
+  period?: string;
+  version?: number;
+  variant?: Variant;
+  children?: React.ReactNode;
+}) {
   return (
     <ActionForm action={payrollAction} aria-label={label} onSuccess={step === "export" ? download : undefined}>
       <input type="hidden" name="step" value={step} />
@@ -420,7 +514,21 @@ export function PayrollStep({ step, label, id, period, version, variant = "outli
   );
 }
 
-export function RecruitmentStep({ step, label, id, variant = "outline", children, resetOnSuccess }: { step: string; label: string; id?: string; variant?: Variant; children?: React.ReactNode; resetOnSuccess?: boolean }) {
+export function RecruitmentStep({
+  step,
+  label,
+  id,
+  variant = "outline",
+  children,
+  resetOnSuccess,
+}: {
+  step: string;
+  label: string;
+  id?: string;
+  variant?: Variant;
+  children?: React.ReactNode;
+  resetOnSuccess?: boolean;
+}) {
   return (
     <ActionForm action={recruitmentAction} aria-label={label} resetOnSuccess={resetOnSuccess}>
       <input type="hidden" name="step" value={step} />

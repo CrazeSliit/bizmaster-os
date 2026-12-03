@@ -8,7 +8,17 @@ import { docsAction, sopAction } from "./actions";
 type Option = { id: string; name: string };
 type Variant = "primary" | "outline" | "ghost" | "destructive";
 
-export function DocsStep({ step, label, variant = "outline", children }: { step: string; label: string; variant?: Variant; children?: React.ReactNode }) {
+export function DocsStep({
+  step,
+  label,
+  variant = "outline",
+  children,
+}: {
+  step: string;
+  label: string;
+  variant?: Variant;
+  children?: React.ReactNode;
+}) {
   return (
     <ActionForm action={docsAction} aria-label={label}>
       <input type="hidden" name="step" value={step} />
@@ -23,7 +33,13 @@ export function DocsStep({ step, label, variant = "outline", children }: { step:
 }
 
 /** DOC-S2: a non-compliant name comes back with a suggestion that can be applied in one click. */
-export function DocumentForm({ folders, docTypes }: { folders: { n: number; name: string }[]; docTypes: readonly string[] }) {
+export function DocumentForm({
+  folders,
+  docTypes,
+}: {
+  folders: { n: number; name: string }[];
+  docTypes: readonly string[];
+}) {
   const [title, setTitle] = useState("");
   return (
     <ActionForm action={docsAction} resetOnSuccess aria-label="Add a document">
@@ -33,8 +49,21 @@ export function DocumentForm({ folders, docTypes }: { folders: { n: number; name
           <>
             <input type="hidden" name="step" value="add" />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="File name" htmlFor="doc-title" hint="YYYY-MM-DD_Client_DocType_v1.0 (or _Signed)" className="lg:col-span-2">
-                <Input id="doc-title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} placeholder="2026-12-10_VendorX_Contract_Signed.pdf" />
+              <Field
+                label="File name"
+                htmlFor="doc-title"
+                hint="YYYY-MM-DD_Client_DocType_v1.0 (or _Signed)"
+                className="lg:col-span-2"
+              >
+                <Input
+                  id="doc-title"
+                  name="title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  maxLength={200}
+                  placeholder="2026-12-10_VendorX_Contract_Signed.pdf"
+                />
               </Field>
               <Field label="Folder" htmlFor="doc-cat">
                 <Select id="doc-cat" name="category" defaultValue={String(folders[0]?.n ?? 1)}>
@@ -77,7 +106,15 @@ export function DocumentForm({ folders, docTypes }: { folders: { n: number; name
   );
 }
 
-export function FolderOwnerForm({ folderKey, ownerId, users }: { folderKey: string; ownerId: string; users: Option[] }) {
+export function FolderOwnerForm({
+  folderKey,
+  ownerId,
+  users,
+}: {
+  folderKey: string;
+  ownerId: string;
+  users: Option[];
+}) {
   const id = `fo-${folderKey.slice(0, 2)}`;
   return (
     <DocsStep step="owner" label="Save" variant="ghost">
@@ -95,7 +132,23 @@ export function FolderOwnerForm({ folderKey, ownerId, users }: { folderKey: stri
   );
 }
 
-export function SopStep({ step, id, label, variant = "outline", version, children, resetOnSuccess }: { step: string; id?: string; label: string; variant?: Variant; version?: number; children?: React.ReactNode; resetOnSuccess?: boolean }) {
+export function SopStep({
+  step,
+  id,
+  label,
+  variant = "outline",
+  version,
+  children,
+  resetOnSuccess,
+}: {
+  step: string;
+  id?: string;
+  label: string;
+  variant?: Variant;
+  version?: number;
+  children?: React.ReactNode;
+  resetOnSuccess?: boolean;
+}) {
   return (
     <ActionForm action={sopAction} aria-label={label} resetOnSuccess={resetOnSuccess}>
       <input type="hidden" name="step" value={step} />

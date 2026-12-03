@@ -139,7 +139,12 @@ export async function saveSalesTeamAction(_: ActionState | null, fd: FormData): 
         const name = str(fd, "name");
         await saveSalesTeam(
           actor,
-          { name, leadId: str(fd, "leadId"), memberIds: fd.getAll("memberIds").map(String), active: id ? fd.get("active") === "on" : true },
+          {
+            name,
+            leadId: str(fd, "leadId"),
+            memberIds: fd.getAll("memberIds").map(String),
+            active: id ? fd.get("active") === "on" : true,
+          },
           id ? { id, version: int(fd, "version") } : undefined,
         );
         return `${name} saved.`;

@@ -70,14 +70,46 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader eyebrow="Renewals · Ch.06" title={route.label} description={route.purpose} icon="refresh-cw" accent="renewals" />
+      <PageHeader
+        eyebrow="Renewals · Ch.06"
+        title={route.label}
+        description={route.purpose}
+        icon="refresh-cw"
+        accent="renewals"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-          <KpiTile label="Due ≤ 30 days" value={counts.due30} hint={formatMoney(counts.totalValue30)} href={qs({ tab: "register", view: "due30" })} accent="renewals" />
-          <KpiTile label="Due ≤ 90 days" value={counts.due90} href={qs({ tab: "register", view: "due90" })} accent="renewals" />
-          <KpiTile label="Unpaid (due / lapsed)" value={counts.unpaid} href={qs({ tab: "register", view: "unpaid" })} alert={counts.unpaid > 0} />
-          <KpiTile label="Personal account" value={counts.personal} href={qs({ tab: "register", view: "personal" })} alert={counts.personal > 0} />
-          <KpiTile label="No owner / drafts" value={counts.no_owner} href={qs({ tab: "register", view: "no_owner" })} alert={counts.no_owner > 0} />
+          <KpiTile
+            label="Due ≤ 30 days"
+            value={counts.due30}
+            hint={formatMoney(counts.totalValue30)}
+            href={qs({ tab: "register", view: "due30" })}
+            accent="renewals"
+          />
+          <KpiTile
+            label="Due ≤ 90 days"
+            value={counts.due90}
+            href={qs({ tab: "register", view: "due90" })}
+            accent="renewals"
+          />
+          <KpiTile
+            label="Unpaid (due / lapsed)"
+            value={counts.unpaid}
+            href={qs({ tab: "register", view: "unpaid" })}
+            alert={counts.unpaid > 0}
+          />
+          <KpiTile
+            label="Personal account"
+            value={counts.personal}
+            href={qs({ tab: "register", view: "personal" })}
+            alert={counts.personal > 0}
+          />
+          <KpiTile
+            label="No owner / drafts"
+            value={counts.no_owner}
+            href={qs({ tab: "register", view: "no_owner" })}
+            alert={counts.no_owner > 0}
+          />
         </div>
 
         <LinkTabs
@@ -91,7 +123,18 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
           ]}
         />
 
-        {tab === "register" && <Register actor={actor} view={view} kind={kind} q={sp.q} counts={counts} qs={qs} todayKey={todayKey} canEdit={canEdit} />}
+        {tab === "register" && (
+          <Register
+            actor={actor}
+            view={view}
+            kind={kind}
+            q={sp.q}
+            counts={counts}
+            qs={qs}
+            todayKey={todayKey}
+            canEdit={canEdit}
+          />
+        )}
         {tab === "calendar" && <CalendarView actor={actor} month={sp.month} todayKey={todayKey} />}
         {tab === "audit" && <AuditView actor={actor} canEdit={canEdit} />}
         {tab === "add" && canEdit && <AddRenewals actor={actor} todayKey={todayKey} />}
@@ -121,13 +164,28 @@ async function Register({
 }) {
   const rows = await listRenewals(actor, { view, kind, q });
   const { route } = getRoute("renewals.home");
-  const views: RenewalView[] = ["all", "due30", "due60", "due90", "unpaid", "no_owner", "personal", "drafts", "cancelled"];
+  const views: RenewalView[] = [
+    "all",
+    "due30",
+    "due60",
+    "due90",
+    "unpaid",
+    "no_owner",
+    "personal",
+    "drafts",
+    "cancelled",
+  ];
   return (
     <div className="flex flex-col gap-4">
       <LinkTabs
         label="Renewal views"
         current={view}
-        items={views.map((v) => ({ key: v, label: VIEW_LABELS[v], href: qs({ view: v }), count: v in counts ? counts[v as keyof typeof counts] as number : undefined }))}
+        items={views.map((v) => ({
+          key: v,
+          label: VIEW_LABELS[v],
+          href: qs({ view: v }),
+          count: v in counts ? (counts[v as keyof typeof counts] as number) : undefined,
+        }))}
       />
       <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Filter renewals">
         <input type="hidden" name="tab" value="register" />
@@ -203,9 +261,13 @@ async function Register({
                       )}
                     </td>
                     <td className={`${td} whitespace-nowrap`}>
-                      <StatusBadge tone={r.status === "cancelled" ? "neutral" : dueTone(new Date(`${key}T12:00:00Z`))}>{formatDate(r.renewalDate, "UTC")}</StatusBadge>
+                      <StatusBadge tone={r.status === "cancelled" ? "neutral" : dueTone(new Date(`${key}T12:00:00Z`))}>
+                        {formatDate(r.renewalDate, "UTC")}
+                      </StatusBadge>
                       {r.status !== "cancelled" && (
-                        <span className="block text-xs text-muted-foreground">{days < 0 ? `${-days} days ago` : days === 0 ? "today" : `in ${days} days`}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {days < 0 ? `${-days} days ago` : days === 0 ? "today" : `in ${days} days`}
+                        </span>
                       )}
                     </td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>{formatMoney(r.cost, r.currency)}</td>
@@ -214,7 +276,9 @@ async function Register({
                     </td>
                     <td className={td}>
                       {r.nextAction}
-                      {r.nextActionDueAt && <span className="block text-xs text-muted-foreground">by {formatDate(r.nextActionDueAt)}</span>}
+                      {r.nextActionDueAt && (
+                        <span className="block text-xs text-muted-foreground">by {formatDate(r.nextActionDueAt)}</span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -227,7 +291,15 @@ async function Register({
   );
 }
 
-async function CalendarView({ actor, month, todayKey }: { actor: Awaited<ReturnType<typeof requirePage>>; month?: string; todayKey: string }) {
+async function CalendarView({
+  actor,
+  month,
+  todayKey,
+}: {
+  actor: Awaited<ReturnType<typeof requirePage>>;
+  month?: string;
+  todayKey: string;
+}) {
   const ym = month && /^\d{4}-\d{2}$/.test(month) ? month : todayKey.slice(0, 7);
   const [y, m] = ym.split("-").map(Number);
   const items = await renewalsInMonth(actor, y, m);
@@ -237,7 +309,9 @@ async function CalendarView({ actor, month, todayKey }: { actor: Awaited<ReturnT
   const cells = Array.from({ length: Math.ceil((startDow + daysInMonth) / 7) * 7 }, (_, i) => i - startDow + 1);
   const prev = addDaysToKey(first, -1).slice(0, 7);
   const next = addDaysToKey(`${ym}-${String(daysInMonth).padStart(2, "0")}`, 1).slice(0, 7);
-  const label = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${first}T00:00:00Z`));
+  const label = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${first}T00:00:00Z`),
+  );
   return (
     <Card>
       <CardHeader
@@ -245,17 +319,27 @@ async function CalendarView({ actor, month, todayKey }: { actor: Awaited<ReturnT
         description={`${items.length} renewal${items.length === 1 ? "" : "s"} this month`}
         action={
           <div className="flex gap-2">
-            <Link href={`/renewals?tab=calendar&month=${prev}`} className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted">
+            <Link
+              href={`/renewals?tab=calendar&month=${prev}`}
+              className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted"
+            >
               ← Previous
             </Link>
-            <Link href={`/renewals?tab=calendar&month=${next}`} className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted">
+            <Link
+              href={`/renewals?tab=calendar&month=${next}`}
+              className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted"
+            >
               Next →
             </Link>
           </div>
         }
       />
       <div className="-mx-5 overflow-x-auto px-5">
-        <div className="grid min-w-[640px] grid-cols-7 gap-px overflow-hidden rounded-xl border border-border bg-border text-xs" role="grid" aria-label={`Renewals in ${label}`}>
+        <div
+          className="grid min-w-[640px] grid-cols-7 gap-px overflow-hidden rounded-xl border border-border bg-border text-xs"
+          role="grid"
+          aria-label={`Renewals in ${label}`}
+        >
           {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
             <div key={d} role="columnheader" className="bg-muted px-2 py-1 font-semibold text-muted-foreground">
               {d}
@@ -266,12 +350,24 @@ async function CalendarView({ actor, month, todayKey }: { actor: Awaited<ReturnT
             const key = inMonth ? `${ym}-${String(day).padStart(2, "0")}` : "";
             const dayItems = inMonth ? items.filter((it) => it.renewalDate.toISOString().slice(0, 10) === key) : [];
             return (
-              <div key={i} role="gridcell" className={cn("min-h-20 bg-card p-1.5", !inMonth && "bg-muted/40", key === todayKey && "ring-2 ring-ring ring-inset")}>
+              <div
+                key={i}
+                role="gridcell"
+                className={cn(
+                  "min-h-20 bg-card p-1.5",
+                  !inMonth && "bg-muted/40",
+                  key === todayKey && "ring-2 ring-ring ring-inset",
+                )}
+              >
                 {inMonth && <span className="text-muted-foreground">{day}</span>}
                 <ul className="mt-1 flex flex-col gap-1">
                   {dayItems.map((it) => (
                     <li key={it.id}>
-                      <Link href={`/renewals/${it.id}`} className="block truncate rounded-md border-l-2 border-l-module-renewals bg-muted px-1.5 py-0.5 hover:bg-accent-soft" title={`${it.name} · ${KIND_LABELS[it.kind]}`}>
+                      <Link
+                        href={`/renewals/${it.id}`}
+                        className="block truncate rounded-md border-l-2 border-l-module-renewals bg-muted px-1.5 py-0.5 hover:bg-accent-soft"
+                        title={`${it.name} · ${KIND_LABELS[it.kind]}`}
+                      >
                         {it.name}
                       </Link>
                     </li>
@@ -314,8 +410,16 @@ async function AuditView({ actor, canEdit }: { actor: Awaited<ReturnType<typeof 
 async function AddRenewals({ actor, todayKey }: { actor: Awaited<ReturnType<typeof requirePage>>; todayKey: string }) {
   const [users, units, clients] = await Promise.all([
     activeUserOptions(actor),
-    prisma.businessUnit.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.company.findMany({ where: { isClient: true, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.businessUnit.findMany({
+      where: { active: true },
+      select: { id: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+    prisma.company.findMany({
+      where: { isClient: true, deletedAt: null },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
   return (
     <div className="flex flex-col gap-6">

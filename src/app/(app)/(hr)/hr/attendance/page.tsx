@@ -27,7 +27,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const today = toDateKey(new Date(), TIME_ZONE);
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today.slice(0, 7);
-  const [m, options] = await Promise.all([attendanceMonth(actor, month), actor.access.hr === "full" ? employeeOptions(actor) : Promise.resolve(null)]);
+  const [m, options] = await Promise.all([
+    attendanceMonth(actor, month),
+    actor.access.hr === "full" ? employeeOptions(actor) : Promise.resolve(null),
+  ]);
   const { route } = getRoute("hr.attendance");
   return (
     <>
@@ -35,12 +38,21 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {options && (
           <Card>
-            <CardHeader title="Record or import" description="Late = check-in after the working day starts plus the grace minutes (Settings)" />
+            <CardHeader
+              title="Record or import"
+              description="Late = check-in after the working day starts plus the grace minutes (Settings)"
+            />
             <AttendanceForms employees={options.employees} today={today} />
           </Card>
         )}
         <form method="get" className="flex items-end gap-2" aria-label="Choose month">
-          <input type="month" name="month" defaultValue={month} aria-label="Month" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
+          <input
+            type="month"
+            name="month"
+            defaultValue={month}
+            aria-label="Month"
+            className="rounded-xl border border-border bg-background px-3 py-2 text-sm"
+          />
           <button type="submit" className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted">
             Show
           </button>
@@ -49,14 +61,23 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <EmptyState icon="clock" title={route.emptyState.title} nextAction={route.emptyState.nextAction} />
         ) : (
           <Card>
-            <CardHeader title={month} description="✓ present · L late · A absent · · on leave · shaded = weekend or holiday" />
+            <CardHeader
+              title={month}
+              description="✓ present · L late · A absent · · on leave · shaded = weekend or holiday"
+            />
             <div className="overflow-x-auto">
               <table className="text-xs">
                 <thead>
                   <tr>
                     <th className="sticky left-0 bg-card px-2 py-1 text-left font-medium">Person</th>
                     {m.days.map((d) => (
-                      <th key={d.key} className={cn("w-6 px-0.5 py-1 text-center font-normal text-muted-foreground tabular-nums", !d.working && "bg-muted")}>
+                      <th
+                        key={d.key}
+                        className={cn(
+                          "w-6 px-0.5 py-1 text-center font-normal text-muted-foreground tabular-nums",
+                          !d.working && "bg-muted",
+                        )}
+                      >
                         {Number(d.key.slice(8))}
                       </th>
                     ))}

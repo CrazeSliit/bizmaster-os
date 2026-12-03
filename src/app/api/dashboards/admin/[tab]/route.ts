@@ -15,7 +15,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ tab: str
     const q = new URL(req.url).searchParams;
     const get = (k: string) => q.get(k) || undefined;
     const view = get("view");
-    const report = await tabReport(actor, tab, isBusinessView(view) ? view : "performance", { period: get("period"), from: get("from"), to: get("to"), teamId: get("team"), memberId: get("member"), productId: get("product"), partnerId: get("partner"), state: get("state") });
+    const report = await tabReport(actor, tab, isBusinessView(view) ? view : "performance", {
+      period: get("period"),
+      from: get("from"),
+      to: get("to"),
+      teamId: get("team"),
+      memberId: get("member"),
+      productId: get("product"),
+      partnerId: get("partner"),
+      state: get("state"),
+    });
     return Response.json(report, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     if (e instanceof DomainError) return Response.json({ error: e.message }, { status: e.status });

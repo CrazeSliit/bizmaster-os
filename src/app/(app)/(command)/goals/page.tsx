@@ -33,8 +33,20 @@ function show(value: { toString(): string } | null, unit: string): string {
   return Number(value.toString()).toLocaleString("en-US");
 }
 
-const TONE: Record<string, Tone> = { "On track": "success", Achieved: "success", Behind: "warning", Missed: "danger", "Not started": "neutral", Archived: "neutral" };
-const FILL: Record<string, string> = { "On track": "bg-status-success", Achieved: "bg-status-success", Behind: "bg-status-warning", Missed: "bg-status-danger" };
+const TONE: Record<string, Tone> = {
+  "On track": "success",
+  Achieved: "success",
+  Behind: "warning",
+  Missed: "danger",
+  "Not started": "neutral",
+  Archived: "neutral",
+};
+const FILL: Record<string, string> = {
+  "On track": "bg-status-success",
+  Achieved: "bg-status-success",
+  Behind: "bg-status-warning",
+  Missed: "bg-status-danger",
+};
 
 export default async function GoalsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const actor = await requirePage("app", "command.goals");
@@ -48,23 +60,58 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   ] as const;
   const view = views.find((v) => v.key === sp.view) ?? views[0];
   const full = actor.access.mgmt === "full";
-  const [goals, users] = await Promise.all([listGoals(actor, { periodKey: view.period?.key }, now), full ? activeUserOptions(actor) : Promise.resolve([])]);
+  const [goals, users] = await Promise.all([
+    listGoals(actor, { periodKey: view.period?.key }, now),
+    full ? activeUserOptions(actor) : Promise.resolve([]),
+  ]);
   const { route } = getRoute("command.goals");
-  const periods: PeriodOptions = { month: range("month", now, 1, 5), quarter: range("quarter", now, 1, 3), year: range("year", now, 0, 1) };
-  const parents = full ? (await listGoals(actor, {}, now)).filter((g) => g.period !== "month").map((g) => ({ id: g.id, name: `${g.title} (${g.period})` })) : [];
+  const periods: PeriodOptions = {
+    month: range("month", now, 1, 5),
+    quarter: range("quarter", now, 1, 3),
+    year: range("year", now, 0, 1),
+  };
+  const parents = full
+    ? (await listGoals(actor, {}, now))
+        .filter((g) => g.period !== "month")
+        .map((g) => ({ id: g.id, name: `${g.title} (${g.period})` }))
+    : [];
 
   return (
     <>
-      <PageHeader eyebrow="Command Centre · Ch.02" title={route.label} description={route.purpose} icon="target" accent="management" />
+      <PageHeader
+        eyebrow="Command Centre · Ch.02"
+        title={route.label}
+        description={route.purpose}
+        icon="target"
+        accent="management"
+      />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
         {full && (
           <Disclosure title="Set a goal" icon="plus" defaultOpen={goals.length === 0}>
-            <GoalForm users={users} me={actor.userId} periods={periods} metrics={GOAL_METRICS.map((m) => ({ key: m.key, label: m.label, unit: m.unit }))} parents={parents} />
+            <GoalForm
+              users={users}
+              me={actor.userId}
+              periods={periods}
+              metrics={GOAL_METRICS.map((m) => ({ key: m.key, label: m.label, unit: m.unit }))}
+              parents={parents}
+            />
           </Disclosure>
         )}
-        <LinkTabs label="Goal period" current={view.key} items={views.map((v) => ({ key: v.key, label: v.label, href: v.key === "quarter" ? "/goals" : `/goals?view=${v.key}` }))} />
+        <LinkTabs
+          label="Goal period"
+          current={view.key}
+          items={views.map((v) => ({
+            key: v.key,
+            label: v.label,
+            href: v.key === "quarter" ? "/goals" : `/goals?view=${v.key}`,
+          }))}
+        />
         {goals.length === 0 ? (
-          <EmptyState icon="target" title={route.emptyState.title} nextAction={full ? route.emptyState.nextAction : "Goals assigned to you will appear here."} />
+          <EmptyState
+            icon="target"
+            title={route.emptyState.title}
+            nextAction={full ? route.emptyState.nextAction : "Goals assigned to you will appear here."}
+          />
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {goals.map((g) => {
@@ -75,16 +122,32 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                     <div>
                       <p className="font-semibold">{g.title}</p>
                       <p className="text-xs text-muted-foreground">
-                        {goalPeriodLabel(g.period, g.periodStart)} · {g.owner.name} · {g.metric ? `KPI: ${g.metric.label}` : "Manual"}
+                        {goalPeriodLabel(g.period, g.periodStart)} · {g.owner.name} ·{" "}
+                        {g.metric ? `KPI: ${g.metric.label}` : "Manual"}
                       </p>
                     </div>
                     <StatusBadge tone={TONE[g.label]}>{g.label}</StatusBadge>
                   </div>
                   <div>
-                    <div className="relative h-2.5 rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${g.title} progress`}>
-                      <div className={cn("h-full rounded-full", FILL[g.label] ?? "bg-muted-foreground")} style={{ width: `${pct}%` }} />
+                    <div
+                      className="relative h-2.5 rounded-full bg-muted"
+                      role="meter"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct}
+                      aria-label={`${g.title} progress`}
+                    >
+                      <div
+                        className={cn("h-full rounded-full", FILL[g.label] ?? "bg-muted-foreground")}
+                        style={{ width: `${pct}%` }}
+                      />
                       {g.status === "active" && (
-                        <span aria-hidden="true" className="absolute -top-1 h-4.5 w-0.5 bg-foreground" style={{ left: `${Math.round(g.elapsed * 100)}%` }} title="Time elapsed" />
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1 h-4.5 w-0.5 bg-foreground"
+                          style={{ left: `${Math.round(g.elapsed * 100)}%` }}
+                          title="Time elapsed"
+                        />
                       )}
                     </div>
                     <p className="mt-2 flex flex-wrap justify-between gap-2 text-sm tabular-nums">
@@ -92,7 +155,8 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                         {show(g.actual, g.unit)} of {show(g.target, g.unit)}
                       </span>
                       <span className="text-muted-foreground">
-                        {g.progress === null ? "no actual yet" : `${Math.round(g.progress * 100)}%`} · {Math.round(g.elapsed * 100)}% of the period gone
+                        {g.progress === null ? "no actual yet" : `${Math.round(g.progress * 100)}%`} ·{" "}
+                        {Math.round(g.elapsed * 100)}% of the period gone
                       </span>
                     </p>
                   </div>
@@ -101,7 +165,16 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                     <Disclosure title="Edit" icon="chevron">
                       <GoalEditForm
                         users={users}
-                        goal={{ id: g.id, version: g.version, title: g.title, target: g.target.toString(), ownerId: g.ownerId, notes: g.notes ?? "", manual: !g.metricKey, actual: g.actual?.toString() ?? "" }}
+                        goal={{
+                          id: g.id,
+                          version: g.version,
+                          title: g.title,
+                          target: g.target.toString(),
+                          ownerId: g.ownerId,
+                          notes: g.notes ?? "",
+                          manual: !g.metricKey,
+                          actual: g.actual?.toString() ?? "",
+                        }}
                       />
                     </Disclosure>
                   )}
@@ -117,6 +190,9 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
 
 function goalPeriodLabel(period: string, start: Date): string {
   const key = start.toISOString().slice(0, 10);
-  const p = periodContaining(period === "month" ? "month" : period === "quarter" ? "quarter" : "year", new Date(`${key}T12:00:00+05:30`));
+  const p = periodContaining(
+    period === "month" ? "month" : period === "quarter" ? "quarter" : "year",
+    new Date(`${key}T12:00:00+05:30`),
+  );
   return p.label;
 }

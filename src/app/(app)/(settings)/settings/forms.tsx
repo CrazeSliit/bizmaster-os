@@ -434,7 +434,8 @@ export function RuleForm({ rules }: { rules: RuleRow[] }) {
           Active
         </label>
         <Callout tone="info">
-          Approving money, salary and contract requests always needs a person signed in with two-factor, whatever the rule.
+          Approving money, salary and contract requests always needs a person signed in with two-factor, whatever the
+          rule.
         </Callout>
         <div>
           <SubmitButton>{rule ? "Save rule" : "Add rule"}</SubmitButton>
@@ -451,7 +452,19 @@ export type SettingField =
   | { name: string; label: string; kind: "select"; options: { value: string; label: string }[]; hint?: string };
 
 /** One card of module rules: plain fields over one setting key (validated on the server). */
-export function ModuleSettingForm({ settingKey, fields, value, version, disabled }: { settingKey: string; fields: SettingField[]; value: Record<string, unknown>; version: number; disabled: boolean }) {
+export function ModuleSettingForm({
+  settingKey,
+  fields,
+  value,
+  version,
+  disabled,
+}: {
+  settingKey: string;
+  fields: SettingField[];
+  value: Record<string, unknown>;
+  version: number;
+  disabled: boolean;
+}) {
   const id = settingKey.replace(/\W/g, "-");
   return (
     <ActionForm action={saveModuleSettingAction} aria-label={settingKey}>
@@ -470,7 +483,14 @@ export function ModuleSettingForm({ settingKey, fields, value, version, disabled
                   </label>
                 );
               return (
-                <Field key={f.name} label={f.label} htmlFor={fid} hint={f.hint} error={fieldError(state, f.name)} className={f.kind === "text" ? "sm:col-span-2" : undefined}>
+                <Field
+                  key={f.name}
+                  label={f.label}
+                  htmlFor={fid}
+                  hint={f.hint}
+                  error={fieldError(state, f.name)}
+                  className={f.kind === "text" ? "sm:col-span-2" : undefined}
+                >
                   {f.kind === "select" ? (
                     <Select id={fid} name={f.name} defaultValue={typeof v === "string" ? v : ""}>
                       {f.options.map((o) => (
@@ -480,9 +500,20 @@ export function ModuleSettingForm({ settingKey, fields, value, version, disabled
                       ))}
                     </Select>
                   ) : f.kind === "text" ? (
-                    <Textarea id={fid} name={f.name} defaultValue={typeof v === "string" ? v : ""} className="min-h-20" />
+                    <Textarea
+                      id={fid}
+                      name={f.name}
+                      defaultValue={typeof v === "string" ? v : ""}
+                      className="min-h-20"
+                    />
                   ) : (
-                    <Input id={fid} name={f.name} inputMode="decimal" step={f.step} defaultValue={typeof v === "number" ? String(v) : ""} />
+                    <Input
+                      id={fid}
+                      name={f.name}
+                      inputMode="decimal"
+                      step={f.step}
+                      defaultValue={typeof v === "number" ? String(v) : ""}
+                    />
                   )}
                 </Field>
               );

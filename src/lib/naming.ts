@@ -6,7 +6,8 @@
 
 export const STATUS_TOKENS = ["Signed", "Draft", "Approved", "Executed"] as const;
 
-const NAME_RE = /^(\d{4}-\d{2}-\d{2})_([A-Za-z0-9]+)_([A-Za-z0-9]+)_(v\d+\.\d+|Signed|Draft|Approved|Executed)(\.[a-z0-9]{2,5})?$/;
+const NAME_RE =
+  /^(\d{4}-\d{2}-\d{2})_([A-Za-z0-9]+)_([A-Za-z0-9]+)_(v\d+\.\d+|Signed|Draft|Approved|Executed)(\.[a-z0-9]{2,5})?$/;
 
 /** "Client A (Pvt) Ltd" → "ClientA"; keeps it short and filesystem-safe. */
 export function namePart(raw: string, max = 40): string {
@@ -46,7 +47,8 @@ export interface NameCheck {
 export function checkName(fileName: string): NameCheck {
   const problems: string[] = [];
   const base = fileName.trim();
-  if (/final/i.test(base) && !/v\d+\.\d+/i.test(base)) problems.push('Names with "final" need a version — use v1.0, v2.1 … (never "final_final2").');
+  if (/final/i.test(base) && !/v\d+\.\d+/i.test(base))
+    problems.push('Names with "final" need a version — use v1.0, v2.1 … (never "final_final2").');
   if (!NAME_RE.test(base)) problems.push("Use YYYY-MM-DD_Client_DocType_v1.0 (or _Signed / _Draft).");
   const m = NAME_RE.exec(base);
   if (m && Number.isNaN(Date.parse(`${m[1]}T00:00:00Z`))) problems.push("The date is not a real date.");
@@ -54,7 +56,10 @@ export function checkName(fileName: string): NameCheck {
 }
 
 /** Rename preview for an upload (DOC-S2): keeps the extension, fills the convention. */
-export function suggestName(original: string, ctx: { date: string; party: string; docType: string; version?: string }): string {
+export function suggestName(
+  original: string,
+  ctx: { date: string; party: string; docType: string; version?: string },
+): string {
   const ext = /\.([a-z0-9]{2,5})$/i.exec(original)?.[1];
   const versionInName = /v(\d+)[._](\d+)/i.exec(original);
   const signed = /signed/i.test(original);

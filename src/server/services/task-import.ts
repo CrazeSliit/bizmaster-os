@@ -41,7 +41,14 @@ export interface DraftTask {
 }
 
 function titleFrom(title: string | undefined, text: string | undefined): string | null {
-  const t = (title?.trim() || text?.split(/\r?\n/).find((l) => l.trim())?.trim() || "").slice(0, 200);
+  const t = (
+    title?.trim() ||
+    text
+      ?.split(/\r?\n/)
+      .find((l) => l.trim())
+      ?.trim() ||
+    ""
+  ).slice(0, 200);
   return t.length >= 3 ? t : null;
 }
 
@@ -77,7 +84,9 @@ export function parseTakeout(json: unknown): DraftTask[] {
     out.push({
       title,
       notes: note.data.textContent?.trim() || undefined,
-      checklist: (note.data.listContent ?? []).slice(0, 50).map((i) => ({ text: i.text.slice(0, 200), done: !!i.isChecked })),
+      checklist: (note.data.listContent ?? [])
+        .slice(0, 50)
+        .map((i) => ({ text: i.text.slice(0, 200), done: !!i.isChecked })),
       source: "import_keep",
       tags: note.data.isArchived ? ["keep-archived"] : ["keep"],
     });
@@ -99,7 +108,8 @@ export async function importTakeout(actor: Actor, files: { name: string; text: s
     drafts.push(...parseTakeout(json));
   }
   if (!drafts.length) throw new ValidationError("No open notes or tasks were found in those files.");
-  if (drafts.length > MAX_IMPORT_ITEMS) throw new ValidationError(`Import at most ${MAX_IMPORT_ITEMS} items at a time.`);
+  if (drafts.length > MAX_IMPORT_ITEMS)
+    throw new ValidationError(`Import at most ${MAX_IMPORT_ITEMS} items at a time.`);
   const count = await prisma.$transaction(async (tx) => {
     await tx.task.createMany({
       data: drafts.map((d) => ({
@@ -114,7 +124,12 @@ export async function importTakeout(actor: Actor, files: { name: string; text: s
         createdById: user.userId,
       })),
     });
-    await writeAudit(tx, { actor, action: "task.import", entityType: "Task", meta: { count: drafts.length, files: files.map((f) => f.name) } });
+    await writeAudit(tx, {
+      actor,
+      action: "task.import",
+      entityType: "Task",
+      meta: { count: drafts.length, files: files.map((f) => f.name) },
+    });
     return drafts.length;
   });
   return count;

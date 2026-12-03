@@ -3,7 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { int, runAction, str, type ActionState } from "@/server/actions/run";
 import type { UserActor } from "@/server/policies/actor";
-import { addPartnerTerm, adjustPartnerLedger, approvePartnerPayout, createPartnerOrder, createPartnerPayout, holdPartnerEntry, markPartnerPayoutPaid, rejectPartnerPayout, savePartner, setPartnerOrderStatus } from "@/server/services/partners";
+import {
+  addPartnerTerm,
+  adjustPartnerLedger,
+  approvePartnerPayout,
+  createPartnerOrder,
+  createPartnerPayout,
+  holdPartnerEntry,
+  markPartnerPayoutPaid,
+  rejectPartnerPayout,
+  savePartner,
+  setPartnerOrderStatus,
+} from "@/server/services/partners";
 
 /** 16G partners. Who may do what, the step-up and the audit are in the service. */
 async function act(fd: FormData, fn: (actor: UserActor) => Promise<string>): Promise<ActionState> {
@@ -18,21 +29,45 @@ export async function savePartnerAction(_: ActionState | null, fd: FormData): Pr
   return act(fd, async (actor) => {
     const id = str(fd, "id");
     const sla = str(fd, "slaDays");
-    await savePartner(actor, { name: str(fd, "name"), services: str(fd, "services"), apiStatus: str(fd, "apiStatus") as "none", slaDays: sla ? Number(sla) : undefined, active: id ? fd.get("active") === "on" : true }, id ? { id, version: int(fd, "version") } : undefined);
+    await savePartner(
+      actor,
+      {
+        name: str(fd, "name"),
+        services: str(fd, "services"),
+        apiStatus: str(fd, "apiStatus") as "none",
+        slaDays: sla ? Number(sla) : undefined,
+        active: id ? fd.get("active") === "on" : true,
+      },
+      id ? { id, version: int(fd, "version") } : undefined,
+    );
     return id ? "Partner saved." : "Partner added. Add their terms next.";
   });
 }
 
 export async function addTermAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   return act(fd, async (actor) => {
-    await addPartnerTerm(actor, { partnerId: str(fd, "partnerId"), catalogItemId: opt(fd, "catalogItemId"), kind: str(fd, "kind") as "fixed", pct: opt(fd, "pct"), fixedAmount: money(fd, "fixedAmount"), baseCost: money(fd, "baseCost"), directCost: money(fd, "directCost"), effectiveFrom: str(fd, "effectiveFrom"), note: opt(fd, "note") });
+    await addPartnerTerm(actor, {
+      partnerId: str(fd, "partnerId"),
+      catalogItemId: opt(fd, "catalogItemId"),
+      kind: str(fd, "kind") as "fixed",
+      pct: opt(fd, "pct"),
+      fixedAmount: money(fd, "fixedAmount"),
+      baseCost: money(fd, "baseCost"),
+      directCost: money(fd, "directCost"),
+      effectiveFrom: str(fd, "effectiveFrom"),
+      note: opt(fd, "note"),
+    });
     return "Terms added. They apply to deals won from the start date on.";
   });
 }
 
 export async function createOrderAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   return act(fd, async (actor) => {
-    await createPartnerOrder(actor, { partnerId: str(fd, "partnerId"), dealLineId: str(fd, "dealLineId"), dueOn: opt(fd, "dueOn") });
+    await createPartnerOrder(actor, {
+      partnerId: str(fd, "partnerId"),
+      dealLineId: str(fd, "dealLineId"),
+      dueOn: opt(fd, "dueOn"),
+    });
     return "Order recorded.";
   });
 }
@@ -46,7 +81,11 @@ export async function orderStatusAction(_: ActionState | null, fd: FormData): Pr
 
 export async function adjustLedgerAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   return act(fd, async (actor) => {
-    await adjustPartnerLedger(actor, { partnerId: str(fd, "partnerId"), amount: str(fd, "amount").replaceAll(",", ""), reason: str(fd, "reason") });
+    await adjustPartnerLedger(actor, {
+      partnerId: str(fd, "partnerId"),
+      amount: str(fd, "amount").replaceAll(",", ""),
+      reason: str(fd, "reason"),
+    });
     return "Adjustment added.";
   });
 }
@@ -61,11 +100,19 @@ export async function holdEntryAction(_: ActionState | null, fd: FormData): Prom
 }
 
 export async function createPayoutAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
-  return act(fd, async (actor) => ((await createPartnerPayout(actor, str(fd, "partnerId"))).ownerRequired ? "Payout prepared. It needs Finance and then the CEO." : "Payout prepared. It needs an approval."));
+  return act(fd, async (actor) =>
+    (await createPartnerPayout(actor, str(fd, "partnerId"))).ownerRequired
+      ? "Payout prepared. It needs Finance and then the CEO."
+      : "Payout prepared. It needs an approval.",
+  );
 }
 
 export async function approvePayoutAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
-  return act(fd, async (actor) => ((await approvePartnerPayout(actor, str(fd, "id"), int(fd, "version"))) === "approved" ? "Approved. It can be paid now." : "Approved by Finance. It now needs the CEO."));
+  return act(fd, async (actor) =>
+    (await approvePartnerPayout(actor, str(fd, "id"), int(fd, "version"))) === "approved"
+      ? "Approved. It can be paid now."
+      : "Approved by Finance. It now needs the CEO.",
+  );
 }
 
 export async function rejectPayoutAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
@@ -77,7 +124,11 @@ export async function rejectPayoutAction(_: ActionState | null, fd: FormData): P
 
 export async function payPayoutAction(_: ActionState | null, fd: FormData): Promise<ActionState> {
   return act(fd, async (actor) => {
-    await markPartnerPayoutPaid(actor, str(fd, "id"), { paidOn: str(fd, "paidOn"), reference: str(fd, "reference"), version: int(fd, "version") });
+    await markPartnerPayoutPaid(actor, str(fd, "id"), {
+      paidOn: str(fd, "paidOn"),
+      reference: str(fd, "reference"),
+      version: int(fd, "version"),
+    });
     return "Recorded as paid.";
   });
 }

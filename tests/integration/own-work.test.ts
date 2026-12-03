@@ -7,9 +7,40 @@ import { prisma } from "@/server/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import type { UserActor } from "@/server/policies/actor";
 import { addDocument, listDocuments } from "@/server/services/documents";
-import { createCompany, createContact, companyOptions, getCompany, listCompanies, listContacts, mergeCompanies, updateCompany, updateContact } from "@/server/services/crm/companies";
-import { createLead, getOpportunity, listActivities, listLeads, listOpportunities, logActivity, markLost, moveStage, reopenOpportunity, updateOpportunity } from "@/server/services/crm/pipeline";
-import { createProposal, decideProposal, generateProposalPdf, getProposal, listProposals, requestDiscountApproval, reviseProposal, sendProposal, updateDraft } from "@/server/services/crm/proposals";
+import {
+  createCompany,
+  createContact,
+  companyOptions,
+  getCompany,
+  listCompanies,
+  listContacts,
+  mergeCompanies,
+  updateCompany,
+  updateContact,
+} from "@/server/services/crm/companies";
+import {
+  createLead,
+  getOpportunity,
+  listActivities,
+  listLeads,
+  listOpportunities,
+  logActivity,
+  markLost,
+  moveStage,
+  reopenOpportunity,
+  updateOpportunity,
+} from "@/server/services/crm/pipeline";
+import {
+  createProposal,
+  decideProposal,
+  generateProposalPdf,
+  getProposal,
+  listProposals,
+  requestDiscountApproval,
+  reviseProposal,
+  sendProposal,
+  updateDraft,
+} from "@/server/services/crm/proposals";
 import { dashboard, dashboardFilters, drillDown, visibleDomains } from "@/server/services/dashboards";
 import { readStoredFile } from "@/server/services/files";
 import { createSession, revokeSession, validateSession } from "@/server/services/auth";
@@ -23,7 +54,18 @@ const NOW = at("2026-11-23T10:00:00");
 const LINES = { lines: [{ description: "Website", quantity: "1", unitPrice: "300000" }], validUntil: "2026-12-31" };
 
 async function lead(actor: UserActor, companyName: string, phone: string) {
-  const r = await createLead(actor, { companyName, contactName: `${companyName} contact`, position: "Director", phone, industry: "Retail", sourceKey: "website" }, { now: NOW });
+  const r = await createLead(
+    actor,
+    {
+      companyName,
+      contactName: `${companyName} contact`,
+      position: "Director",
+      phone,
+      industry: "Retail",
+      sourceKey: "website",
+    },
+    { now: NOW },
+  );
   if (r.status !== "created") throw new Error("expected created");
   const opp = await prisma.opportunity.findUniqueOrThrow({ where: { id: r.opportunityId } });
   const proposal = await createProposal(actor, opp.id, LINES, NOW);
@@ -43,7 +85,11 @@ describe("E-73 a salesperson sees only their own work", () => {
   it("CRM-10 a lead they add is theirs, and each session lists only its own records", async () => {
     const { amal, nimali, a, n } = await twoSalespeople();
     expect([a.ownerId, n.ownerId]).toEqual([amal.user.id, nimali.user.id]);
-    await logActivity(nimali.actor, { type: "call", subject: "Nimali's call", occurredAt: NOW, companyId: n.companyId }, NOW);
+    await logActivity(
+      nimali.actor,
+      { type: "call", subject: "Nimali's call", occurredAt: NOW, companyId: n.companyId },
+      NOW,
+    );
 
     // Both sessions at the same moment: neither answer may carry the other's records.
     const lists = async (x: UserActor) => ({
@@ -57,7 +103,14 @@ describe("E-73 a salesperson sees only their own work", () => {
       owners: (await crmOwnerOptions(x)).map((r) => r.id),
     });
     const [forAmal, forNimali] = await Promise.all([lists(amal.actor), lists(nimali.actor)]);
-    const only = (name: string) => ({ opportunities: [name], leads: [name], proposals: [name], companies: [name], contacts: [name], options: [name] });
+    const only = (name: string) => ({
+      opportunities: [name],
+      leads: [name],
+      proposals: [name],
+      companies: [name],
+      contacts: [name],
+      options: [name],
+    });
     expect(forAmal).toEqual({ ...only("Amal Traders"), activities: [], owners: [amal.user.id] });
     expect(forNimali).toEqual({ ...only("Nimali Exports"), activities: ["Nimali Exports"], owners: [nimali.user.id] });
     // Asking for a colleague's records by filter or search gives nothing.
@@ -104,51 +157,131 @@ describe("E-73 a salesperson sees only their own work", () => {
       ["discount", () => requestDiscountApproval(x, n.proposal.id, NOW)],
       ["send", () => sendProposal(x, n.proposal.id, n.proposal.version, NOW)],
       ["decide", () => decideProposal(x, n.proposal.id, "accepted", n.proposal.version, NOW)],
-      ["activity on the deal", () => logActivity(x, { type: "call", subject: "Poach", occurredAt: NOW, companyId: n.companyId, opportunityId: n.opportunityId, nextAction: "Call", nextFollowUpAt: NOW }, NOW)],
-      ["activity on the company", () => logActivity(x, { type: "note", subject: "Poach", occurredAt: NOW, companyId: n.companyId }, NOW)],
+      [
+        "activity on the deal",
+        () =>
+          logActivity(
+            x,
+            {
+              type: "call",
+              subject: "Poach",
+              occurredAt: NOW,
+              companyId: n.companyId,
+              opportunityId: n.opportunityId,
+              nextAction: "Call",
+              nextFollowUpAt: NOW,
+            },
+            NOW,
+          ),
+      ],
+      [
+        "activity on the company",
+        () => logActivity(x, { type: "note", subject: "Poach", occurredAt: NOW, companyId: n.companyId }, NOW),
+      ],
       ["edit company", () => updateCompany(x, n.companyId, { name: "Mine now" }, 1)],
       ["merge", () => mergeCompanies(x, a.companyId, n.companyId)],
       ["add contact", () => createContact(x, { companyId: n.companyId, name: "Spy", phone: "0779999999" })],
-      ["edit contact", () => updateContact(x, n.contactId, { companyId: n.companyId, name: "Changed", phone: "0772222222" }, 1)],
-      ["move own contact there", () => updateContact(x, a.contactId, { companyId: n.companyId, name: "Moved", phone: "0771111111" }, 1)],
-      ["link a lead to it", () => createLead(x, { companyName: "Other", contactName: "Other", position: "Dir", phone: "0773333333", industry: "IT", sourceKey: "website", linkCompanyId: n.companyId })],
+      [
+        "edit contact",
+        () => updateContact(x, n.contactId, { companyId: n.companyId, name: "Changed", phone: "0772222222" }, 1),
+      ],
+      [
+        "move own contact there",
+        () => updateContact(x, a.contactId, { companyId: n.companyId, name: "Moved", phone: "0771111111" }, 1),
+      ],
+      [
+        "link a lead to it",
+        () =>
+          createLead(x, {
+            companyName: "Other",
+            contactName: "Other",
+            position: "Dir",
+            phone: "0773333333",
+            industry: "IT",
+            sourceKey: "website",
+            linkCompanyId: n.companyId,
+          }),
+      ],
     ];
     for (const [what, run] of denied) await expect(run(), what).rejects.toBeInstanceOf(NotFoundError);
-    expect(await prisma.opportunity.findUniqueOrThrow({ where: { id: n.opportunityId } })).toMatchObject({ stage: "NEW_LEAD", version: n.version });
+    expect(await prisma.opportunity.findUniqueOrThrow({ where: { id: n.opportunityId } })).toMatchObject({
+      stage: "NEW_LEAD",
+      version: n.version,
+    });
     expect(await prisma.proposal.count({ where: { opportunityId: n.opportunityId } })).toBe(1);
     expect(await prisma.activity.count()).toBe(0);
   });
 
   it("CRM-11 a duplicate of a colleague's client is stopped without showing whose it is; they give work only to themselves", async () => {
     const { amal, nimali, a } = await twoSalespeople();
-    const dup = { companyName: "Nimali Exports", contactName: "Someone", position: "Dir", phone: "0772222222", industry: "IT", sourceKey: "website" };
+    const dup = {
+      companyName: "Nimali Exports",
+      contactName: "Someone",
+      position: "Dir",
+      phone: "0772222222",
+      industry: "IT",
+      sourceKey: "website",
+    };
     const error = await createLead(amal.actor, dup).catch((e: Error) => e);
     expect(error).toBeInstanceOf(ValidationError);
     expect((error as Error).message).not.toMatch(/Nimali/);
     await expect(createCompany(amal.actor, { name: "Nimali Exports" })).rejects.toThrow(/another salesperson/);
     // Their own duplicate is still offered as a link (CRM-S10).
-    expect(await createLead(amal.actor, { ...dup, companyName: "Amal Traders", phone: "0771111111" })).toMatchObject({ status: "duplicate" });
-    await expect(createLead(amal.actor, { ...dup, companyName: "Fresh Co", phone: "0774444444", ownerId: nimali.user.id })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(updateOpportunity(amal.actor, a.opportunityId, { ownerId: nimali.user.id, version: a.version })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await createLead(amal.actor, { ...dup, companyName: "Amal Traders", phone: "0771111111" })).toMatchObject({
+      status: "duplicate",
+    });
+    await expect(
+      createLead(amal.actor, { ...dup, companyName: "Fresh Co", phone: "0774444444", ownerId: nimali.user.id }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      updateOpportunity(amal.actor, a.opportunityId, { ownerId: nimali.user.id, version: a.version }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("a shared company shows each of them only their own deal in it", async () => {
     const { amal, nimali, n } = await twoSalespeople();
     const { actor: owner } = await userWithActor(["owner"]);
-    const second = await createLead(owner, { companyName: "Nimali Exports", contactName: "Branch", position: "Mgr", phone: "0775555555", industry: "IT", sourceKey: "website", linkCompanyId: n.companyId, ownerId: amal.user.id }, { now: NOW });
+    const second = await createLead(
+      owner,
+      {
+        companyName: "Nimali Exports",
+        contactName: "Branch",
+        position: "Mgr",
+        phone: "0775555555",
+        industry: "IT",
+        sourceKey: "website",
+        linkCompanyId: n.companyId,
+        ownerId: amal.user.id,
+      },
+      { now: NOW },
+    );
     if (second.status !== "created") throw new Error("expected created");
     const seen = await getCompany(amal.actor, n.companyId);
     expect(seen.company.opportunities.map((o) => o.id)).toEqual([second.opportunityId]);
     expect(seen.timeline.some((t) => t.href?.includes(n.opportunityId) || t.href?.includes(n.proposal.id))).toBe(false);
-    expect((await getCompany(nimali.actor, n.companyId)).company.opportunities.map((o) => o.id)).toEqual([n.opportunityId]);
-    await expect(mergeCompanies(amal.actor, n.companyId, (await createCompany(amal.actor, { name: "Zenith Holdings" })).id)).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await getCompany(nimali.actor, n.companyId)).company.opportunities.map((o) => o.id)).toEqual([
+      n.opportunityId,
+    ]);
+    await expect(
+      mergeCompanies(amal.actor, n.companyId, (await createCompany(amal.actor, { name: "Zenith Holdings" })).id),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("DOC-S6 files and documents follow the record: a colleague's sent proposal and client papers stay closed", async () => {
     const { amal, nimali, n } = await twoSalespeople();
     const { actor: owner } = await userWithActor(["owner"]);
     const sent = await sendProposal(nimali.actor, n.proposal.id, n.proposal.version, NOW);
-    await addDocument(owner, { title: "2026-11-20_BIZmaster_Policy_v1.0.pdf", category: 1, docType: "Policy", url: "https://example.com/policy" }, null, NOW);
+    await addDocument(
+      owner,
+      {
+        title: "2026-11-20_BIZmaster_Policy_v1.0.pdf",
+        category: 1,
+        docType: "Policy",
+        url: "https://example.com/policy",
+      },
+      null,
+      NOW,
+    );
     await expect(readStoredFile(amal.actor, sent.fileId)).rejects.toBeInstanceOf(NotFoundError);
     expect((await readStoredFile(nimali.actor, sent.fileId)).type).toBe("application/pdf");
     const titles = async (x: UserActor) => (await listDocuments(x)).map((d) => d.docType).sort();
@@ -159,22 +292,52 @@ describe("E-73 a salesperson sees only their own work", () => {
   it("DSH-S1 dashboards: own sales numbers only; company-wide customer and project numbers are closed", async () => {
     const { amal, nimali, a, n } = await twoSalespeople();
     const x = amal.actor;
-    await updateOpportunity(nimali.actor, (await listOpportunities(nimali.actor))[0].id, { potentialValue: "900000", version: (await listOpportunities(nimali.actor))[0].version });
+    await updateOpportunity(nimali.actor, (await listOpportunities(nimali.actor))[0].id, {
+      potentialValue: "900000",
+      version: (await listOpportunities(nimali.actor))[0].version,
+    });
     await updateOpportunity(x, a.opportunityId, { potentialValue: "100000", version: a.version });
     const d = await dashboard(x, "sales", undefined, {}, NOW);
     expect(d.tiles.find((t) => t.key === "sales.pipeline_value")?.value).toBe("100000");
     expect((d.widgets as { pipeline: { count: number }[] }).pipeline.reduce((t, b) => t + b.count, 0)).toBe(1);
     expect(d.tiles.every((t) => !t.drill)).toBe(true);
     // A colleague's meeting and first contact count for the colleague only.
-    await logActivity(nimali.actor, { type: "meeting", subject: "Demo", occurredAt: NOW, twoWay: true, outcome: "Good", companyId: n.companyId, opportunityId: n.opportunityId, nextAction: "Follow up", nextFollowUpAt: at("2026-11-25T10:00:00") }, NOW);
-    const tile = async (who: UserActor, key: string) => (await dashboard(who, "sales", undefined, {}, NOW)).tiles.find((t) => t.key === key)?.value;
-    for (const key of ["sales.contacted", "sales.meetings"]) expect([await tile(x, key), await tile(nimali.actor, key)], key).toEqual(["0", "1"]);
+    await logActivity(
+      nimali.actor,
+      {
+        type: "meeting",
+        subject: "Demo",
+        occurredAt: NOW,
+        twoWay: true,
+        outcome: "Good",
+        companyId: n.companyId,
+        opportunityId: n.opportunityId,
+        nextAction: "Follow up",
+        nextFollowUpAt: at("2026-11-25T10:00:00"),
+      },
+      NOW,
+    );
+    const tile = async (who: UserActor, key: string) =>
+      (await dashboard(who, "sales", undefined, {}, NOW)).tiles.find((t) => t.key === key)?.value;
+    for (const key of ["sales.contacted", "sales.meetings"])
+      expect([await tile(x, key), await tile(nimali.actor, key)], key).toEqual(["0", "1"]);
     expect(visibleDomains(x)).toEqual(["sales"]);
     expect((await dashboardFilters(x)).owners.map((o) => o.id)).toEqual([amal.user.id]);
-    await expect(dashboard(x, "sales", undefined, { ownerId: nimali.user.id }, NOW)).rejects.toBeInstanceOf(ForbiddenError);
-    for (const domain of ["customers", "operations"] as const) await expect(dashboard(x, domain, undefined, {}, NOW)).rejects.toBeInstanceOf(ForbiddenError);
-    for (const key of ["sales.pipeline_value", "customers.active", "ops.active_projects", "health.renewals_paid_on_time"]) await expect(drillDown(x, key, undefined, NOW), key).rejects.toBeInstanceOf(ForbiddenError);
-    expect((await drillDown(x, "health.open_opps_complete", undefined, NOW)).rows.map((r) => r.label)).toEqual([expect.stringContaining("Amal Traders")]);
+    await expect(dashboard(x, "sales", undefined, { ownerId: nimali.user.id }, NOW)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    for (const domain of ["customers", "operations"] as const)
+      await expect(dashboard(x, domain, undefined, {}, NOW)).rejects.toBeInstanceOf(ForbiddenError);
+    for (const key of [
+      "sales.pipeline_value",
+      "customers.active",
+      "ops.active_projects",
+      "health.renewals_paid_on_time",
+    ])
+      await expect(drillDown(x, key, undefined, NOW), key).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await drillDown(x, "health.open_opps_complete", undefined, NOW)).rows.map((r) => r.label)).toEqual([
+      expect.stringContaining("Amal Traders"),
+    ]);
   });
 });
 

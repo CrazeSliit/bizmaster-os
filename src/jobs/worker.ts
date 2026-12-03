@@ -38,12 +38,16 @@ async function main() {
   for (const job of JOBS) {
     await boss.createQueue(job.name, { notify: true });
     await boss.schedule(job.name, job.cron, null, { tz: TIME_ZONE });
-    await boss.work(job.name, { pollingIntervalSeconds: JOB_POLL_S, notifyPollingIntervalSeconds: JOB_POLL_WITH_NOTIFY_S }, async () => {
-      const started = Date.now();
-      // Jobs that belong to an automation rule run only while it (and the global switch) is on (AUT-E5).
-      const result = await runJob(job, new Date());
-      logger.info({ job: job.name, ms: Date.now() - started, result }, "job done");
-    });
+    await boss.work(
+      job.name,
+      { pollingIntervalSeconds: JOB_POLL_S, notifyPollingIntervalSeconds: JOB_POLL_WITH_NOTIFY_S },
+      async () => {
+        const started = Date.now();
+        // Jobs that belong to an automation rule run only while it (and the global switch) is on (AUT-E5).
+        const result = await runJob(job, new Date());
+        logger.info({ job: job.name, ms: Date.now() - started, result }, "job done");
+      },
+    );
   }
   logger.info({ jobs: JOBS.map((j) => j.name) }, "worker started");
 

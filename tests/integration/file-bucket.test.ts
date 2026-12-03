@@ -29,7 +29,10 @@ beforeAll(async () => {
     req.on("end", () => {
       const path = new URL(req.url ?? "/", "http://bucket").pathname;
       requests.push({ method: req.method ?? "", path, auth: req.headers.authorization ?? "" });
-      const error = (status: number, code: string) => res.writeHead(status, { "Content-Type": "application/xml" }).end(`<Error><Code>${code}</Code><Message>${code}</Message></Error>`);
+      const error = (status: number, code: string) =>
+        res
+          .writeHead(status, { "Content-Type": "application/xml" })
+          .end(`<Error><Code>${code}</Code><Message>${code}</Message></Error>`);
       if (refuse) return error(refuse, "AccessDenied");
       if (req.method === "PUT") {
         objects.set(path, { bytes: Buffer.concat(chunks), type: req.headers["content-type"] ?? "" });
@@ -75,16 +78,33 @@ async function draftProposal() {
   const { actor } = await userWithActor(["sales"]);
   const lead = await createLead(
     actor,
-    { companyName: "Lanka Tiles (Pvt) Ltd", contactName: "Nimal Perera", position: "Director", phone: "077 123 4567", email: "nimal@lankatiles.lk", industry: "Manufacturing", sourceKey: "website" },
+    {
+      companyName: "Lanka Tiles (Pvt) Ltd",
+      contactName: "Nimal Perera",
+      position: "Director",
+      phone: "077 123 4567",
+      email: "nimal@lankatiles.lk",
+      industry: "Manufacturing",
+      sourceKey: "website",
+    },
     { now: at("2026-11-23T10:00:00") },
   );
   if (lead.status !== "created") throw new Error("expected created");
-  const p = await createProposal(actor, lead.opportunityId, { lines: [{ description: "Web & Mobile Apps", quantity: "1", unitPrice: "50000" }], validUntil: "2026-12-31" }, at("2026-11-23T12:00:00"));
+  const p = await createProposal(
+    actor,
+    lead.opportunityId,
+    { lines: [{ description: "Web & Mobile Apps", quantity: "1", unitPrice: "50000" }], validUntil: "2026-12-31" },
+    at("2026-11-23T12:00:00"),
+  );
   return { actor, p };
 }
 
 const upload = (actor: Parameters<typeof addDocument>[0], category = 5) =>
-  addDocument(actor, { title: "2026-12-01_LankaTiles_Contract_Signed.pdf", category, docType: "Contract" }, { name: "Lanka Tiles contract.pdf", bytes: PDF });
+  addDocument(
+    actor,
+    { title: "2026-12-01_LankaTiles_Contract_Signed.pdf", category, docType: "Contract" },
+    { name: "Lanka Tiles contract.pdf", bytes: PDF },
+  );
 
 describe("E-71 files in the S3 bucket", () => {
   it("DOC-S1 a sent proposal's PDF goes to the bucket; the database keeps its record, not its bytes", async () => {
@@ -92,7 +112,13 @@ describe("E-71 files in the S3 bucket", () => {
     const sent = await sendProposal(actor, p.id, p.version, at("2026-12-04T10:00:00"));
 
     const row = await prisma.storedFile.findUniqueOrThrow({ where: { id: sent.fileId }, include: { content: true } });
-    expect(row).toMatchObject({ fileName: "2026-12-04_LankaTiles_Proposal_v1.0.pdf", contentType: "application/pdf", relatedEntityType: "Proposal", relatedEntityId: p.id, content: null });
+    expect(row).toMatchObject({
+      fileName: "2026-12-04_LankaTiles_Proposal_v1.0.pdf",
+      contentType: "application/pdf",
+      relatedEntityType: "Proposal",
+      relatedEntityId: p.id,
+      content: null,
+    });
     expect(row.storageKey).toMatch(/^s3:\d{4}-\d{2}\/[0-9a-f]{32}\.pdf$/);
 
     const object = objects.get(`/bizmaster-files/${row.storageKey.slice(3)}`)!;
@@ -127,14 +153,20 @@ describe("E-71 files in the S3 bucket", () => {
     const { actor, p } = await draftProposal();
     refuse = 403;
     await expect(sendProposal(actor, p.id, p.version, at("2026-12-04T10:00:00"))).rejects.toBeInstanceOf(StorageError);
-    expect(await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ status: "draft", fileId: null, version: p.version });
+    expect(await prisma.proposal.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({
+      status: "draft",
+      fileId: null,
+      version: p.version,
+    });
     expect(await prisma.storedFile.count()).toBe(0);
     expect(await prisma.documentLink.count()).toBe(0);
   });
 
   it("a save that is rolled back leaves no record of the file", async () => {
     const { actor, p } = await draftProposal();
-    await expect(sendProposal(actor, p.id, p.version + 1, at("2026-12-04T10:00:00"))).rejects.toBeInstanceOf(ConflictError);
+    await expect(sendProposal(actor, p.id, p.version + 1, at("2026-12-04T10:00:00"))).rejects.toBeInstanceOf(
+      ConflictError,
+    );
     expect(await prisma.storedFile.count()).toBe(0);
   });
 

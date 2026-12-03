@@ -28,14 +28,35 @@ export async function computePnl(db: Db, p: Period) {
         select: { subtotal: true, discountTotal: true, taxTotal: true, fxRate: true, dealId: true },
       }),
     () => db.businessUnit.findMany({ select: { id: true, name: true } }),
-    () => db.creditNote.findMany({ where: { status: "approved", approvedAt: { gte: p.from, lt: p.to } }, include: { invoice: { select: { fxRate: true } } } }),
-    () => db.paymentAllocation.aggregate({ where: { payment: { receivedOn: range, status: { not: "bounced" } } }, _sum: { fxGainLoss: true } }),
-    () => db.invoice.findMany({ where: { status: "written_off", writtenOffAt: { gte: p.from, lt: p.to } }, select: { total: true, amountPaid: true, creditApplied: true, fxRate: true } }),
-    () => db.expense.findMany({ where: { deletedAt: null, status: { in: ["approved", "paid"] }, date: range }, select: { baseAmount: true, categoryId: true } }),
+    () =>
+      db.creditNote.findMany({
+        where: { status: "approved", approvedAt: { gte: p.from, lt: p.to } },
+        include: { invoice: { select: { fxRate: true } } },
+      }),
+    () =>
+      db.paymentAllocation.aggregate({
+        where: { payment: { receivedOn: range, status: { not: "bounced" } } },
+        _sum: { fxGainLoss: true },
+      }),
+    () =>
+      db.invoice.findMany({
+        where: { status: "written_off", writtenOffAt: { gte: p.from, lt: p.to } },
+        select: { total: true, amountPaid: true, creditApplied: true, fxRate: true },
+      }),
+    () =>
+      db.expense.findMany({
+        where: { deletedAt: null, status: { in: ["approved", "paid"] }, date: range },
+        select: { baseAmount: true, categoryId: true },
+      }),
     () => db.expenseCategory.findMany({ orderBy: { sortOrder: "asc" } }),
   );
   const dealUnits = new Map(
-    (await db.deal.findMany({ where: { id: { in: invoices.map((i) => i.dealId).filter((x): x is string => !!x) } }, select: { id: true, opportunity: { select: { businessUnitId: true } } } })).map((d) => [d.id, d.opportunity.businessUnitId]),
+    (
+      await db.deal.findMany({
+        where: { id: { in: invoices.map((i) => i.dealId).filter((x): x is string => !!x) } },
+        select: { id: true, opportunity: { select: { businessUnitId: true } } },
+      })
+    ).map((d) => [d.id, d.opportunity.businessUnitId]),
   );
   const units = new Map(unitRows.map((u) => [u.id, u.name]));
   const byUnit = new Map<string, Prisma.Decimal>();
@@ -54,10 +75,18 @@ export async function computePnl(db: Db, p: Period) {
 
   const fxGainLoss = fx._sum.fxGainLoss ?? dec(0);
 
-  const writtenOff = writeOffs.reduce((t, i) => t.plus(i.total.minus(i.amountPaid).minus(i.creditApplied).times(i.fxRate)), dec(0));
+  const writtenOff = writeOffs.reduce(
+    (t, i) => t.plus(i.total.minus(i.amountPaid).minus(i.creditApplied).times(i.fxRate)),
+    dec(0),
+  );
 
   const byCategory = categories
-    .map((c) => ({ id: c.id, name: c.name, isDirect: c.isDirect, amount: expenses.filter((e) => e.categoryId === c.id).reduce((t, e) => t.plus(e.baseAmount), dec(0)) }))
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      isDirect: c.isDirect,
+      amount: expenses.filter((e) => e.categoryId === c.id).reduce((t, e) => t.plus(e.baseAmount), dec(0)),
+    }))
     .filter((c) => !c.amount.isZero());
   const direct = byCategory.filter((c) => c.isDirect).reduce((t, c) => t.plus(c.amount), dec(0));
   const totalExpenses = byCategory.reduce((t, c) => t.plus(c.amount), dec(0));
@@ -67,7 +96,9 @@ export async function computePnl(db: Db, p: Period) {
   return {
     period: p,
     revenue: f(revenue),
-    revenueByUnit: [...byUnit.entries()].map(([name, amount]) => ({ name, amount: f(amount) })).sort((a, b) => Number(b.amount) - Number(a.amount)),
+    revenueByUnit: [...byUnit.entries()]
+      .map(([name, amount]) => ({ name, amount: f(amount) }))
+      .sort((a, b) => Number(b.amount) - Number(a.amount)),
     creditNotes: f(creditTotal),
     taxCollected: f(taxCollected),
     fxGainLoss: f(fxGainLoss),
