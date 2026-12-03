@@ -61,7 +61,7 @@ pnpm worker             # outbox dispatcher + pg-boss schedules (Asia/Colombo)
 pnpm lint               # ESLint (incl. no-hex-colour rule for components)
 pnpm typecheck          # tsc --noEmit
 pnpm test               # Vitest unit + integration (integration starts a throwaway embedded Postgres)
-pnpm test:coverage      # with the 80 % threshold on src/server + src/lib
+pnpm test:coverage      # 80 % threshold on src/server + src/lib; branches ratchet up from 69 (E-94) — raise, never lower
 pnpm build:e2e          # production build into .next-e2e (does not clash with pnpm dev)
 pnpm test:e2e           # Playwright: throwaway DB + test users + next start (needs build:e2e)
 PW_CHANNEL=chrome pnpm test:e2e   # use installed Chrome instead of bundled Chromium
