@@ -78,6 +78,7 @@ export async function createLeadAction(_: ActionState | null, fd: FormData): Pro
         extraUnitIds: ticked(fd, "businessUnitId").slice(1),
         linkCompanyId: opt(fd, "linkCompanyId"),
         linkContactId: opt(fd, "linkContactId"),
+        directContact: checked(fd, "directContact"),
       });
       if (result.status === "duplicate") {
         // CRM-S10: offer to link instead of creating a duplicate.

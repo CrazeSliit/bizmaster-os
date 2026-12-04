@@ -173,6 +173,47 @@ describe("CRM-S2 no first activity by the deadline → reminder, +4 working hour
       }),
     ).rejects.toThrow(/next action/);
   });
+
+  it("E-95 a direct-contact lead needs no activity logged: contacted at once, no clock, and it qualifies", async () => {
+    const { sales } = await team();
+    const res = await newLead(sales.actor, { directContact: true });
+    const lead = await prisma.lead.findUniqueOrThrow({ where: { id: res.leadId } });
+    expect(lead.firstContactedAt?.toISOString()).toBe(at("2026-11-23T10:00:00").toISOString());
+    expect(await prisma.task.count({ where: { sourceKey: `lead:${res.leadId}:first-contact` } })).toBe(0);
+    expect(await runLeadSpeedChecks(at("2026-11-30T10:00:00"))).toEqual({ reminded: 0, escalated: 0 });
+    // The conversation is on the record as the two-way contact, with the person and on the project.
+    expect(await prisma.activity.findMany({ where: { opportunityId: res.opportunityId } })).toMatchObject([
+      { type: "note", twoWay: true, ownerId: sales.user.id, contactId: lead.contactId },
+    ]);
+    let o = await prisma.opportunity.findUniqueOrThrow({ where: { id: res.opportunityId } });
+    expect(o.nextAction).toMatch(/^Qualify Nimal Perera/);
+    o = await updateOpportunity(sales.actor, o.id, {
+      needKnown: true,
+      needText: "New e-commerce site",
+      budgetKnown: true,
+      budgetText: "LKR 800k",
+      decisionMakerKnown: true,
+      decisionMakerText: "Nimal",
+      timelineKnown: true,
+      timelineText: "Q1",
+      potentialValue: "800000",
+      expectedCloseDate: "2027-01-31",
+      version: o.version,
+    });
+    expect((await moveStage(sales.actor, o.id, "QUALIFIED", o.version)).stage).toBe("QUALIFIED");
+  });
+
+  it("E-95 a webhook lead cannot claim direct contact — the first-contact clock still runs", async () => {
+    await team();
+    const res = await createLead(
+      { kind: "system", job: "webhook" },
+      { companyName: "Ceylon Teas", contactName: "Kamala", email: "kamala@ceylonteas.lk", directContact: true },
+      { channel: "webhook", now: at("2026-11-23T10:00:00") },
+    );
+    if (res.status !== "created") throw new Error("not created");
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: res.leadId } })).firstContactedAt).toBeNull();
+    expect(await prisma.task.count({ where: { sourceKey: `lead:${res.leadId}:first-contact` } })).toBe(1);
+  });
 });
 
 describe("CRM-S3 / CRM-EXIT stage moves are checked on the server", () => {

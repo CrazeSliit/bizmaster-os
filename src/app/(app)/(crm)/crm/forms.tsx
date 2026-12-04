@@ -118,6 +118,16 @@ export function LeadForm({
             >
               <Input id="lead-referred" name="referredBy" maxLength={200} />
             </Field>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox name="directContact" className="mt-0.5" />
+              <span>
+                <span className="font-medium">Direct contact — I&apos;m already speaking with them</span>
+                <span className="block text-xs text-muted-foreground">
+                  A walk-in, their call to us or a meeting. First contact is recorded now, so no activity has to be logged
+                  before you qualify the lead.
+                </span>
+              </span>
+            </label>
             <CheckboxGroup
               id="lead-unit"
               legend="Business unit"

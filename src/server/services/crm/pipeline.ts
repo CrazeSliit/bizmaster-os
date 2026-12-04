@@ -144,6 +144,8 @@ export const leadInput = z
     /** Link to an existing record instead of creating one (CRM-S10). */
     linkCompanyId: z.string().optional(),
     linkContactId: z.string().optional(),
+    /** E-95: taken while speaking with them (walk-in, their call, a meeting) — first contact is already made. */
+    directContact: z.boolean().optional(),
   })
   .refine((v) => !!(v.phone?.trim() || v.email?.trim()), {
     message: "Give a phone number or an email (one is required).",
@@ -277,6 +279,9 @@ export async function createLead(
     // CRM-S11: a lead from an existing client is an upsell.
     const type: OpportunityType = company.isClient ? "upsell" : "new_business";
     const linked = !!(linkCompanyId || linkContactId);
+    const capturedBy = actor.kind === "user" ? actor.userId : null;
+    // E-95: only a person can say they spoke with them; webhooks and imports keep the first-contact clock.
+    const direct = !!input.directContact && !!capturedBy;
     const opp = await tx.opportunity.create({
       data: {
         number: await allocateNumber(tx, "OPP", now),
@@ -288,7 +293,10 @@ export async function createLead(
         probability: DEFAULT_PROBABILITY.NEW_LEAD,
         type,
         ownerId,
-        nextAction: `First contact: ${contact.name}`.slice(0, 200),
+        nextAction: (direct
+          ? `Qualify ${contact.name}: need, budget, decision-maker, timeline`
+          : `First contact: ${contact.name}`
+        ).slice(0, 200),
         nextActionDueAt: firstContactDueAt,
         sourceId: source?.id ?? null,
         businessUnitId: unitIds[0] ?? null,
@@ -298,7 +306,7 @@ export async function createLead(
           create: {
             toStage: "NEW_LEAD",
             actorId: actor.kind === "user" ? actor.userId : null,
-            note: `Lead (${channel})`,
+            note: `Lead (${channel})${direct ? " · direct contact" : ""}`,
           },
         },
       },
@@ -323,24 +331,50 @@ export async function createLead(
         opportunityId: opp.id,
         duplicateOfId: linked ? contact.id : null,
         firstContactDueAt,
+        firstContactedAt: direct ? now : null,
         rawPayload: (opts.rawPayload ?? undefined) as Prisma.InputJsonValue | undefined,
         importBatchId: opts.importBatchId ?? null,
         createdById: actor.kind === "user" ? actor.userId : null,
         createdAt: now,
       },
     });
-    await createSystemTask(tx, {
-      sourceKey: `lead:${lead.id}:first-contact`,
-      source: "crm",
-      title: `First contact: ${contact.name} (${company.name})`,
-      notes: `Speed standard: respond within ${rules.leadFirstContactWorkingDays} working day. Log the conversation as an activity.`,
-      ownerId,
-      dueAt: firstContactDueAt,
-      priority: "high",
-      relatedEntityType: ENTITY,
-      relatedEntityId: opp.id,
-      link: `/crm/opportunities/${opp.id}`,
-    });
+    if (direct && capturedBy) {
+      // E-95: the conversation the lead was taken in is the two-way contact (CRM-07 met, CRM-EXIT Contacted met),
+      // recorded here so nobody has to log it again — and there is no first-contact task to chase.
+      const activity = await tx.activity.create({
+        data: {
+          type: "note",
+          subject: "Direct contact — spoke with them when the lead was taken",
+          occurredAt: now,
+          twoWay: true,
+          opportunityId: opp.id,
+          companyId: company.id,
+          contactId: contact.id,
+          ownerId: capturedBy,
+          createdById: capturedBy,
+        },
+      });
+      await writeAudit(tx, {
+        actor,
+        action: "activity.create",
+        entityType: "Activity",
+        entityId: activity.id,
+        after: activity,
+      });
+    } else {
+      await createSystemTask(tx, {
+        sourceKey: `lead:${lead.id}:first-contact`,
+        source: "crm",
+        title: `First contact: ${contact.name} (${company.name})`,
+        notes: `Speed standard: respond within ${rules.leadFirstContactWorkingDays} working day. Log the conversation as an activity.`,
+        ownerId,
+        dueAt: firstContactDueAt,
+        priority: "high",
+        relatedEntityType: ENTITY,
+        relatedEntityId: opp.id,
+        link: `/crm/opportunities/${opp.id}`,
+      });
+    }
     await writeAudit(tx, {
       actor,
       action: "lead.create",

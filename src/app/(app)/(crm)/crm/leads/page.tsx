@@ -39,7 +39,7 @@ export default async function LeadsPage() {
         <Card>
           <CardHeader
             title="Add a lead"
-            description="Creates (or links) the company, the contact and a project in New lead, assigns an owner, and starts the 1-working-day first-contact clock. Website and WhatsApp leads arrive by themselves through the signed webhook."
+            description="Creates (or links) the company, the contact and a project in New lead, assigns an owner, and starts the 1-working-day first-contact clock — unless it is a direct contact, which counts as contacted at once. Website and WhatsApp leads arrive by themselves through the signed webhook."
           />
           <LeadForm
             users={users}
