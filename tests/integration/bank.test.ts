@@ -331,7 +331,8 @@ describe("FIN-12 manual reconciliation", () => {
     const { actor, atm } = await withLines();
     await expect(ignoreLine(actor, atm, "x")).rejects.toBeInstanceOf(ValidationError);
     expect(await ignoreLine(actor, atm, " Bank charge ")).toMatchObject({ status: "ignored" });
-    expect((await auditEntries({ action: "bank.ignore", entityId: atm }))[0].meta).toEqual({ reason: "Bank charge" });
+    const [audit] = await auditEntries({ action: "bank.ignore", entityId: atm });
+    expect(audit.diff).toMatchObject({ meta: { reason: "Bank charge" } });
     await expect(ignoreLine(actor, atm, "Bank charge")).rejects.toThrow(/Only an unmatched line/);
     expect(await unmatch(actor, atm)).toMatchObject({ status: "unmatched" });
   });
